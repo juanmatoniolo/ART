@@ -72,6 +72,7 @@ function parseNumberLocal(val) {
 }
 
 export const tipoCostoPorOrigen = (origen, hayAoter) => {
+	if (origen === "libre") return ""; // escrito a mano: sin tipo de costo
 	if (origen === "aoter") return "Honorario Médico";
 	if (origen === "bioquimica") return "Gasto Sanatorial";
 	if (hayAoter) return "Gasto Sanatorial";
@@ -246,7 +247,7 @@ function renderRpHtml(rp, logoSrc, origin) {
 						(l) => `
                     <div class="code-row">
                         <span class="code">${esc(l.codigo)}</span>
-                        <span class="code-desc">${esc(l.descripcion)}</span>
+                        <span class="code-desc${l.origen === "libre" ? " libre" : ""}">${esc(l.descripcion)}</span>
                         <span class="code-type"></span>
                     </div>`,
 					)
@@ -261,11 +262,12 @@ function renderRpHtml(rp, logoSrc, origin) {
                 ${practicas
 					.map((p) => {
 						const tipo = tipoCostoPorOrigen(p.origen, hayAoter);
-						const sub = getSubCodigoInfo(p.codigo);
+						const libre = p.origen === "libre";
+						const sub = libre ? null : getSubCodigoInfo(p.codigo);
 						return `
                         <div class="code-row">
                             <span class="code">${esc(p.codigo)}</span>
-                            <span class="code-desc">${esc(p.descripcion)}</span>
+                            <span class="code-desc${libre ? " libre" : ""}">${esc(p.descripcion)}</span>
                             <span class="code-type">${esc(tipo)}</span>
                         </div>
                         ${sub ? `<div class="code-sub">↳ ${esc(sub)}</div>` : ""}
@@ -275,6 +277,9 @@ function renderRpHtml(rp, logoSrc, origin) {
             </div>`
 			: `<div class="codes"><div class="code-row"><span class="code-desc italic">Sin prácticas cargadas</span></div></div>`;
 	}
+
+	// "Escribir libre" sin ítems: lo pedido ya figura en "Solicita"
+	if (rp.esLibre && practicas.length === 0 && labs.length === 0) mainBlockHtml = "";
 
 	// Firma ya descargada por la pantalla (data URL). Si no hay permiso o no
 	// cargó, el documento sale sin la imagen de la firma.
@@ -504,6 +509,7 @@ export function buildPrintHtml(rps, logoSrc, mode = "print") {
     }
     .code { font-family: 'Courier New', monospace; font-weight: 700; white-space: nowrap; }
     .code-desc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .code-desc.libre { white-space: normal; overflow-wrap: anywhere; }
     .code-type { font-size: 7.5pt; font-style: italic; color: #475569; white-space: nowrap; }
     .italic { font-style: italic; }
 

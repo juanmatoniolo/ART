@@ -73,6 +73,7 @@ const newRp = () => ({
     id: makeId(),
     tipoDoc: 'RP',
     esLab: false,
+    esLibre: false, // "Escribir libre": no exige códigos del nomenclador
     impreso: false,
     paciente: initialPaciente(),
     medico: initialMedico(),
@@ -83,6 +84,38 @@ const newRp = () => ({
     fecha: todayISO(),
 });
 
+// Ítem escrito a mano. origen 'libre': nunca se busca en los nomencladores,
+// aunque el código interno coincida con uno nacional.
+const LIBRE_VACIO = { codigo: '', descripcion: '' };
+const itemLibre = (draft, prefijo) => ({
+    id: makeId(prefijo),
+    codigo: draft.codigo.trim(),
+    descripcion: draft.descripcion.trim(),
+    origen: 'libre',
+});
+/** Agrega a la RP lo escrito a mano (práctica o laboratorio según el tipo). */
+const conItemLibre = (rp, draft) => {
+    if (!draft.descripcion.trim()) return rp;
+    if (rp.esLab) {
+        return {
+            ...rp,
+            estudiosLab: [...rp.estudiosLab, { ...itemLibre(draft, 'lab'), unidadBioquimica: 0 }],
+        };
+    }
+    return {
+        ...rp,
+        practicas: [
+            ...rp.practicas,
+            {
+                ...itemLibre(draft, 'prac'),
+                complejidad: 0, capitulo: '', capituloNombre: '', region_nombre: '',
+                insumos: [],
+                costo: { honorarioMedico: 0, gastoSanatorial: 0, total: 0, formula: '' },
+            },
+        ],
+    };
+};
+
 const hydrateRp = (raw) => {
     const base = newRp();
     if (!raw || typeof raw !== 'object') return base;
@@ -90,6 +123,7 @@ const hydrateRp = (raw) => {
         ...base,
         ...raw,
         esLab: !!raw.esLab,
+        esLibre: !!raw.esLibre,
         impreso: !!raw.impreso,
         paciente: { ...initialPaciente(), ...(raw.paciente || {}) },
         medico: { ...initialMedico(), ...(raw.medico || {}) },
@@ -518,9 +552,10 @@ function PracticaRow({
     onChangeInsumoCantidad,
 }) {
     const tipo = tipoCostoPorOrigen(item.origen, hayAoter);
-    const sub = getSubCodigoInfo(item.codigo);
+    const esLibre = item.origen === 'libre';
+    const sub = esLibre ? null : getSubCodigoInfo(item.codigo);
     const desg = item.costo?.desglose || {};
-    const permiteInsumos = esPracticaConInsumos(item.codigo);
+    const permiteInsumos = !esLibre && esPracticaConInsumos(item.codigo);
     const [showInsumoPicker, setShowInsumoPicker] = useState(false);
 
     const badge =
@@ -540,9 +575,11 @@ function PracticaRow({
     return (
         <div className={styles.practicaRow}>
             <div className={styles.practicaMain}>
-                <strong>{item.codigo}</strong> — {item.descripcion}
+                {item.codigo && <><strong>{item.codigo}</strong> — </>}{item.descripcion}
                 <div className={styles.meta}>
-                    {item.origen === 'aoter'
+                    {esLibre
+                        ? 'Escrito a mano · sin valor de nomenclador'
+                        : item.origen === 'aoter'
                         ? `AOTER · Comp. ${item.complejidad}`
                         : item.capituloNombre}
                     {tipo ? ` · ${tipo}` : ''}
@@ -647,11 +684,48 @@ function PracticaRow({
     );
 }
 
+// Carga a mano de un estudio o práctica (código interno opcional)
+function LibreForm({ draft, setDraft, onAdd }) {
+    const puede = draft.descripcion.trim() !== '';
+    const onEnter = (e) => {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        if (puede) onAdd();
+    };
+    return (
+        <div className={styles.libreForm}>
+            <input
+                type="text"
+                className={`${styles.input} ${styles.libreCodigo}`}
+                placeholder="Código interno (opcional)"
+                aria-label="Código interno (opcional)"
+                value={draft.codigo}
+                maxLength={20}
+                onChange={(e) => setDraft((d) => ({ ...d, codigo: e.target.value }))}
+                onKeyDown={onEnter}
+            />
+            <input
+                type="text"
+                className={`${styles.input} ${styles.libreDescripcion}`}
+                placeholder="Escribí el estudio o la práctica…"
+                aria-label="Estudio o práctica"
+                value={draft.descripcion}
+                onChange={(e) => setDraft((d) => ({ ...d, descripcion: e.target.value }))}
+                onKeyDown={onEnter}
+            />
+            <button type="button" className={styles.btnGhost} onClick={onAdd} disabled={!puede}>
+                ➕ Agregar
+            </button>
+        </div>
+    );
+}
+
 function LabRow({ item, onRemove }) {
     return (
         <div className={styles.practicaRow}>
             <div className={styles.practicaMain}>
-                <strong>{item.codigo}</strong> — {item.descripcion}
+                {item.codigo && <><strong>{item.codigo}</strong> — </>}{item.descripcion}
+                {item.origen === 'libre' && <div className={styles.meta}>Escrito a mano</div>}
                 {item.unidadBioquimica > 0 && (
                     <div className={styles.meta}>UB: {item.unidadBioquimica}</div>
                 )}
@@ -694,6 +768,7 @@ export default function RPPage() {
     const { doctors } = useDoctors();
 
     const [rp, setRp] = useState(newRp);
+    const [libreDraft, setLibreDraft] = useState(LIBRE_VACIO);
     const [carrito, setCarrito] = useState([]);
     const [historial, setHistorial] = useState([]);
     const [saving, setSaving] = useState(false);
@@ -1012,7 +1087,7 @@ export default function RPPage() {
             0
         );
 
-        if (!codeNorm) {
+        if (!codeNorm || item.origen === 'libre') {
             return {
                 honorarioMedico: 0,
                 gastoSanatorial: totalInsumos,
@@ -1192,6 +1267,16 @@ export default function RPPage() {
         }));
     }, []);
 
+    const addLibre = useCallback(() => {
+        setRp((prev) => conItemLibre(prev, libreDraft));
+        setLibreDraft(LIBRE_VACIO);
+    }, [libreDraft]);
+
+    const toggleEsLibre = useCallback((checked) => {
+        setRp((prev) => ({ ...prev, esLibre: !!checked }));
+        if (!checked) setLibreDraft(LIBRE_VACIO);
+    }, []);
+
     const removeLab = useCallback((id) => {
         setRp((prev) => ({
             ...prev,
@@ -1211,12 +1296,14 @@ export default function RPPage() {
     // ============ Atajos ============
     const saveAtajo = useCallback(async (nombre) => {
         if (!nombre) return;
+        const conLibre = rp.esLibre ? conItemLibre(rp, libreDraft) : rp;
         const atajo = {
             id: makeId('atajo'),
             nombre,
             esLab: !!rp.esLab,
-            practicas: rp.practicas,
-            estudiosLab: rp.estudiosLab,
+            esLibre: !!rp.esLibre,
+            practicas: conLibre.practicas,
+            estudiosLab: conLibre.estudiosLab,
             solicitaManual: rp.solicitaManual || '',
             diagnostico: rp.diagnostico || '',
             createdAt: Date.now(),
@@ -1230,7 +1317,7 @@ export default function RPPage() {
             console.error(e);
             notify('❌ Error guardando atajo: ' + (e?.message || e));
         }
-    }, [rp.practicas, rp.estudiosLab, rp.esLab, rp.solicitaManual, rp.diagnostico]);
+    }, [rp, libreDraft]);
 
     const deleteAtajo = useCallback(async (id) => {
         if (!window.confirm('¿Eliminar este atajo?')) return;
@@ -1252,6 +1339,7 @@ export default function RPPage() {
             }));
             setRp((prev) => ({
                 ...prev,
+                esLibre: !!atajo.esLibre || prev.esLibre,
                 estudiosLab,
                 practicas: [],
                 solicitaManual: atajo.solicitaManual || '',
@@ -1265,6 +1353,7 @@ export default function RPPage() {
             });
             setRp((prev) => ({
                 ...prev,
+                esLibre: !!atajo.esLibre || prev.esLibre,
                 practicas,
                 estudiosLab: [],
                 solicitaManual: atajo.solicitaManual || '',
@@ -1274,16 +1363,21 @@ export default function RPPage() {
     }, [calcularCostoConDesglose, rp.esLab]);
 
     // ============ Carrito ============
-    const canAddToList =
-        rp.paciente.nombreCompleto &&
-        rp.medico.id &&
-        (rp.esLab ? rp.estudiosLab.length > 0 : rp.practicas.length > 0);
+    // Con "Escribir libre" alcanza con lo escrito a mano o con el texto de "Se solicita"
+    const hasContent =
+        (rp.esLab ? rp.estudiosLab.length > 0 : rp.practicas.length > 0) ||
+        (rp.esLibre &&
+            ((rp.solicitaManual || '').trim() !== '' || libreDraft.descripcion.trim() !== ''));
+    const canAddToList = rp.paciente.nombreCompleto && rp.medico.id && hasContent;
 
     const addToList = useCallback(() => {
         if (!canAddToList) return;
-        setCarrito((prev) => [...prev, { ...rp, impreso: false }]);
+        // Si quedó algo escrito sin tocar "Agregar", se incluye igual
+        const lista = rp.esLibre ? conItemLibre(rp, libreDraft) : rp;
+        setCarrito((prev) => [...prev, { ...lista, impreso: false }]);
         setRp(newRp());
-    }, [rp, canAddToList]);
+        setLibreDraft(LIBRE_VACIO);
+    }, [rp, libreDraft, canAddToList]);
 
     const removeFromCart = (id) => setCarrito((prev) => prev.filter((r) => r.id !== id));
 
@@ -1440,6 +1534,7 @@ export default function RPPage() {
             ...base,
             ...clean,
             esLab: !!clean.esLab,
+            esLibre: !!clean.esLibre,
             impreso: !!clean.impreso,
             practicas: Array.isArray(clean.practicas)
                 ? clean.practicas.map((p) => ({
@@ -1452,6 +1547,7 @@ export default function RPPage() {
             paciente: { ...initialPaciente(), ...(clean.paciente || {}) },
             medico: { ...initialMedico(), ...(clean.medico || {}) },
         });
+        setLibreDraft(LIBRE_VACIO);
         setActiveTab('nueva');
         window.scrollTo({ top: 0, behavior: 'smooth' });
     };
@@ -1462,6 +1558,7 @@ export default function RPPage() {
             ...base,
             ...rpToEdit,
             esLab: !!rpToEdit.esLab,
+            esLibre: !!rpToEdit.esLibre,
             impreso: !!rpToEdit.impreso,
             practicas: Array.isArray(rpToEdit.practicas)
                 ? rpToEdit.practicas.map((p) => ({
@@ -1474,6 +1571,7 @@ export default function RPPage() {
             paciente: { ...initialPaciente(), ...(rpToEdit.paciente || {}) },
             medico: { ...initialMedico(), ...(rpToEdit.medico || {}) },
         });
+        setLibreDraft(LIBRE_VACIO);
         removeFromCart(rpToEdit.id);
         window.scrollTo({ top: 0, behavior: 'smooth' });
     };
@@ -1487,7 +1585,6 @@ export default function RPPage() {
     const totalHonRp = rp.practicas.reduce((a, p) => a + (p.costo?.honorarioMedico || 0), 0);
     const totalGtoRp = rp.practicas.reduce((a, p) => a + (p.costo?.gastoSanatorial || 0), 0);
     const hayAoterRp = rp.practicas.some((p) => p.origen === 'aoter');
-    const hasContent = rp.esLab ? rp.estudiosLab.length > 0 : rp.practicas.length > 0;
 
     const solicitaAuto = rp.esLab
         ? rp.estudiosLab.map((l) => l.descripcion).join(' · ')
@@ -1543,7 +1640,7 @@ export default function RPPage() {
                                 onClick={() => setSaveAtajoOpen(true)}
                                 disabled={!hasContent}
                                 title={!hasContent
-                                    ? 'Cargá al menos un código primero'
+                                    ? 'Cargá al menos un código o tildá "Escribir libre"'
                                     : 'Guardar como atajo'}
                             >
                                 💾 Guardar atajo
@@ -1559,7 +1656,6 @@ export default function RPPage() {
                                 checked={!!rp.esLab}
                                 onChange={(e) => toggleEsLab(e.target.checked)}
                             />
-                            <span className={styles.labToggleBox} aria-hidden="true" />
                             <span className={styles.labToggleContent}>
                                 <span className={styles.labToggleTitle}>
                                     Es una RP solo de laboratorio
@@ -1568,6 +1664,22 @@ export default function RPPage() {
                                     {rp.esLab
                                         ? 'Se van a solicitar únicamente estudios de laboratorio.'
                                         : 'Se van a solicitar prácticas médicas (nacional / AOTER).'}
+                                </span>
+                            </span>
+                        </label>
+
+                        <label className={`${styles.labToggle} ${rp.esLibre ? styles.labToggleOn : ''}`}>
+                            <input
+                                type="checkbox"
+                                checked={!!rp.esLibre}
+                                onChange={(e) => toggleEsLibre(e.target.checked)}
+                            />
+                            <span className={styles.labToggleContent}>
+                                <span className={styles.labToggleTitle}>Escribir libre</span>
+                                <span className={styles.labToggleHint}>
+                                    {rp.esLibre
+                                        ? 'Los códigos del nomenclador son opcionales: escribí el estudio a mano o completá "Se solicita".'
+                                        : 'Tildá para estudios que no están en el nomenclador o con códigos internos.'}
                                 </span>
                             </span>
                         </label>
@@ -1606,7 +1718,8 @@ export default function RPPage() {
 
                         {rp.esLab ? (
                             <div className={styles.field}>
-                                <label className={styles.label}>Estudios de laboratorio</label>
+                                <label className={styles.label}>Estudios de laboratorio{rp.esLibre ? ' (opcional)' : ''}</label>
+                                {rp.esLibre && <LibreForm draft={libreDraft} setDraft={setLibreDraft} onAdd={addLibre} />}
                                 <LabSearch
                                     onAdd={addLab}
                                     nomenclador={nacionalBioq}
@@ -1623,7 +1736,8 @@ export default function RPPage() {
                             </div>
                         ) : (
                             <div className={styles.field}>
-                                <label className={styles.label}>Prácticas / estudios solicitados</label>
+                                <label className={styles.label}>Prácticas / estudios solicitados{rp.esLibre ? ' (opcional)' : ''}</label>
+                                {rp.esLibre && <LibreForm draft={libreDraft} setDraft={setLibreDraft} onAdd={addLibre} />}
                                 <PracticaSearch
                                     onAdd={addPractica}
                                     nacional={nacional}
@@ -1669,12 +1783,12 @@ export default function RPPage() {
                             <input
                                 type="text"
                                 className={styles.input}
-                                placeholder={solicitaAuto || 'Cargá códigos para autocompletar…'}
+                                placeholder={solicitaAuto || (rp.esLibre ? 'Escribí lo que se solicita…' : 'Cargá códigos para autocompletar…')}
                                 value={rp.solicitaManual || ''}
                                 onChange={(e) => setRp((prev) => ({ ...prev, solicitaManual: e.target.value }))}
                             />
                             <p className={styles.hintInline}>
-                                Si lo dejás vacío, se autocompleta con las descripciones de los códigos.
+                                Si lo dejás vacío, se autocompleta con las descripciones de lo cargado arriba.
                             </p>
                         </div>
 
@@ -1690,14 +1804,16 @@ export default function RPPage() {
                         </div>
 
                         <div className={styles.editorActions}>
-                            <button className={styles.btnGhost} onClick={() => setRp(newRp())}>
+                            <button className={styles.btnGhost} onClick={() => { setRp(newRp()); setLibreDraft(LIBRE_VACIO); }}>
                                 Limpiar
                             </button>
                             <button
                                 className={styles.btnPrimary}
                                 disabled={!canAddToList}
                                 title={!canAddToList
-                                    ? 'Completá paciente, médico y al menos 1 código'
+                                    ? (rp.esLibre
+                                        ? 'Completá paciente, médico y lo que se solicita'
+                                        : 'Completá paciente, médico y al menos 1 código, o tildá "Escribir libre"')
                                     : ''}
                                 onClick={addToList}
                             >

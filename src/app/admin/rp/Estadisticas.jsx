@@ -65,8 +65,17 @@ const LS_KEYS = {
 
 const normCodeStr = (c) => String(c ?? '').replace(/\D/g, '');
 
+// Clave para agrupar y filtrar. Lo escrito a mano ("Escribir libre") va aparte:
+// un código interno puede coincidir con uno del nomenclador, o no haber código.
+const codKey = (p) =>
+    p.origen === 'libre'
+        ? `libre:${String(p.codigo || p.descripcion || '').trim().toUpperCase()}`
+        : String(p.codigo);
+const codLabel = (p) => p.codigo || (p.origen === 'libre' ? 'Libre' : '—');
+
 // Helper central para calcular una práctica EXACTAMENTE como en utils/calculos.js
 const calcPractice = (p, convenios, nacional = [], aoter = [], rConvenio) => {
+    if (p.origen === 'libre') return { hon: 0, gto: 0, total: 0, qgal: 0, gtoBase: 0 };
     const convKey = rConvenio || Object.keys(convenios || {})[0];
     const conv = convenios?.[convKey];
     const valoresConvenio = extraerValoresConvenio(conv);
@@ -137,8 +146,8 @@ const computeView = (r, codeSet, soloFiltradas, convenios, nacional, aoter) => {
     const practicasAll = Array.isArray(r.practicas) ? r.practicas : [];
     const labsAll = Array.isArray(r.estudiosLab) ? r.estudiosLab : [];
     const restrict = soloFiltradas && codeSet.size > 0;
-    const practicas = restrict ? practicasAll.filter((p) => codeSet.has(String(p.codigo))) : practicasAll;
-    const labs = restrict ? labsAll.filter((l) => codeSet.has(String(l.codigo))) : labsAll;
+    const practicas = restrict ? practicasAll.filter((p) => codeSet.has(codKey(p))) : practicasAll;
+    const labs = restrict ? labsAll.filter((l) => codeSet.has(codKey(l))) : labsAll;
     
     if (restrict) {
         let hon = 0, gto = 0;
@@ -733,8 +742,8 @@ export default function Estadisticas({ historial, convenios = {}, nacional = [],
             bump(meds, medKey(r), medName(r));
             bump(pacs, pacKey(r), `${pacName(r)}${r.paciente?.dni ? ` · ${r.paciente.dni}` : ''}`);
             convs.add(convName(r));
-            (r.practicas || []).forEach((p) => bump(cods, String(p.codigo), `${p.codigo} — ${p.descripcion || ''}`));
-            (r.estudiosLab || []).forEach((l) => bump(cods, String(l.codigo), `${l.codigo} — ${l.descripcion || ''}`));
+            (r.practicas || []).forEach((p) => bump(cods, codKey(p), `${codLabel(p)} — ${p.descripcion || ''}`));
+            (r.estudiosLab || []).forEach((l) => bump(cods, codKey(l), `${codLabel(l)} — ${l.descripcion || ''}`));
         });
         const toItems = (map) => [...map.values()].sort((a, b) => b.n - a.n).map((x) => ({ id: x.id, label: x.label, meta: `${x.n} RP` }));
         return {
@@ -764,8 +773,8 @@ export default function Estadisticas({ historial, convenios = {}, nacional = [],
                 if (pacSet.size && !pacSet.has(pacKey(r))) return false;
                 if (codes.size) {
                     const tiene =
-                        (r.practicas || []).some((p) => codes.has(String(p.codigo))) ||
-                        (r.estudiosLab || []).some((l) => codes.has(String(l.codigo)));
+                        (r.practicas || []).some((p) => codes.has(codKey(p))) ||
+                        (r.estudiosLab || []).some((l) => codes.has(codKey(l)));
                     if (!tiene) return false;
                 }
                 if (filter.tipo === 'rp' && r.esLab) return false;
@@ -832,15 +841,15 @@ export default function Estadisticas({ historial, convenios = {}, nacional = [],
     const codigos = useMemo(() => {
         const map = new Map();
         const add = (p, origen, rConv) => {
-            const k = String(p.codigo || '—');
-            if (!map.has(k)) map.set(k, { key: k, codigo: k, nombre: p.descripcion || '', origen, cantidad: 0, hon: 0, gto: 0, total: 0 });
+            const k = codKey(p);
+            if (!map.has(k)) map.set(k, { key: k, codigo: codLabel(p), nombre: p.descripcion || '', origen, cantidad: 0, hon: 0, gto: 0, total: 0 });
             const g = map.get(k);
             const calc = calcPractice(p, convenios, nacional, aoter, rConv);
             g.cantidad += 1; g.hon += calc.hon; g.gto += calc.gto; g.total += calc.total;
         };
         rows.forEach((v) => {
             v.practicas.forEach((p) => add(p, p.origen || 'nacional', v.r.convenio));
-            v.labs.forEach((l) => add(l, 'laboratorio', v.r.convenio));
+            v.labs.forEach((l) => add(l, l.origen || 'laboratorio', v.r.convenio));
         });
         return [...map.values()];
     }, [rows, convenios, nacional, aoter]);
@@ -899,7 +908,7 @@ export default function Estadisticas({ historial, convenios = {}, nacional = [],
     ];
 
     const buildPracticaColumns = (rConvenio) => [
-        { key: 'codigo', label: 'Código', render: (p) => <span className={styles.codeCell}>{p.codigo}</span> },
+        { key: 'codigo', label: 'Código', render: (p) => <span className={styles.codeCell}>{codLabel(p)}</span> },
         { key: 'descripcion', label: 'Descripción', wrap: true, render: (p) => p.descripcion },
         { key: 'hon', label: 'Honorarios', num: true, render: (p) => {
             const calc = calcPractice(p, convenios, nacional, aoter, rConvenio);

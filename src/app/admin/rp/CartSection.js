@@ -349,8 +349,9 @@ function RpCard({
             {/* --- Resumen --- */}
             <div className={styles.rpCardSummary}>
                 <span className={styles.summaryChip}>
-                    {rp.esLab ? '🧪' : '📋'} {itemsCount}{' '}
-                    {rp.esLab ? 'estudio(s)' : 'práctica(s)'}
+                    {rp.esLibre && itemsCount === 0
+                        ? '✏️ Texto libre'
+                        : `${rp.esLab ? '🧪' : '📋'} ${itemsCount} ${rp.esLab ? 'estudio(s)' : 'práctica(s)'}`}
                 </span>
                 {insumosCount > 0 && (
                     <span className={styles.summaryChip}>💊 {insumosCount} insumo(s)</span>
@@ -424,15 +425,15 @@ function RpCard({
                                     </div>
                                 ))}
                             </DetailSection>
-                        ) : <em className={styles.meta}>Sin estudios cargados.</em>
+                        ) : <em className={styles.meta}>{rp.esLibre ? (rp.solicitaManual || 'Texto libre') : 'Sin estudios cargados.'}</em>
                     ) : practicas.length > 0 ? (
                         <DetailSection title="Prácticas">
                             {practicas.map((p, i) => {
-                                const sub  = getSubCodigoInfo(p.codigo);
+                                const sub  = p.origen === 'libre' ? null : getSubCodigoInfo(p.codigo);
                                 const tipo = tipoCostoPorOrigen(p.origen, hayAoter);
                                 return (
                                     <div key={p.id || i} className={styles.cartDetailPracticeRow}>
-                                        <span className={styles.cartDetailPracticeCode}>{p.codigo}</span>
+                                        <span className={styles.cartDetailPracticeCode}>{p.codigo || '—'}</span>
                                         <div className={styles.cartDetailPracticeDesc}>
                                             <div>{p.descripcion}</div>
                                             {sub && <div className={styles.codeSub}>↳ {sub}</div>}
@@ -459,7 +460,7 @@ function RpCard({
                                 );
                             })}
                         </DetailSection>
-                    ) : <em className={styles.meta}>Sin prácticas cargadas.</em>}
+                    ) : <em className={styles.meta}>{rp.esLibre ? (rp.solicitaManual || 'Texto libre') : 'Sin prácticas cargadas.'}</em>}
 
                     {!rp.esLab && total > 0 && (
                         <DetailSection title="Costos">
