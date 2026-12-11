@@ -11,6 +11,8 @@
 //   id ADM           -> "ROOT"       (todos los paneles y datos; alta de usuarios comunes)
 //   id ADMINISTRADOR -> "ART"
 //   id OS            -> "Obras sociales"
+//   id MESA_ENTRADA  -> "Mesa de entrada" (panel Admisión)
+//   id ENFERMERO     -> "Enfermería" (camas: ocupar, trasladar, egreso)
 export const ROLES = [
   {
     id: "ROOT",
@@ -48,9 +50,10 @@ export const ROLES = [
     id: "RECEPCION",
     label: "Recepción",
     legacy: "RECEPCION",
-    desc: "Alta y búsqueda de historias clínicas.",
+    desc: "Alta y búsqueda de historias clínicas. También entra a Admisión.",
     panel: "Historias clínicas",
     home: "/historia-clinica",
+    extraHomes: ["/admision"], // paneles de otros roles a los que también entra
   },
   {
     id: "UTI",
@@ -75,6 +78,22 @@ export const ROLES = [
     desc: "Convenios, facturación y nomencladores de obras sociales.",
     panel: "Obras sociales",
     home: "/os",
+  },
+  {
+    id: "MESA_ENTRADA",
+    label: "Mesa de entrada",
+    legacy: "MESA_ENTRADA",
+    desc: "Admisión: siniestros ART, ingresos, pacientes PAMI y OS, y habitaciones.",
+    panel: "Admisión",
+    home: "/admision",
+  },
+  {
+    id: "ENFERMERO",
+    label: "Enfermería",
+    legacy: "ENFERMERO",
+    desc: "Ve las camas, carga pacientes, ocupa, traslada y da egreso. No edita el croquis.",
+    panel: "Enfermería",
+    home: "/enfermeria",
   },
 ];
 
@@ -113,11 +132,13 @@ export const AREAS = {
   "/administrador": ["ADMINISTRADOR"],
   "/farmacia": ["FARMACIA"],
   "/historia-clinica": ["RECEPCION", "ADMINISTRADOR"],
+  "/admision": ["MESA_ENTRADA", "RECEPCION"],
+  "/enfermeria": ["ENFERMERO"],
   "/uti": ["UTI"],
   "/foja": ["MEDICO"],
   "/os": ["OS"],
-  "/ingresos": ["ADMINISTRADOR"],
-  "/Siniestro": ["ADMINISTRADOR"],
+  "/ingresos": ["ADMINISTRADOR", "MESA_ENTRADA", "RECEPCION"],
+  "/Siniestro": ["ADMINISTRADOR", "MESA_ENTRADA", "RECEPCION"],
   "/NomecladorNAcional": "*", // cualquier usuario activo
 };
 
@@ -138,6 +159,16 @@ export function panelsFor(roleIds = []) {
     if (!roleIds.includes(r.id) || seen.has(r.home)) continue;
     seen.add(r.home);
     out.push({ href: r.home, label: r.panel, roleId: r.id });
+  }
+  // Paneles extra de un rol (ej. Recepción también entra a Admisión)
+  for (const r of ROLES) {
+    if (!roleIds.includes(r.id)) continue;
+    for (const home of r.extraHomes || []) {
+      const dueño = ROLES.find((x) => x.home === home);
+      if (!dueño || seen.has(home)) continue;
+      seen.add(home);
+      out.push({ href: home, label: dueño.panel, roleId: dueño.id });
+    }
   }
   return out;
 }

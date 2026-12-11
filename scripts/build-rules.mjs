@@ -22,9 +22,14 @@ function allow(roles) {
   return `${ACTIVE} && (${all.map(has).join(" || ")})`;
 }
 
-function nodeRules({ rw, r, publicCreate, indexOn }) {
+function nodeRules({ rw, r, publicCreate, indexOn, children }) {
   const readRoles = r === ANY ? ANY : [...rw, ...(r || [])];
   const rules = { ".read": allow(readRoles), ".write": allow(rw) };
+  // Permisos extra en hijos: RTDB suma permisos hacia abajo (no se pueden quitar)
+  for (const [k, c] of Object.entries(children || {})) {
+    const cr = [...(c.rw || []), ...(c.r || [])];
+    rules[k] = { ".read": allow(cr), ".write": allow(c.rw || []) };
+  }
   if (indexOn?.length) rules[".indexOn"] = indexOn;
   if (publicCreate) {
     // Formulario público: solo puede CREAR solicitudes nuevas (no leer, editar ni borrar)

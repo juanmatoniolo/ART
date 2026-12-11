@@ -8,6 +8,7 @@ import { db } from "@/lib/firebase";
 import { push, ref, set, get, child, update } from "firebase/database";
 import styles from "./SiniestroPage.module.css";
 import Header from "@/components/Header/Header";
+import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { useAreaAccess, MODO_CARGA_TEXTO } from "@/components/RoleGate/useAreaAccess";
 
@@ -202,7 +203,9 @@ function DatePartInput({ label, value, onChange, placeholder, maxLength, error, 
 export default function SiniestroPage() {
   // Pantalla pública: sin sesión solo se puede cargar un siniestro nuevo (sin buscar ni editar)
   const autorizado = useAreaAccess("/Siniestro");
-  const [activeTab, setActiveTab] = useState("nuevo");
+  // Dentro de Admisión (/admision/...) abre en el listado y sin la cabecera pública
+  const enAdmision = usePathname()?.startsWith("/admision");
+  const [activeTab, setActiveTab] = useState(enAdmision ? "buscar" : "nuevo");
   // useState con función perezosa: se recalcula con la fecha actual cada vez que se inicializa
   const [form, setForm] = useState(() => getInitialForm());
   const [errors, setErrors] = useState({});
@@ -566,7 +569,7 @@ export default function SiniestroPage() {
 
   return (
     <>
-      <Header />
+      {!enAdmision && <Header />}
       <div className={cx(styles.page, theme === "light" && styles.lightMode)}>
         <div className={styles.shell}>
           <div className={styles.header}>

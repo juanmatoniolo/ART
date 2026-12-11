@@ -3,7 +3,7 @@ import { getShared } from "@/lib/dbCache";
 import { notify } from "@/lib/notify";
 
 import { useEffect, useMemo, useRef, useState, Suspense } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import { db } from "@/lib/firebase";
 import {
   push, ref, set, get, child, update, remove, runTransaction,
@@ -53,7 +53,9 @@ function IngresosPageInner() {
   // historias clínicas, documentación y sincronización con PAMI requieren sesión.
   const autorizado = useAreaAccess("/ingresos");
 
-  const [activeTab, setActiveTab] = useState("nuevo");
+  // Dentro de Admisión (/admision/...) abre en el listado y sin la cabecera pública
+  const enAdmision = usePathname()?.startsWith("/admision");
+  const [activeTab, setActiveTab] = useState(enAdmision ? "buscar" : "nuevo");
   const tabVisible = autorizado ? activeTab : "nuevo";
   const [currentStep, setCurrentStep] = useState(1);
   const [form, setForm] = useState(initialForm);
@@ -314,7 +316,7 @@ function IngresosPageInner() {
 
   return (
     <>
-    <Header/>
+    {!enAdmision && <Header/>}
       <div className={cx(styles.page, theme === "light" && styles.lightMode)}>
         <div className={styles.shell}>
           <div className={styles.header}>

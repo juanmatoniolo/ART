@@ -1,0 +1,251 @@
+/* Estilos compartidos de Admisión: croquis de habitaciones y pacientes PAMI/OS */
+.wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px;
+  color: var(--cu-slate-100);
+  font-family: var(--font-sans), var(--font-sans-fallback);
+  min-width: 0;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.title { margin: 0; font-size: 1.35rem; font-weight: 800; }
+.sub { margin: 2px 0 0; font-size: 0.85rem; color: var(--cu-slate-400); }
+
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: var(--cu-radius-sm);
+  border: 1px solid var(--cu-slate-600);
+  background: var(--cu-slate-800);
+  color: var(--cu-slate-100);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.btn:hover { border-color: var(--cu-brand-400); }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.btnPrimary { background: var(--cu-brand-600); border-color: var(--cu-brand-600); color: #fff; }
+.btnDanger { border-color: var(--cu-danger); color: #fca5a5; }
+.btnSm { padding: 4px 8px; font-size: 0.75rem; }
+.btnActive { background: var(--cu-brand-700); border-color: var(--cu-brand-400); }
+
+.input, .select {
+  width: 100%;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: var(--cu-radius-sm);
+  border: 1px solid var(--cu-slate-600);
+  background: var(--cu-slate-900);
+  color: var(--cu-slate-100);
+  font-size: 0.9rem;
+  font-family: inherit;
+}
+.input:focus, .select:focus { outline: 2px solid var(--cu-brand-400); outline-offset: 0; }
+
+.field { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 0.78rem; color: var(--cu-slate-400); }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 10px; }
+.full { grid-column: 1 / -1; }
+
+.card {
+  background: var(--cu-slate-850);
+  border: 1px solid var(--cu-slate-700);
+  border-radius: var(--cu-radius-md);
+  padding: 14px;
+  min-width: 0;
+}
+
+.empty { padding: 24px; text-align: center; color: var(--cu-slate-400); }
+.muted { color: var(--cu-slate-400); font-size: 0.8rem; }
+.notice {
+  padding: 10px 12px;
+  border-radius: var(--cu-radius-sm);
+  background: rgba(59, 130, 246, 0.12);
+  border: 1px solid rgba(59, 130, 246, 0.35);
+  color: #bfdbfe;
+  font-size: 0.85rem;
+}
+
+/* ---------- Resumen ---------- */
+.stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); gap: 10px; }
+.stat { background: var(--cu-slate-850); border: 1px solid var(--cu-slate-700); border-radius: var(--cu-radius-md); padding: 10px 12px; }
+.statLabel { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--cu-slate-400); }
+.statValue { font-size: 1.4rem; font-weight: 800; }
+
+.legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 0.78rem; color: var(--cu-slate-300); }
+.legendItem { display: inline-flex; align-items: center; gap: 6px; }
+.dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+
+/* ---------- Croquis ---------- */
+.sector { border: 1px solid var(--cu-slate-700); border-radius: var(--cu-radius-lg); background: var(--cu-slate-900); }
+.sector > summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+}
+.sector > summary::-webkit-details-marker { display: none; }
+.chev { transition: transform 0.15s; color: var(--cu-slate-400); }
+.sector[open] > summary .chev { transform: rotate(180deg); }
+.sectorName { font-weight: 800; font-size: 1.05rem; }
+.badge { font-size: 0.7rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; border: 1px solid currentColor; }
+.badgeUti { color: #fca5a5; }
+.badgePiso { color: #86efac; }
+.sectorBody { padding: 0 14px 14px; display: flex; flex-direction: column; gap: 10px; }
+
+.rooms { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 10px; }
+.room { background: var(--cu-slate-850); border: 1px solid var(--cu-slate-700); border-radius: var(--cu-radius-md); padding: 10px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.roomHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+.roomName { font-weight: 700; }
+.beds { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.bed {
+  flex: 1 1 96px;
+  min-width: 0;
+  text-align: left;
+  border-radius: var(--cu-radius-sm);
+  border: 2px solid var(--estado, var(--cu-slate-600));
+  background: color-mix(in srgb, var(--estado, transparent) 16%, var(--cu-slate-900));
+  color: var(--cu-slate-100);
+  padding: 8px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-family: inherit;
+}
+.bed:hover { filter: brightness(1.15); }
+.bedName { font-weight: 800; font-size: 0.85rem; }
+.bedEstado { font-size: 0.7rem; font-weight: 700; color: var(--estado); text-transform: uppercase; }
+.bedPac { font-size: 0.78rem; font-weight: 700; color: var(--cu-slate-100); overflow-wrap: anywhere; }
+.cobTag { display: inline-block; font-size: 0.65rem; font-weight: 800; padding: 1px 5px; border-radius: 5px; background: var(--cu-slate-700); color: var(--cu-slate-100); vertical-align: 1px; }
+.cobTag[data-cob="P"] { background: #6d28d9; }
+.cobTag[data-cob="ART"] { background: #b45309; }
+.cobTag[data-cob="OS"] { background: #0369a1; }
+.cobTag[data-cob="PAMI"] { background: #047857; }
+
+/* ---------- Modal ---------- */
+.overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(2, 6, 23, 0.7);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 24px 12px;
+  z-index: 1000;
+  overflow-y: auto;
+}
+.modal {
+  width: min(100%, 620px);
+  background: var(--cu-slate-850);
+  border: 1px solid var(--cu-slate-600);
+  border-radius: var(--cu-radius-lg);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-height: none;
+}
+.modalHead { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.section { display: flex; flex-direction: column; gap: 8px; }
+.sectionTitle { margin: 0; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--cu-slate-400); }
+
+.results { display: flex; flex-direction: column; gap: 6px; max-height: calc(40vh / var(--app-zoom, 1)); overflow-y: auto; }
+.result {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px;
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: var(--cu-radius-sm);
+  border: 1px solid var(--cu-slate-700);
+  background: var(--cu-slate-900);
+  color: var(--cu-slate-100);
+  cursor: pointer;
+  font-family: inherit;
+}
+.result:hover { border-color: var(--cu-brand-400); }
+.tag { font-size: 0.68rem; font-weight: 800; padding: 2px 6px; border-radius: 6px; background: var(--cu-slate-700); }
+
+.hist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.hist li { padding: 8px 10px; border-left: 3px solid var(--cu-slate-600); background: var(--cu-slate-900); border-radius: 6px; font-size: 0.82rem; }
+
+/* ---------- Lista de pacientes (PAMI / OS) ---------- */
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.list { display: flex; flex-direction: column; gap: 8px; }
+.item { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.itemName { font-weight: 700; overflow-wrap: anywhere; }
+
+/* ---------- Inicio ---------- */
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 12px; }
+.tile { display: flex; flex-direction: column; gap: 6px; text-decoration: none; color: inherit; }
+.tile:hover { border-color: var(--cu-brand-400); }
+.tileTitle { font-weight: 800; font-size: 1.05rem; display: flex; align-items: center; gap: 8px; }
+
+/* ---------- Solapas del panel ---------- */
+.solapas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 12px 16px 0;
+  border-bottom: 1px solid var(--cu-slate-700);
+}
+.solapa {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 14px;
+  border: 1px solid transparent;
+  border-bottom: none;
+  border-radius: var(--cu-radius-sm) var(--cu-radius-sm) 0 0;
+  color: var(--cu-slate-300);
+  text-decoration: none;
+  font-weight: 600;
+  font-size: 0.9rem;
+  margin-bottom: -1px;
+}
+.solapa:hover { color: var(--cu-slate-50); background: var(--cu-slate-850); }
+.solapaActiva {
+  color: var(--cu-slate-50);
+  background: var(--cu-slate-850);
+  border-color: var(--cu-slate-700);
+  border-bottom: 1px solid var(--cu-slate-850);
+  box-shadow: inset 0 3px 0 var(--cu-brand-400);
+}
+
+/* ---------- Oxígeno e ícono de cama ---------- */
+.o2 {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 800;
+  color: #7dd3fc;
+  border: 1px solid #38bdf8;
+  background: rgba(56, 189, 248, 0.12);
+  vertical-align: middle;
+}
+.bedName { display: inline-flex; align-items: center; gap: 6px; }
+.bedIcon { color: var(--estado); flex-shrink: 0; }
+
+/* ---------- Formulario único de ingreso ---------- */
+.error { color: #fca5a5; font-size: 0.75rem; }
+.input[aria-invalid="true"], .select[aria-invalid="true"] { border-color: var(--cu-danger); }
+.modalWide { width: min(100%, 900px); }

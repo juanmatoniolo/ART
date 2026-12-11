@@ -409,6 +409,15 @@ export default function HistoriasClinicasPage() {
                 👤 {currentUser.user} ({currentUser.key})
               </span>
 
+              {/* Recepción también trabaja en Admisión */}
+              <button
+                type="button"
+                onClick={() => router.push("/admision")}
+                className={styles.logoutButton}
+              >
+                Ir a Admisión
+              </button>
+
               <button
                 type="button"
                 onClick={handleLogout}

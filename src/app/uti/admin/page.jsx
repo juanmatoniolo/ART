@@ -1266,6 +1266,14 @@ export default function AdminUtiPage() {
           </div>
 
           <div className={styles.adminTopbarRight}>
+            <button
+              type="button"
+              className={styles.adminNavBtn}
+              onClick={() => router.push('/uti/habitaciones')}
+              title="Croquis de habitaciones y camas (solo lectura)"
+            >
+              Camas
+            </button>
             <span className={styles.adminUserBadge}>
               <User size={13} /> {adminNombre}
             </span>

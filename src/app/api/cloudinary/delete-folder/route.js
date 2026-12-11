@@ -82,6 +82,6 @@ async function postHandler(req) {
 
 // Acceso: sesión activa + rol (ROOT/SUPERROOT siempre). Ver lib/serverAuth.js
 export const POST = handle(async (request, ctx) => {
-	await requireUser(request, ["ADM", "ADMINISTRADOR"]);
+	await requireUser(request, ["ADM", "ADMINISTRADOR", "MESA_ENTRADA", "RECEPCION"]);
 	return postHandler(request, ctx);
 });

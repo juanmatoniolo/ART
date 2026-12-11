@@ -51,7 +51,7 @@ export default function MiCuenta() {
   const datos = useMemo(() => {
     const best = (node) => {
       const levels = roles.map((r) => accessOf(r, node));
-      return levels.includes("rw") ? "rw" : levels.includes("r") ? "r" : null;
+      return levels.includes("rw") ? "rw" : levels.includes("parcial") ? "parcial" : levels.includes("r") ? "r" : null;
     };
     return Object.entries(DATA_NODES)
       .map(([key, n]) => ({ key, label: n.label, access: best(key) }))
@@ -175,6 +175,10 @@ export default function MiCuenta() {
                 {d.access === "rw" ? (
                   <span className={styles.rw}>
                     <Pencil size={13} aria-hidden /> Lee y edita
+                  </span>
+                ) : d.access === "parcial" ? (
+                  <span className={styles.rw}>
+                    <Pencil size={13} aria-hidden /> Solo pacientes
                   </span>
                 ) : (
                   <span className={styles.r}>

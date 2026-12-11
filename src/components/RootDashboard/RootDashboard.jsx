@@ -332,6 +332,12 @@ function AccessBadge({ access }) {
         <Eye size={13} aria-hidden /> Solo lectura
       </span>
     );
+  if (access === "parcial")
+    return (
+      <span className={`${styles.access} ${styles.accessR}`}>
+        <Pencil size={13} aria-hidden /> Solo pacientes
+      </span>
+    );
   return (
     <span className={`${styles.access} ${styles.accessNone}`}>
       <Minus size={13} aria-hidden /> Sin acceso

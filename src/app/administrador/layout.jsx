@@ -1,7 +1,7 @@
 "use client";
 
 import AppShell from "@/components/AppShell/AppShell";
-import { Users, ClipboardPlus, Pill, BookOpen, FolderTree, HardHat } from "lucide-react";
+import { Users, ClipboardPlus, Pill, BookOpen, FolderTree, HardHat, BedDouble } from "lucide-react";
 
 const NAV_ITEMS = [
   { href: "/comunicador", label: "Comunicador", icon: Users },
@@ -10,6 +10,7 @@ const NAV_ITEMS = [
   { href: "/nomencladores", label: "Nomencladores", icon: BookOpen },
   { href: "/cx", label: "CX", icon: FolderTree },
   { href: "/art", label: "ART", icon: HardHat },
+  { href: "/habitaciones", label: "Habitaciones", icon: BedDouble },
 ];
 
 // ADM también puede entrar al panel de administrador. ROOT siempre tiene acceso.

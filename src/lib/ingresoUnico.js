@@ -1,0 +1,504 @@
+// Formulario único de ingreso (Habitaciones / Enfermería / Admisión).
+// Separa PACIENTE (uno por persona, en el nodo de su cobertura) de INGRESO
+// (cada internación o atención, en `ingresos-pacientes`, con la misma forma que
+// crea la pantalla /ingresos para que siga apareciendo en su listado).
+import { db } from "./firebase";
+import { ref, get, set, update, push, runTransaction } from "firebase/database";
+import { getShared } from "./dbCache";
+import { guardarPacientePami } from "./pami";
+import { guardarPacienteOS } from "./os";
+
+export const PRESTADOR = {
+  nombre: "CLINICA DE LA UNION S.A",
+  cuit: "30-70754530-1",
+  calle: "Av. Siburu",
+  nro: "1085",
+  piso: "-",
+  depto: "-",
+  localidad: "Chajari",
+  provincia: "Entre Rios",
+  cp: "3228",
+  celular: "3456-441580",
+  mail: "clinicadelaunionart@gmail.com",
+};
+
+// Mismas opciones que /Siniestro
+export const ART_OPTIONS = [
+  "Asociart", "COMFYE", "Federacion patronal AP", "Federacion patronal ART", "IAPS AP", "IAPS ART",
+  "La segunda ART", "La segunda personas", "Medicar work", "Victoria seguros", "Reconquista ART",
+];
+
+export const COBERTURAS = [
+  { id: "PRIVADO", label: "Privado", path: "pacientes-privados" },
+  { id: "ART", label: "ART", path: "pacientes" },
+  { id: "OS", label: "Obra social", path: "OS/pacientes" },
+  { id: "PAMI", label: "PAMI", path: "PAMI/pacientes" },
+];
+
+export const TIPOS_INGRESO = [
+  { id: "AMBULATORIO", label: "Ambulatorio" },
+  { id: "PISO", label: "Piso" },
+  { id: "UTI", label: "UTI" },
+];
+
+export const onlyDigits = (s) => String(s ?? "").replace(/\D/g, "");
+/** DNI de 8 dígitos (si llega CUIL de 11, extrae el DNI). */
+export const dniKey = (raw) => {
+  const d = onlyDigits(raw);
+  return d.length === 11 ? d.slice(2, 10) : d;
+};
+const up = (s) => String(s ?? "").trim().toUpperCase();
+// RTDB rechaza undefined
+const clean = (o) => JSON.parse(JSON.stringify(o));
+
+export function formatIdField(value) {
+  const d = onlyDigits(value);
+  if (!d) return value || "";
+  if (d.length === 11) return `${d.slice(0, 2)}-${d.slice(2, 4)}.${d.slice(4, 7)}.${d.slice(7, 10)}-${d.slice(10)}`;
+  return d.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+}
+
+export function calcularEdad(nacimiento) {
+  const [y, m, d] = String(nacimiento || "").split("-").map(Number);
+  if (!y || !m || !d) return "";
+  const hoy = new Date();
+  let edad = hoy.getFullYear() - y;
+  if (hoy.getMonth() + 1 < m || (hoy.getMonth() + 1 === m && hoy.getDate() < d)) edad--;
+  return edad >= 0 ? String(edad) : "";
+}
+
+/** ¿El documento identifica a la persona (para buscar duplicados y usar de clave)? */
+export const tieneDni = (f) => f.tipoDoc === "DNI" && [7, 8, 9, 11].includes(onlyDigits(f.documento).length);
+
+/* ───────────── Búsqueda de pacientes existentes por DNI ───────────── */
+
+const nombreDe = (v) => `${v.apellido || v.trabajador?.apellido || ""} ${v.nombre || v.trabajador?.nombre || ""}`.trim();
+
+/** Busca el DNI en ART, PAMI, OS y Privados. Devuelve [{ cobertura, key, nombre, detalle, datos }]. */
+export async function buscarPorDni(dni) {
+  const key = dniKey(dni);
+  if (key.length < 7) return [];
+  const out = [];
+  const directos = await Promise.all(
+    COBERTURAS.filter((c) => c.id !== "ART").map(async (c) => {
+      try {
+        const snap = await get(ref(db, `${c.path}/${key}`));
+        return snap.exists() ? { c, v: snap.val() } : null;
+      } catch {
+        return null;
+      }
+    })
+  );
+  for (const r of directos.filter(Boolean)) {
+    out.push({
+      cobertura: r.c.id,
+      key,
+      nombre: nombreDe(r.v),
+      detalle: [r.v.obraSocial, r.v.afiliado && `Afil. ${r.v.afiliado}`, r.v.historiaClinica && `HC ${r.v.historiaClinica}`].filter(Boolean).join(" · "),
+      datos: r.v,
+    });
+  }
+  // ART: un registro por siniestro (clave push), se filtra por DNI
+  try {
+    const snap = await getShared("pacientes");
+    for (const [k, v] of Object.entries(snap.val() || {})) {
+      if (dniKey(v?.trabajador?.dni) !== key) continue;
+      out.push({
+        cobertura: "ART",
+        key: k,
+        nombre: nombreDe(v),
+        detalle: [v.ART?.nombre, v.ART?.nroSiniestro && `Siniestro ${v.ART.nroSiniestro}`, v.estado].filter(Boolean).join(" · "),
+        datos: v,
+      });
+    }
+  } catch {
+    /* sin acceso a ART: se ignora */
+  }
+  return out;
+}
+
+const sinTildes = (s) => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase();
+
+/**
+ * Busca por apellido, nombre o DNI dentro de una cobertura (PRIVADO, ART, OS, PAMI).
+ * Devuelve hasta `max` resultados con la misma forma que buscarPorDni. ART: abiertos primero.
+ */
+export async function buscarEnCobertura(cobertura, texto, max = 30) {
+  const cfg = COBERTURAS.find((c) => c.id === cobertura);
+  if (!cfg) return [];
+  const q = sinTildes(texto).trim();
+  const qDni = onlyDigits(texto);
+  const palabras = q.split(/\s+/).filter(Boolean);
+  const snap = await getShared(cfg.path);
+  const out = [];
+  for (const [k, v] of Object.entries(snap.val() || {})) {
+    if (!v || typeof v !== "object") continue;
+    const nombre = nombreDe(v);
+    const dni = onlyDigits(v.trabajador?.dni ?? v.dni ?? v.documento);
+    const okDni = qDni.length >= 3 && dni.includes(qDni);
+    const okNombre = palabras.length > 0 && palabras.every((p) => sinTildes(nombre).includes(p));
+    if (!okDni && !okNombre) continue;
+    const detalle =
+      cobertura === "ART"
+        ? [v.ART?.nombre, v.ART?.nroSiniestro && `Siniestro ${v.ART.nroSiniestro}`, v.estado || "abierto"]
+        : [v.obraSocial, v.afiliado && `Afil. ${v.afiliado}`, v.historiaClinica && `HC ${v.historiaClinica}`];
+    out.push({
+      cobertura,
+      key: k,
+      nombre: nombre || "(sin nombre)",
+      dni,
+      detalle: [dni && `DNI ${dni}`, ...detalle].filter(Boolean).join(" · "),
+      cerrado: v.estado === "cerrado",
+      updatedAt: Number(v.updatedAt || v.createdAt || 0),
+      datos: v,
+    });
+  }
+  out.sort((a, b) => Number(a.cerrado) - Number(b.cerrado) || b.updatedAt - a.updatedAt);
+  return out.slice(0, max);
+}
+
+/** Datos existentes -> campos del formulario (solo los que tenga). */
+export function formDesdeExistente(r) {
+  const v = r.datos || {};
+  const t = v.trabajador || {};
+  const fam = v.familiar || {};
+  const doc = onlyDigits(t.dni ?? v.dni ?? v.documento);
+  const base = {
+    tipoDoc: doc ? "DNI" : v.tipoDoc === "PASAPORTE" ? "PASAPORTE" : "SIN",
+    documento: doc || (v.tipoDoc === "PASAPORTE" ? v.documento || "" : ""),
+    apellido: v.apellido || t.apellido || "",
+    nombre: v.nombre || t.nombre || "",
+    sexo: v.sexo || t.sexo || "",
+    nacimiento: v.fechaNacimiento || t.nacimiento || "",
+    telefono: v.telefono || t.telefono || "",
+    calle: t.calle || v.calle || v.domicilio || "",
+    numero: t.numero || v.numero || "",
+    piso: t.piso || v.piso || "",
+    depto: t.depto || v.depto || "",
+    localidad: v.localidad || t.localidad || "",
+    provincia: v.provincia || t.provincia || "",
+    cp: v.cp || t.cp || "",
+    lugarNacimiento: v.lugarNacimiento || "",
+    famNombre: fam.nombre || "",
+    famParentezco: fam.parentezco || "",
+    famTelefono: fam.telefono || "",
+    historiaClinica: v.historiaClinica || "",
+    cobertura: r.cobertura,
+  };
+  if (r.cobertura === "PAMI") Object.assign(base, { afiliado: v.afiliado || "" });
+  if (r.cobertura === "OS") Object.assign(base, { afiliado: v.afiliado || "", obraSocial: v.obraSocial || "" });
+  if (r.cobertura === "ART") {
+    const fd = v.fechaDenuncia || {};
+    Object.assign(base, {
+      artNombre: v.ART?.nombre || "",
+      nroSiniestro: v.ART?.nroSiniestro || "",
+      motivo: v.consulta?.tipo || "AT",
+      empleadorNombre: v.empleador?.nombre || "",
+      empleadorCuit: v.empleador?.cuit || "",
+      fechaDenuncia: fd.iso || "",
+      artId: r.key, // se actualiza ese siniestro
+    });
+  }
+  return base;
+}
+
+/* ───────────── Historia clínica (misma lógica que /ingresos) ───────────── */
+
+const HC = {
+  PISO: { path: "historias-clinicas", counter: "counters/historias-clinicas/lastNumber" },
+  UTI: { path: "historias-clinica-uti", counter: "counters/historias-clinica-uti/lastNumber" },
+};
+const hcNum = (item) => {
+  const d = onlyDigits(item?.historia_clinica ?? item?.historia_clinica_1 ?? item?.historiaClinica ?? item?.hc ?? "");
+  return d ? Number(d) : null;
+};
+const mismoDoc = (a, b) => {
+  const x = onlyDigits(a);
+  const y = onlyDigits(b);
+  if (!x || !y) return false;
+  return x === y || (y.length === 11 && x === y.slice(2, 10)) || (x.length === 11 && y === x.slice(2, 10));
+};
+
+/** HC existente para el DNI ({ numero }) o el próximo número libre ({ siguiente }). */
+export async function buscarHC(dni, tipo) {
+  const cfg = HC[tipo === "UTI" ? "UTI" : "PISO"];
+  const snap = await getShared(cfg.path);
+  let max = 0;
+  for (const v of Object.values(snap.val() || {})) {
+    if (mismoDoc(v?.dni || v?.documento, dni)) return { numero: String(hcNum(v) ?? v.historia_clinica ?? v.historia_clinica_1 ?? "") };
+    const n = hcNum(v);
+    if (Number.isFinite(n) && n > max) max = n;
+  }
+  const c = await get(ref(db, cfg.counter));
+  return { siguiente: Math.max(max, Number(c.val() || 0)) + 1 };
+}
+
+/** Crea una HC nueva y devuelve su número. */
+export async function crearHC({ apellido, nombre, dni, tipo, usuario }) {
+  const isUti = tipo === "UTI";
+  const cfg = HC[isUti ? "UTI" : "PISO"];
+  const snap = await getShared(cfg.path);
+  let max = 0;
+  for (const v of Object.values(snap.val() || {})) {
+    const n = hcNum(v);
+    if (Number.isFinite(n) && n > max) max = n;
+  }
+  const counterRef = ref(db, cfg.counter);
+  const tx = await runTransaction(counterRef, (cur) => Number(cur || 0) + 1);
+  if (!tx.committed) throw new Error("No se pudo reservar el número de HC");
+  const reservado = Number(tx.snapshot.val() || 0);
+  const numero = reservado > max ? reservado : max + 1;
+  if (numero !== reservado) await set(counterRef, numero);
+  const now = Date.now();
+  const nombreCompleto = `${up(apellido)} ${up(nombre)}`.trim();
+  const doc = onlyDigits(dni);
+  const comun = { alertas: [], createdBy: usuario, createdAt: now, modifiedBy: usuario, modifiedAt: now };
+  await set(
+    push(ref(db, cfg.path)),
+    isUti
+      ? { nombre: nombreCompleto, documento: doc, historia_clinica_1: String(numero), ...comun }
+      : { nombre_apellido: nombreCompleto, dni: doc, historia_clinica: String(numero), ...comun }
+  );
+  return String(numero);
+}
+
+/* ───────────── Guardado ───────────── */
+
+const domicilioTexto = (f) => [f.calle, f.numero, f.piso && `piso ${f.piso}`, f.depto && `dto ${f.depto}`].filter(Boolean).join(" ");
+
+/** Payload de ART con la forma de /Siniestro (también lo usa /api/pdf). */
+export function payloadART(f) {
+  const [ai, mi, di] = (f.fechaIngreso || "").split("-");
+  const [ad, md, dd] = (f.fechaDenuncia || f.fechaIngreso || "").split("-");
+  return {
+    ART: { nombre: up(f.artNombre), nroSiniestro: up(f.nroSiniestro) },
+    empleador: { nombre: up(f.empleadorNombre), cuit: formatIdField(f.empleadorCuit) },
+    trabajador: {
+      apellido: up(f.apellido), nombre: up(f.nombre), dni: f.tipoDoc === "DNI" ? formatIdField(f.documento) : up(f.documento),
+      nacimiento: f.nacimiento || "", edad: calcularEdad(f.nacimiento), sexo: f.sexo || "",
+      calle: up(f.calle), numero: up(f.numero), piso: up(f.piso), depto: up(f.depto),
+      localidad: up(f.localidad), provincia: up(f.provincia), cp: onlyDigits(f.cp), telefono: onlyDigits(f.telefono),
+    },
+    consulta: { tipo: f.motivo || "AT" },
+    fechaIngreso: { dia: di || "", mes: mi || "", anio: ai || "", iso: f.fechaIngreso || "" },
+    fechaDenuncia: { dia: dd || "", mes: md || "", anio: ad || "", iso: f.fechaDenuncia || f.fechaIngreso || "" },
+    prestador: PRESTADOR,
+  };
+}
+
+/** Datos personales con la forma de PAMI / OS / Privados. */
+function personaDni(f) {
+  return {
+    dni: f.tipoDoc === "DNI" ? dniKey(f.documento) : "",
+    tipoDoc: f.tipoDoc,
+    documento: f.tipoDoc === "DNI" ? onlyDigits(f.documento) : up(f.documento),
+    apellido: up(f.apellido),
+    nombre: up(f.nombre),
+    sexo: f.sexo || "",
+    fechaNacimiento: f.nacimiento || "",
+    telefono: onlyDigits(f.telefono),
+    domicilio: up(domicilioTexto(f)),
+    localidad: up(f.localidad),
+    provincia: up(f.provincia),
+    cp: onlyDigits(f.cp),
+    lugarNacimiento: up(f.lugarNacimiento),
+    historiaClinica: up(f.historiaClinica),
+    familiar: { nombre: up(f.famNombre), parentezco: up(f.famParentezco), telefono: onlyDigits(f.famTelefono) },
+  };
+}
+
+/** Guarda (crea o actualiza) el paciente en el nodo de su cobertura. Devuelve { nodo, key }. */
+export async function guardarPaciente(f, usuario) {
+  const now = Date.now();
+  if (f.cobertura === "ART") {
+    const data = clean({ ...payloadART(f), updatedAt: now });
+    if (f.artId) {
+      await update(ref(db, `pacientes/${f.artId}`), data);
+      return { nodo: "pacientes", key: f.artId };
+    }
+    const r = push(ref(db, "pacientes"));
+    await set(r, { ...data, estado: "abierto", createdAt: now });
+    return { nodo: "pacientes", key: r.key };
+  }
+
+  const persona = personaDni(f);
+  const extra =
+    f.cobertura === "PAMI" ? { afiliado: up(f.afiliado) }
+      : f.cobertura === "OS" ? { afiliado: up(f.afiliado), obraSocial: up(f.obraSocial) }
+        : {};
+  const path = COBERTURAS.find((c) => c.id === f.cobertura).path;
+
+  if (tieneDni(f)) {
+    if (f.cobertura === "PAMI" || f.cobertura === "OS") {
+      const fn = f.cobertura === "PAMI" ? guardarPacientePami : guardarPacienteOS;
+      const res = await fn({ ...persona, ...extra }, { usuario, actualizar: true });
+      if (!res.success) throw new Error(res.error || "No se pudo guardar el paciente");
+      return { nodo: path, key: res.key };
+    }
+    const key = dniKey(f.documento);
+    const nodo = ref(db, `${path}/${key}`);
+    const existe = (await get(ref(db, `${path}/${key}/dni`))).exists();
+    const data = clean({ ...persona, ...extra, modifiedBy: usuario, updatedAt: now });
+    if (existe) await update(nodo, data);
+    else await set(nodo, { ...data, createdBy: usuario, createdAt: now });
+    return { nodo: path, key };
+  }
+
+  // Sin DNI: clave provisoria (se puede completar después)
+  const key = `SD-${push(ref(db, path)).key}`;
+  await set(ref(db, `${path}/${key}`), clean({ ...persona, ...extra, sinDocumento: true, createdBy: usuario, createdAt: now, updatedAt: now }));
+  return { nodo: path, key };
+}
+
+/** Texto de cobertura para mostrar y para el campo OS de ingresos-pacientes. */
+export function coberturaTexto(f) {
+  if (f.cobertura === "ART") return `ART ${up(f.artNombre)}`.trim();
+  if (f.cobertura === "PAMI") return "PAMI";
+  if (f.cobertura === "OS") return up(f.obraSocial) || "OBRA SOCIAL";
+  return "PARTICULAR";
+}
+
+/** Crea el registro de INGRESO (forma de /ingresos + campos nuevos). Devuelve su id. */
+export async function crearIngreso(f, { pacienteRef, cama, usuario }) {
+  const [anio, mes, dia] = (f.fechaIngreso || "").split("-");
+  const now = Date.now();
+  const r = push(ref(db, "ingresos-pacientes"));
+  await set(
+    r,
+    clean({
+      OS: coberturaTexto(f),
+      cobertura: f.cobertura,
+      afiliadoPaciente: up(f.afiliado),
+      historiaClinica: up(f.historiaClinica),
+      tipoIngreso: f.tipoIngreso,
+      lugarNacimiento: up(f.lugarNacimiento),
+      fechaIngreso: { dia: dia || "", mes: mes || "", anio: (anio || "").slice(-2) },
+      horaIngreso: f.horaIngreso || "",
+      trabajador: {
+        apellido: up(f.apellido), nombre: up(f.nombre),
+        dni: f.tipoDoc === "DNI" ? formatIdField(f.documento) : up(f.documento),
+        tipoDoc: f.tipoDoc, nacimiento: f.nacimiento || "", edad: calcularEdad(f.nacimiento), sexo: f.sexo || "",
+        calle: up(f.calle), numero: up(f.numero), piso: up(f.piso), depto: up(f.depto),
+        localidad: up(f.localidad), provincia: up(f.provincia), cp: onlyDigits(f.cp), telefono: onlyDigits(f.telefono),
+      },
+      familiar: { nombre: up(f.famNombre), parentezco: up(f.famParentezco), telefono: onlyDigits(f.famTelefono) },
+      internacion: cama
+        ? { camaId: cama.id, habitacionCamaTexto: `${cama.habNombre || ""} ${cama.nombre || ""}`.trim() }
+        : {},
+      medicoSolicitante: up(f.medico),
+      diagnostico: up(f.diagnostico),
+      pacienteRef,
+      prestador: PRESTADOR,
+      estado: "abierto",
+      createdBy: usuario,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  return r.key;
+}
+
+/** Cierra el ingreso al dar el egreso. */
+export function cerrarIngreso(ingresoId, usuario) {
+  if (!ingresoId) return Promise.resolve();
+  return update(ref(db, `ingresos-pacientes/${ingresoId}`), {
+    estado: "cerrado",
+    egresoAt: Date.now(),
+    egresoPor: usuario,
+    updatedAt: Date.now(),
+  });
+}
+
+/** Actualiza cama y tipo del ingreso al trasladar. */
+export function moverIngreso(ingresoId, cama, tipoIngreso) {
+  if (!ingresoId) return Promise.resolve();
+  return update(ref(db, `ingresos-pacientes/${ingresoId}`), {
+    tipoIngreso,
+    "internacion/camaId": cama.id,
+    "internacion/habitacionCamaTexto": `${cama.habNombre || ""} ${cama.nombre || ""}`.trim(),
+    updatedAt: Date.now(),
+  });
+}
+
+/* ───────────── Movimientos de camas (`movimientos-camas`) ───────────── */
+// { tipo: "ingreso"|"egreso"|"traslado"|"estado"|"hc", at, por, paciente: {...copia},
+//   camaId, cama (texto), sectorTipo (PISO|UTI|AMBULATORIO), hacia, haciaTipo, estado, detalle }
+
+export const MOV_PATH = "movimientos-camas";
+
+export const TIPOS_MOV = [
+  { id: "ingreso", label: "Ingreso" },
+  { id: "egreso", label: "Egreso" },
+  { id: "traslado", label: "Traslado" },
+  { id: "estado", label: "Cambio de estado" },
+  { id: "hc", label: "Historia clínica" },
+];
+
+/** Copia chica del paciente para el movimiento. */
+export function pacienteMov(p) {
+  if (!p) return null;
+  const { nombre, dni, documento, cobertura, origen, hc, ingresoId, ref: pref, nodo } = p;
+  return clean({ nombre, dni, documento, cobertura, origen, hc, ingresoId, ref: pref, nodo });
+}
+
+/** Cambios multi-path (desde la raíz) que agregan un movimiento. */
+export function movimientoCambios(mov) {
+  const id = push(ref(db, MOV_PATH)).key;
+  return { [`${MOV_PATH}/${id}`]: clean({ at: Date.now(), ...mov }) };
+}
+
+/** Sigla de la cobertura para mostrar: P (privado), ART, OS o PAMI. */
+export function siglaCobertura(p) {
+  const o = String(p?.origen || "").toUpperCase();
+  if (o === "ART" || o === "OS" || o === "PAMI") return o;
+  if (o === "PRIVADO" || o === "PARTICULAR" || o === "MANUAL") return "P";
+  const c = String(p?.cobertura || "").toUpperCase();
+  if (c.startsWith("ART")) return "ART";
+  if (c === "PAMI") return "PAMI";
+  if (c === "PARTICULAR" || c === "PRIVADO") return "P";
+  return c ? "OS" : "";
+}
+
+/**
+ * Asigna a mano el número de HC: en el ingreso, en la ficha del paciente (no ART),
+ * en la cama si sigue internado y deja el movimiento. Todo en una sola escritura.
+ */
+export async function asignarHC({ paciente, hc, usuario, camaId = null, cama = "" }) {
+  const numero = up(hc);
+  if (!numero) throw new Error("Falta el número de HC");
+  const now = Date.now();
+  const cambios = {};
+  if (paciente?.ingresoId) {
+    cambios[`ingresos-pacientes/${paciente.ingresoId}/historiaClinica`] = numero;
+    cambios[`ingresos-pacientes/${paciente.ingresoId}/updatedAt`] = now;
+  }
+  if (paciente?.nodo && paciente?.ref && paciente.nodo !== "pacientes") {
+    cambios[`${paciente.nodo}/${paciente.ref}/historiaClinica`] = numero;
+    cambios[`${paciente.nodo}/${paciente.ref}/updatedAt`] = now;
+  }
+  if (camaId) cambios[`habitaciones/camas/${camaId}/paciente/hc`] = numero;
+  Object.assign(
+    cambios,
+    movimientoCambios({ tipo: "hc", por: usuario, paciente: pacienteMov({ ...paciente, hc: numero }), camaId, cama, detalle: `HC ${numero}` })
+  );
+  await update(ref(db), cambios);
+  return numero;
+}
+
+/** Alta / edición de un paciente privado desde la solapa Privados (misma interfaz que guardarPacientePami). */
+export async function guardarPacientePrivado(data, { usuario = "sistema", actualizar = false, key: keyEdit } = {}) {
+  try {
+    const key = keyEdit || dniKey(data.dni);
+    if (!key || (!keyEdit && key.length < 7)) return { success: false, error: "DNI inválido" };
+    const nodo = ref(db, `pacientes-privados/${key}`);
+    const existe = (await get(nodo)).exists();
+    if (existe && !actualizar) return { success: false, exists: true, key };
+    const now = Date.now();
+    const datos = clean({ ...data, dni: keyEdit?.startsWith("SD-") ? data.dni || "" : key, modifiedBy: usuario, updatedAt: now });
+    if (existe) await update(nodo, datos);
+    else await set(nodo, { ...datos, createdBy: usuario, createdAt: now });
+    return { success: true, key, updated: existe };
+  } catch (e) {
+    return { success: false, error: e.message || String(e) };
+  }
+}

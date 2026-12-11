@@ -3,19 +3,37 @@
 // ROOT y ADM tienen acceso a todos los nodos; acá se listan los demás roles.
 
 const FARMACIA = ["FARMACIA"];
+// Roles que trabajan en Admisión (Mesa de entrada y Recepción)
+const ADMISION = ["MESA_ENTRADA", "RECEPCION"];
+// Quienes cargan pacientes desde el formulario único de ingreso (Admisión + Enfermería)
+const CARGA = [...ADMISION, "ENFERMERO"];
 export const ANY = "*"; // cualquier usuario activo
 
 // nodo: { label, rw: roles que leen y escriben, r: roles que solo leen, publicCreate,
-//         indexOn: campos indexados para consultas (orderBy/equalTo) }
+//         indexOn: campos indexados para consultas (orderBy/equalTo),
+//         children: { subnodo: { rw, r } } permisos EXTRA en un hijo (se suman a los del padre) }
 export const DATA_NODES = {
   // publicCreate: la pantalla pública /Siniestro crea pacientes sin login (no puede leer ni editar)
-  pacientes: { label: "Pacientes", rw: ["ADMINISTRADOR", "OS"], publicCreate: true },
-  "historias-clinicas": { label: "Historias clínicas (piso)", rw: ["ADMINISTRADOR", "RECEPCION"] },
-  "historias-clinica-uti": { label: "Historias clínicas (UTI)", rw: ["ADMINISTRADOR", "RECEPCION"] },
-  counters: { label: "Numeradores de HC", rw: ["ADMINISTRADOR", "RECEPCION"] },
+  pacientes: { label: "Pacientes", rw: ["ADMINISTRADOR", "OS", ...CARGA], publicCreate: true },
+  "historias-clinicas": { label: "Historias clínicas (piso)", rw: ["ADMINISTRADOR", ...CARGA] },
+  "historias-clinica-uti": { label: "Historias clínicas (UTI)", rw: ["ADMINISTRADOR", ...CARGA] },
+  counters: { label: "Numeradores de HC", rw: ["ADMINISTRADOR", ...CARGA] },
   // publicCreate: la pantalla pública /ingresos crea ingresos sin login
-  "ingresos-pacientes": { label: "Ingresos de pacientes", rw: ["ADMINISTRADOR"], publicCreate: true },
+  "ingresos-pacientes": { label: "Ingresos de pacientes", rw: ["ADMINISTRADOR", ...CARGA], publicCreate: true },
   UTI: { label: "UTI", rw: ["UTI"] },
+  // Croquis de habitaciones y camas (Admisión). ART y UTI lo ven sin editar.
+  // Enfermería: lee todo y escribe solo camas e historial (ocupar, trasladar, egreso), no la estructura.
+  habitaciones: {
+    label: "Habitaciones y camas",
+    rw: ADMISION,
+    r: ["ADMINISTRADOR", "UTI", "ENFERMERO"],
+    children: { camas: { rw: ["ENFERMERO"] }, historial: { rw: ["ENFERMERO"] } },
+  },
+  // Movimientos de camas: ingresos, egresos, traslados (piso <-> UTI), cambios de estado y de HC.
+  // Nodo aparte para que el croquis en vivo no descargue todo el historial.
+  "movimientos-camas": { label: "Movimientos de camas", rw: CARGA, r: ["ADMINISTRADOR", "UTI"], indexOn: ["at"] },
+  // Pacientes privados (particulares). Clave = DNI, o "SD-..." si no tiene documento.
+  "pacientes-privados": { label: "Pacientes privados", rw: CARGA },
   // publicCreate: la pantalla pública /foja crea fojas sin login (las plantillas no: ya existen)
   fojaqx: { label: "Fojas quirúrgicas", rw: ["MEDICO", "ADMINISTRADOR"], publicCreate: true },
   plantillas_qx: { label: "Plantillas de fojas", rw: ["MEDICO"] },
@@ -26,10 +44,12 @@ export const DATA_NODES = {
     r: ["MEDICO"],
     publicCreate: true,
   },
-  PAMI: { label: "PAMI", rw: ["ADMINISTRADOR"] },
+  // Mesa de entrada: solo PAMI/pacientes (alta y edición desde Admisión e Ingresos)
+  PAMI: { label: "PAMI", rw: ["ADMINISTRADOR"], children: { pacientes: { rw: CARGA } } },
   "ART-MAILS": { label: "Comunicador ART", rw: ["ADMINISTRADOR"] },
   Facturacion: { label: "Facturación", rw: ["ADMINISTRADOR", "OS"], indexOn: ["estado"] },
-  OS: { label: "Obras sociales", rw: ["OS"] },
+  // Mesa de entrada: solo OS/pacientes
+  OS: { label: "Obras sociales", rw: ["OS"], children: { pacientes: { rw: CARGA } } },
   facturacionOS: { label: "Facturación OS", rw: ["OS"] },
   laboratorios: { label: "Laboratorios", rw: ["OS"] },
   nomencladores: { label: "Nomencladores", rw: ["OS"] },
@@ -52,5 +72,8 @@ export function accessOf(roleId, node) {
   if (!n) return null;
   if (n.rw.includes(roleId)) return "rw";
   if (n.r === ANY || n.r?.includes(roleId)) return "r";
+  // Permiso solo en algunos hijos (ej. PAMI/pacientes): se informa como parcial
+  const hijos = Object.values(n.children || {});
+  if (hijos.some((c) => c.rw?.includes(roleId) || c.r?.includes(roleId))) return "parcial";
   return null;
 }
