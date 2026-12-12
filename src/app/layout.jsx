@@ -3,6 +3,7 @@ import './globals.css';
 import { SessionProvider } from '@/context/SessionContext';
 import Toaster from '@/components/Toaster/Toaster';
 import ImpersonationBar from '@/components/ImpersonationBar/ImpersonationBar';
+import SuperRootBar from '@/components/SuperRootBar/SuperRootBar';
 import DoubleSubmitGuard from '@/components/DoubleSubmitGuard';
 
 // 👇 Fuente principal — sans-serif moderna, excelente legibilidad
@@ -96,6 +97,7 @@ export default function RootLayout({ children }) {
     >
       <body className="bg-bg text-text antialiased" suppressHydrationWarning>
         <SessionProvider>
+          <SuperRootBar />
           {children}
           <ImpersonationBar />
         </SessionProvider>

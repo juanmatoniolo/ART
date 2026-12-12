@@ -151,6 +151,23 @@ export function canUse(roleIds = [], allowed = []) {
   return roleIds.some((r) => allowed.includes(r) || allowed.includes(roleLegacy(r)));
 }
 
+/**
+ * Todos los paneles del sistema, para la barra de SUPERROOT (SuperRootBar).
+ * SUPERROOT (y ROOT) pasan canUse() en todas las áreas, así que puede entrar a cualquiera.
+ */
+export const TODOS_LOS_PANELES = [
+  { href: "/admin", label: "Panel Root" },
+  { href: "/administrador", label: "ART" },
+  { href: "/admin/pami", label: "PAMI" },
+  { href: "/os", label: "Obras sociales" },
+  { href: "/farmacia", label: "Farmacia" },
+  { href: "/admision/siniestros", label: "Admisión", match: "/admision" },
+  { href: "/enfermeria", label: "Enfermería" },
+  { href: "/historia-clinica", label: "Historias clínicas" },
+  { href: "/uti/admin", label: "UTI", match: "/uti" },
+  { href: "/foja/medicos", label: "Fojas (Médicos)", match: "/foja" },
+];
+
 /** Paneles (destinos) distintos a los que puede ir un usuario, en orden de prioridad. */
 export function panelsFor(roleIds = []) {
   const seen = new Set();

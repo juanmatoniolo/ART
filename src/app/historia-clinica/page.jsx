@@ -85,8 +85,8 @@ const mapHistoriaUti = (id, values = {}) => ({
 export default function HistoriasClinicasPage() {
   const { usuario: sesion } = useSession();
   const esRoot = canUse(sesion?.roles || [], []); // ROOT y SUPERROOT
-  // Editar una HC existente: ROOT, SUPERROOT y ART. Admisión y Enfermería solo crean y buscan.
-  const puedeEditar = canUse(sesion?.roles || [], ["ADMINISTRADOR"]);
+  // Editar una HC existente: ROOT, SUPERROOT, ART y Recepción. Mesa de entrada y Enfermería solo crean y buscan.
+  const puedeEditar = canUse(sesion?.roles || [], ["ADMINISTRADOR", "RECEPCION"]);
   // Dentro de Admisión o Enfermería (solapa HC) no se muestran la cabecera ni la barra de usuario: las da el panel
   const ruta = usePathname() || "";
   const enAdmision = ruta.startsWith("/admision") || ruta.startsWith("/enfermeria"); // dentro de un panel
