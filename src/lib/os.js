@@ -1,14 +1,14 @@
 // src/lib/os.js
 import { db } from "./firebase";
+import { dniCanon } from "./dni";
 import { ref, get, set, update, push, remove } from "firebase/database";
 
 const PATH = "OS/pacientes";
 
 /** Clave del paciente = DNI (8 dígitos). Si llega un CUIL (11), extrae el DNI. */
-export const dniKey = (raw) => {
-	const d = String(raw ?? "").replace(/\D/g, "");
-	return d.length === 11 ? d.slice(2, 10) : d;
-};
+// Acepta DNI con puntos, con o sin 0 adelante, y CUIL con o sin guiones (ver lib/dni.js).
+// No hay claves guardadas con 0 adelante (verificado 2026-12-12), así que las existentes no cambian.
+export const dniKey = (raw) => dniCanon(raw);
 
 // RTDB rechaza `undefined`: lo eliminamos antes de escribir
 const clean = (obj) => JSON.parse(JSON.stringify(obj));

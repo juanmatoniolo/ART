@@ -7,6 +7,7 @@ import { ref, get, set, update, push, runTransaction } from "firebase/database";
 import { getShared } from "./dbCache";
 import { guardarPacientePami } from "./pami";
 import { guardarPacienteOS } from "./os";
+import { dniCanon, mismoDni, clavesDni } from "./dni";
 
 export const PRESTADOR = {
   nombre: "CLINICA DE LA UNION S.A",
@@ -42,11 +43,8 @@ export const TIPOS_INGRESO = [
 ];
 
 export const onlyDigits = (s) => String(s ?? "").replace(/\D/g, "");
-/** DNI de 8 dígitos (si llega CUIL de 11, extrae el DNI). */
-export const dniKey = (raw) => {
-  const d = onlyDigits(raw);
-  return d.length === 11 ? d.slice(2, 10) : d;
-};
+/** Clave del paciente: DNI canónico (acepta CUIL con o sin guiones y DNI con o sin 0; ver lib/dni.js). */
+export const dniKey = (raw) => dniCanon(raw);
 const up = (s) => String(s ?? "").trim().toUpperCase();
 // RTDB rechaza undefined
 const clean = (o) => JSON.parse(JSON.stringify(o));
@@ -68,7 +66,7 @@ export function calcularEdad(nacimiento) {
 }
 
 /** ¿El documento identifica a la persona (para buscar duplicados y usar de clave)? */
-export const tieneDni = (f) => f.tipoDoc === "DNI" && [7, 8, 9, 11].includes(onlyDigits(f.documento).length);
+export const tieneDni = (f) => f.tipoDoc === "DNI" && dniCanon(f.documento).length >= 6 && dniCanon(f.documento).length <= 9;
 
 /* ───────────── Búsqueda de pacientes existentes por DNI ───────────── */
 
@@ -76,23 +74,25 @@ const nombreDe = (v) => `${v.apellido || v.trabajador?.apellido || ""} ${v.nombr
 
 /** Busca el DNI en ART, PAMI, OS y Privados. Devuelve [{ cobertura, key, nombre, detalle, datos }]. */
 export async function buscarPorDni(dni) {
-  const key = dniKey(dni);
-  if (key.length < 7) return [];
+  const claves = clavesDni(dni); // con y sin 0 adelante
+  if (!claves.length || claves[0].length < 6) return [];
   const out = [];
   const directos = await Promise.all(
-    COBERTURAS.filter((c) => c.id !== "ART").map(async (c) => {
-      try {
-        const snap = await get(ref(db, `${c.path}/${key}`));
-        return snap.exists() ? { c, v: snap.val() } : null;
-      } catch {
-        return null;
-      }
-    })
+    COBERTURAS.filter((c) => c.id !== "ART").flatMap((c) =>
+      claves.map(async (key) => {
+        try {
+          const snap = await get(ref(db, `${c.path}/${key}`));
+          return snap.exists() ? { c, key, v: snap.val() } : null;
+        } catch {
+          return null;
+        }
+      })
+    )
   );
   for (const r of directos.filter(Boolean)) {
     out.push({
       cobertura: r.c.id,
-      key,
+      key: r.key,
       nombre: nombreDe(r.v),
       detalle: [r.v.obraSocial, r.v.afiliado && `Afil. ${r.v.afiliado}`, r.v.historiaClinica && `HC ${r.v.historiaClinica}`].filter(Boolean).join(" · "),
       datos: r.v,
@@ -102,7 +102,7 @@ export async function buscarPorDni(dni) {
   try {
     const snap = await getShared("pacientes");
     for (const [k, v] of Object.entries(snap.val() || {})) {
-      if (dniKey(v?.trabajador?.dni) !== key) continue;
+      if (!mismoDni(v?.trabajador?.dni, dni)) continue;
       out.push({
         cobertura: "ART",
         key: k,
@@ -137,7 +137,8 @@ export async function buscarEnCobertura(cobertura, texto, max = 30) {
     if (!v || typeof v !== "object") continue;
     const nombre = nombreDe(v);
     const dni = onlyDigits(v.trabajador?.dni ?? v.dni ?? v.documento);
-    const okDni = qDni.length >= 3 && dni.includes(qDni);
+    const qCanon = dniCanon(texto);
+    const okDni = qDni.length >= 3 && (dni.includes(qDni) || (qCanon.length >= 3 && dniCanon(dni).includes(qCanon)));
     const okNombre = palabras.length > 0 && palabras.every((p) => sinTildes(nombre).includes(p));
     if (!ultimos && !okDni && !okNombre) continue;
     const detalle =
@@ -215,12 +216,7 @@ const hcNum = (item) => {
   const d = onlyDigits(item?.historia_clinica ?? item?.historia_clinica_1 ?? item?.historiaClinica ?? item?.hc ?? "");
   return d ? Number(d) : null;
 };
-const mismoDoc = (a, b) => {
-  const x = onlyDigits(a);
-  const y = onlyDigits(b);
-  if (!x || !y) return false;
-  return x === y || (y.length === 11 && x === y.slice(2, 10)) || (x.length === 11 && y === x.slice(2, 10));
-};
+const mismoDoc = (a, b) => mismoDni(a, b);
 
 /** HC existente para el DNI ({ numero }) o el próximo número libre ({ siguiente }). */
 export async function buscarHC(dni, tipo) {
@@ -254,7 +250,7 @@ export async function crearHC({ apellido, nombre, dni, tipo, usuario }) {
   if (numero !== reservado) await set(counterRef, numero);
   const now = Date.now();
   const nombreCompleto = `${up(apellido)} ${up(nombre)}`.trim();
-  const doc = onlyDigits(dni);
+  const doc = dniCanon(dni) || onlyDigits(dni);
   const comun = { alertas: [], createdBy: usuario, createdAt: now, modifiedBy: usuario, modifiedAt: now };
   await set(
     push(ref(db, cfg.path)),

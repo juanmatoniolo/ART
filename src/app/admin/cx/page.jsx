@@ -1,5 +1,6 @@
 "use client";
 import { getShared } from "@/lib/dbCache";
+import { mismoDni, dniBuscable, dniCanon } from "@/lib/dni";
 import { notify } from "@/lib/notify";
 
 import { DB_URL } from "@/lib/config";
@@ -301,7 +302,7 @@ export default function Page() {
   };
 
   const lookupDniInHC = async (dniDigits) => {
-    if (!dniDigits || dniDigits.length < 7) return;
+    if (!dniDigits || !dniBuscable(dniDigits)) return;
     if (lastLookupDniRef.current === dniDigits) return;
     lastLookupDniRef.current = dniDigits;
 
@@ -309,14 +310,7 @@ export default function Page() {
 
     try {
       const snap = await getShared(HC_PATH);
-      const matchesDni = (itemDniRaw) => {
-        const itemDni = onlyDigits(itemDniRaw);
-        if (!itemDni) return false;
-        if (itemDni === dniDigits) return true;
-        if (dniDigits.length === 11 && itemDni === dniDigits.slice(2, 10)) return true;
-        if (itemDni.length === 11 && dniDigits === itemDni.slice(2, 10)) return true;
-        return false;
-      };
+      const matchesDni = (itemDniRaw) => mismoDni(itemDniRaw, dniDigits);
 
       let match = null;
       if (snap.exists()) {
@@ -345,12 +339,12 @@ export default function Page() {
 
   const handleDNIBlur = (rawDni) => {
     const digits = onlyDigits(rawDni);
-    if (digits.length >= 7) lookupDniInHC(digits);
+    if (dniBuscable(digits)) lookupDniInHC(digits);
   };
 
   const forceLookupDni = () => {
     const digits = onlyDigits(canonDNI ? form?.[canonDNI] : "");
-    if (digits.length < 7) return notify("Ingresá al menos 7 dígitos del DNI/CUIL");
+    if (!dniBuscable(digits)) return notify("Ingresá el DNI (6 a 8 dígitos) o el CUIL");
     lastLookupDniRef.current = "";
     lookupDniInHC(digits);
   };
@@ -371,7 +365,7 @@ export default function Page() {
 
   const crearHistoriaClinica = async () => {
     const dniDigits = onlyDigits(canonDNI ? form?.[canonDNI] : "");
-    if (dniDigits.length < 7) return notify("Ingresá al menos 7 dígitos del DNI/CUIL");
+    if (!dniBuscable(dniDigits)) return notify("Ingresá el DNI (6 a 8 dígitos) o el CUIL");
     const apellido = canonApellido ? form?.[canonApellido] : "";
     const nombre = canonNombre ? form?.[canonNombre] : "";
     if (!apellido || !nombre) return notify("Completá apellido y nombre antes de crear la HC");
@@ -409,7 +403,7 @@ export default function Page() {
 
       await set(newRefCorrect, {
         nombre_apellido: nombreCompleto,
-        dni: dniDigits,
+        dni: dniCanon(dniDigits) || dniDigits,
         historia_clinica: newNumber,
         alertas: [],
         createdBy: userName, createdByUserKey: userKey, createdAt: now,

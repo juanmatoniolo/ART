@@ -2,13 +2,12 @@
 // Estado del paciente + Oncoplan. Podés mergearlo con `lib/pami.js` o importarlo aparte.
 import { db } from "@/lib/firebase";
 import { ref, update } from "firebase/database";
+import { dniCanon } from "@/lib/dni";
 
 const PATH = "PAMI/pacientes";
 
-const dniKeyLocal = (raw) => {
-	const d = String(raw ?? "").replace(/\D/g, "");
-	return d.length === 11 ? d.slice(2, 10) : d;
-};
+// Misma clave que lib/pami.js (DNI canónico, ver lib/dni.js)
+const dniKeyLocal = (raw) => dniCanon(raw);
 
 export const ESTADOS_PACIENTE = [
 	{

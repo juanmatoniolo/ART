@@ -33,7 +33,8 @@ export const DATA_NODES = {
   // Nodo aparte para que el croquis en vivo no descargue todo el historial.
   "movimientos-camas": { label: "Movimientos de camas", rw: CARGA, r: ["ADMINISTRADOR", "UTI"], indexOn: ["at"] },
   // Pacientes privados (particulares). Clave = DNI, o "SD-..." si no tiene documento.
-  "pacientes-privados": { label: "Pacientes privados", rw: CARGA },
+  // ADMINISTRADOR (ART) los lee para el selector de pacientes de CX.
+  "pacientes-privados": { label: "Pacientes privados", rw: CARGA, r: ["ADMINISTRADOR"] },
   // publicCreate: la pantalla pública /foja crea fojas sin login (las plantillas no: ya existen)
   fojaqx: { label: "Fojas quirúrgicas", rw: ["MEDICO", "ADMINISTRADOR"], publicCreate: true },
   plantillas_qx: { label: "Plantillas de fojas", rw: ["MEDICO"] },
@@ -49,7 +50,7 @@ export const DATA_NODES = {
   "ART-MAILS": { label: "Comunicador ART", rw: ["ADMINISTRADOR"] },
   Facturacion: { label: "Facturación", rw: ["ADMINISTRADOR", "OS"], indexOn: ["estado"] },
   // Mesa de entrada: solo OS/pacientes
-  OS: { label: "Obras sociales", rw: ["OS"], children: { pacientes: { rw: CARGA } } },
+  OS: { label: "Obras sociales", rw: ["OS"], children: { pacientes: { rw: CARGA, r: ["ADMINISTRADOR"] } } },
   facturacionOS: { label: "Facturación OS", rw: ["OS"] },
   laboratorios: { label: "Laboratorios", rw: ["OS"] },
   nomencladores: { label: "Nomencladores", rw: ["OS"] },

@@ -1,11 +1,14 @@
 "use client";
 import { onSharedValue } from "@/lib/dbCache";
+import HcImportador from "@/components/HcBuscador/HcImportador";
+import { useSession } from "@/context/SessionContext";
+import { canUse } from "@/lib/roles";
 import { singleFlight } from "@/lib/singleFlight";
 import { notify } from "@/lib/notify";
 
 import { useEffect, useMemo, useState } from "react";
 import { ref, onValue, push, set, update, runTransaction } from "firebase/database";
-import Fuse from "fuse.js";
+import { filtrarHC, ResumenBusqueda, NombreHC, DniHC, NumeroHC } from "@/components/HcBuscador/HcBuscador";
 import { db } from "../../lib/firebase";
 import styles from "./historias.module.css";
 import Header from "@/components/Header/Header";
@@ -79,142 +82,14 @@ const mapHistoriaUti = (id, values = {}) => ({
 });
 
 
-// Búsqueda estricta: primero coincidencias exactas, después las que contienen lo escrito.
-// Los parecidos (Fuse, tolera errores de tipeo) solo aparecen si no hay ninguna de las anteriores,
-// marcados como "Parecido" para que no se confundan con el paciente buscado.
-// Números: nunca se buscan parecidos (un DNI o HC "parecido" es otro paciente).
-const lower = (v) => normalizeText(v).toLowerCase();
-const digitsOf = (v) => String(v ?? "").replace(/\D/g, "");
-const RANK = { exacta: 0, contiene: 1, parecido: 2 };
-
-const matchItem = (item, { words, digits, soloNumero, campos }) => {
-  const res = {};
-  if (campos.nombre && !soloNumero) {
-    const nameWords = lower(item.nombre_apellido).split(/[\s,.]+/).filter(Boolean);
-    const name = nameWords.join(" ");
-    if (words.every((w) => nameWords.includes(w))) res.nombre = "exacta";
-    else if (words.every((w) => name.includes(w))) res.nombre = "contiene";
-  }
-  if (digits && soloNumero) {
-    const dni = digitsOf(item.dni);
-    const hc = digitsOf(item.historia_clinica);
-    if (campos.dni && dni) {
-      if (dni === digits) res.dni = "exacta";
-      else if (digits.length >= 3 && dni.includes(digits)) res.dni = "contiene";
-    }
-    if (campos.historia && hc) {
-      if (hc === digits || Number(hc) === Number(digits)) res.hc = "exacta";
-      else if (hc.startsWith(digits)) res.hc = "contiene";
-    }
-  }
-  const niveles = Object.values(res);
-  if (!niveles.length) return null;
-  const tipo = niveles.includes("exacta") ? "exacta" : "contiene";
-  return { ...item, _match: tipo, _campos: res };
-};
-
-const filterItems = ({ items, searchTerm, searchField, showOnlyAlerts }) => {
-  let results = items;
-  let resumen = null;
-  const q = lower(searchTerm);
-
-  if (q) {
-    const campos = {
-      nombre: searchField === "all" || searchField === "nombre",
-      dni: searchField === "all" || searchField === "dni",
-      historia: searchField === "all" || searchField === "historia",
-    };
-    const soloNumero = /^[\d.\s-]+$/.test(q);
-    const ctx = { words: q.split(/\s+/).filter(Boolean), digits: digitsOf(q), soloNumero, campos };
-
-    results = items
-      .map((it) => matchItem(it, ctx))
-      .filter(Boolean)
-      .sort((a, b) => RANK[a._match] - RANK[b._match]);
-
-    if (!results.length && !soloNumero && campos.nombre) {
-      const fuse = new Fuse(items, { keys: ["nombre_apellido"], threshold: 0.3, ignoreLocation: true });
-      results = fuse.search(q).slice(0, 50).map((r) => ({ ...r.item, _match: "parecido", _campos: { nombre: "parecido" } }));
-    }
-
-    resumen = {
-      exacta: results.filter((r) => r._match === "exacta").length,
-      contiene: results.filter((r) => r._match === "contiene").length,
-      parecido: results.filter((r) => r._match === "parecido").length,
-      words: ctx.words,
-      digits: soloNumero ? ctx.digits : "",
-    };
-  }
-
-  if (showOnlyAlerts) {
-    results = results.filter((item) => item.alertas && item.alertas.length > 0);
-  }
-
-  return { results, resumen };
-};
-
-// Resalta en el nombre las partes que coinciden con las palabras buscadas (sin distinguir tildes ni mayúsculas).
-const resaltar = (texto, words, markClass) => {
-  const original = String(texto || "");
-  if (!original || !words?.length) return original || "-";
-  const chars = [...original];
-  const norm = chars.map((c) => lower(c) || c);
-  if (norm.some((c) => c.length !== 1)) return original;
-  const hay = norm.join("");
-  const marcado = new Array(chars.length).fill(false);
-  for (const w of words) {
-    let i = hay.indexOf(w);
-    while (w && i !== -1) {
-      for (let k = i; k < i + w.length; k++) marcado[k] = true;
-      i = hay.indexOf(w, i + w.length);
-    }
-  }
-  const out = [];
-  let buf = "";
-  let estado = marcado[0];
-  chars.forEach((c, i) => {
-    if (marcado[i] !== estado) {
-      out.push(estado ? <mark key={i} className={markClass}>{buf}</mark> : buf);
-      buf = "";
-      estado = marcado[i];
-    }
-    buf += c;
-  });
-  out.push(estado ? <mark key="fin" className={markClass}>{buf}</mark> : buf);
-  return out;
-};
-
-// Resalta solo los dígitos buscados dentro de un número ya formateado (ej. "39.256.220").
-const resaltarDigitos = (formateado, digits, markClass) => {
-  const chars = [...String(formateado)];
-  const soloDig = chars.filter((c) => /\d/.test(c)).join("");
-  const desde = digits ? soloDig.indexOf(digits) : -1;
-  if (desde === -1) return formateado;
-  const hasta = desde + digits.length;
-  const out = [];
-  let n = 0;
-  let buf = "";
-  let enMarca = false;
-  const flush = (k) => {
-    if (buf) out.push(enMarca ? <mark key={k} className={markClass}>{buf}</mark> : buf);
-    buf = "";
-  };
-  chars.forEach((c, i) => {
-    const esDig = /\d/.test(c);
-    const dentro = esDig ? n >= desde && n < hasta : enMarca && n < hasta;
-    if (dentro !== enMarca) { flush(i); enMarca = dentro; }
-    buf += c;
-    if (esDig) n++;
-  });
-  flush("fin");
-  return out;
-};
-
-const MATCH_TXT = { exacta: "Exacta", contiene: "Contiene", parecido: "Parecido" };
-
 export default function HistoriasClinicasPage() {
-  // Dentro de Admisión (solapa HC) no se muestran la cabecera ni la barra de usuario: las da el panel
-  const enAdmision = usePathname()?.startsWith("/admision");
+  const { usuario: sesion } = useSession();
+  const esRoot = canUse(sesion?.roles || [], []); // ROOT y SUPERROOT
+  // Editar una HC existente: ROOT, SUPERROOT y ART. Admisión y Enfermería solo crean y buscan.
+  const puedeEditar = canUse(sesion?.roles || [], ["ADMINISTRADOR"]);
+  // Dentro de Admisión o Enfermería (solapa HC) no se muestran la cabecera ni la barra de usuario: las da el panel
+  const ruta = usePathname() || "";
+  const enAdmision = ruta.startsWith("/admision") || ruta.startsWith("/enfermeria"); // dentro de un panel
   const [tab, setTab] = useState("general");
   const [loading, setLoading] = useState(true);
 
@@ -300,7 +175,7 @@ export default function HistoriasClinicasPage() {
 
   const { results: filteredItems, resumen } = useMemo(
     () =>
-      filterItems({
+      filtrarHC({
         items: currentItems,
         searchTerm,
         searchField,
@@ -432,7 +307,7 @@ export default function HistoriasClinicasPage() {
   };
 
   const startEdit = (item) => {
-    if (!isLogged) return;
+    if (!isLogged || !puedeEditar) return;
 
     setEditingId(item.id);
     setEditValues({
@@ -569,6 +444,11 @@ export default function HistoriasClinicasPage() {
             Historias clínicas UTI
           </button>
         </div>
+
+        {/* Importación masiva por Excel: solo ROOT y SUPERROOT */}
+        {esRoot && (
+          <HcImportador tipo={tab} existentes={tab === "general" ? historiasGeneral : historiasUti} usuario={sesion?.nombre || sesion?.email || "sistema"} />
+        )}
 
         {isLogged && tab === "general" && (
           <div className={styles.formCard}>
@@ -711,24 +591,7 @@ export default function HistoriasClinicasPage() {
           className={styles.searchInput}
         />
 
-        {resumen && (
-          <p className={styles.matchSummary} role="status">
-            {resumen.exacta + resumen.contiene > 0 ? (
-              <>
-                {resumen.exacta > 0 && <span className={`${styles.matchBadge} ${styles.matchExacta}`}>{resumen.exacta} exacta(s)</span>}
-                {resumen.contiene > 0 && <span className={`${styles.matchBadge} ${styles.matchContiene}`}>{resumen.contiene} contienen lo buscado</span>}
-                {resumen.digits && " Con números se busca DNI exacto o que lo contenga, y HC exacta o que empiece igual."}
-              </>
-            ) : resumen.parecido > 0 ? (
-              <>
-                <span className={`${styles.matchBadge} ${styles.matchParecido}`}>Sin coincidencias exactas</span>
-                {` Se muestran ${resumen.parecido} nombre(s) parecido(s): revisá que sea el paciente correcto.`}
-              </>
-            ) : (
-              "Sin coincidencias."
-            )}
-          </p>
-        )}
+        <ResumenBusqueda resumen={resumen} />
 
         <div className={styles.tableWrapper}>
           <div className={styles.tableInner}>
@@ -755,8 +618,8 @@ export default function HistoriasClinicasPage() {
                   displayedItems.map((item) => (
                     <tr
                       key={`${item.source}-${item.id}`}
-                      className={`${styles.tableRow} ${isLogged ? styles.clickableRow : ""}`}
-                      onClick={() => isLogged && startEdit(item)}
+                      className={`${styles.tableRow} ${isLogged && puedeEditar ? styles.clickableRow : ""}`}
+                      onClick={() => isLogged && puedeEditar && startEdit(item)}
                     >
                       {editingId === item.id ? (
                         <>
@@ -844,33 +707,16 @@ export default function HistoriasClinicasPage() {
                       ) : (
                         <>
                           <td className={styles.tableCell}>
-                            {item._campos?.nombre && item._campos.nombre !== "parecido"
-                              ? resaltar(item.nombre_apellido, resumen?.words, styles.matchMark)
-                              : item.nombre_apellido || "-"}
-                            {item._match && (
-                              <span className={`${styles.matchBadge} ${styles[`match${MATCH_TXT[item._match]}`]}`}>{MATCH_TXT[item._match]}</span>
-                            )}
+                            <NombreHC item={item} resumen={resumen} />
                           </td>
 
                           <td className={`${styles.tableCell} ${styles.centerCell} ${styles.dniCell}`}>
-                            {item._campos?.dni === "exacta" ? (
-                              <mark className={styles.matchMark}>{formatDni(item.dni)}</mark>
-                            ) : item._campos?.dni ? (
-                              resaltarDigitos(formatDni(item.dni), resumen?.digits, styles.matchMark)
-                            ) : (
-                              formatDni(item.dni)
-                            )}
+                            <DniHC item={item} resumen={resumen} format={formatDni} />
                           </td>
 
                           <td className={`${styles.tableCell} ${styles.centerCell}`}>
                             <span className={styles.hcNumber}>
-                              {item._campos?.hc === "exacta" ? (
-                                <mark className={styles.matchMark}>{formatHC(item.historia_clinica)}</mark>
-                              ) : item._campos?.hc ? (
-                                resaltarDigitos(formatHC(item.historia_clinica), resumen?.digits, styles.matchMark)
-                              ) : (
-                                formatHC(item.historia_clinica)
-                              )}
+                              <NumeroHC item={item} resumen={resumen} format={formatHC} />
                             </span>
                           </td>
 

@@ -692,13 +692,3 @@
     padding-bottom: max(1rem, env(safe-area-inset-bottom));
   }
 }
-
-/* Búsqueda: tipo de coincidencia y resaltado */
-.matchSummary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0 10px; font-size: 0.85rem; }
-.matchBadge { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; font-size: 0.7rem; font-weight: 700; vertical-align: 1px; }
-.matchSummary .matchBadge { margin-left: 0; }
-.matchExacta { background: #dcfce7; color: #166534; }
-.matchContiene { background: #e0f2fe; color: #075985; }
-.matchParecido { background: #fef3c7; color: #92400e; }
-/* Texto oscuro fijo: se lee igual en tema oscuro y claro (antes heredaba el color claro de la celda) */
-.matchMark { background: #facc15; color: #111827; font-weight: 800; padding: 0 2px; border-radius: 3px; -webkit-text-fill-color: #111827; }

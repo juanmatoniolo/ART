@@ -1,11 +1,14 @@
 "use client";
 import { onSharedValue } from "@/lib/dbCache";
+import HcImportador from "@/components/HcBuscador/HcImportador";
+import { useSession } from "@/context/SessionContext";
+import { canUse } from "@/lib/roles";
 import { singleFlight } from "@/lib/singleFlight";
 import { notify } from "@/lib/notify";
 
 import { useEffect, useMemo, useState } from "react";
 import { ref, onValue, push, set, update, runTransaction } from "firebase/database";
-import Fuse from "fuse.js";
+import { filtrarHC, ResumenBusqueda, NombreHC, DniHC, NumeroHC } from "@/components/HcBuscador/HcBuscador";
 import { db } from "@/lib/firebase";
 import { getSession } from "@/utils/session";
 import styles from "./historias.module.css";
@@ -67,27 +70,9 @@ const mapHistoriaUti = (id, values = {}) => ({
   original: values,
 });
 
-const filterItems = ({ items, searchTerm, searchField, showOnlyAlerts }) => {
-  let results = items;
-
-  if (searchTerm.trim()) {
-    let keys = ["nombre_apellido", "dni", "historia_clinica"];
-    if (searchField === "nombre") keys = ["nombre_apellido"];
-    else if (searchField === "dni") keys = ["dni"];
-    else if (searchField === "historia") keys = ["historia_clinica"];
-
-    const fuse = new Fuse(items, { keys, threshold: 0.3 });
-    results = fuse.search(searchTerm).map((r) => r.item);
-  }
-
-  if (showOnlyAlerts) {
-    results = results.filter((item) => item.alertas && item.alertas.length > 0);
-  }
-
-  return results;
-};
-
 export default function HistoriasClinicasPage() {
+  const { usuario: sesion } = useSession();
+  const esRoot = canUse(sesion?.roles || [], []); // ROOT y SUPERROOT
   const [tab, setTab] = useState("general");
   const [loading, setLoading] = useState(true);
   const [historiasGeneral, setHistoriasGeneral] = useState([]);
@@ -117,7 +102,8 @@ export default function HistoriasClinicasPage() {
     }
   }, []);
 
-  useEffect(() => {
+  useEffect(() => {
+
     const unsubGeneral = onSharedValue(HC_PATH, (snapshot) => {
       const data = snapshot.val() || {};
       const items = Object.entries(data)
@@ -129,7 +115,8 @@ export default function HistoriasClinicasPage() {
         .filter((n) => Number.isFinite(n))
         .reduce((acc, curr) => Math.max(acc, curr), 0);
       setNextGeneralNumber(String(max + 1));
-    });
+    });
+
     const unsubUti = onSharedValue(HC_UTI_PATH, (snapshot) => {
       const data = snapshot.val() || {};
       const items = Object.entries(data)
@@ -152,8 +139,8 @@ export default function HistoriasClinicasPage() {
 
   const currentItems = tab === "general" ? historiasGeneral : historiasUti;
 
-  const filteredItems = useMemo(
-    () => filterItems({ items: currentItems, searchTerm, searchField, showOnlyAlerts }),
+  const { results: filteredItems, resumen } = useMemo(
+    () => filtrarHC({ items: currentItems, searchTerm, searchField, showOnlyAlerts }),
     [currentItems, searchTerm, searchField, showOnlyAlerts]
   );
 
@@ -354,6 +341,11 @@ export default function HistoriasClinicasPage() {
         </button>
       </div>
 
+      {/* Importación masiva por Excel: solo ROOT y SUPERROOT */}
+      {esRoot && (
+        <HcImportador tipo={tab} existentes={tab === "general" ? historiasGeneral : historiasUti} usuario={sesion?.nombre || sesion?.email || "sistema"} />
+      )}
+
       {tab === "general" && (
         <div className={styles.formCard}>
           <h2 className={styles.formTitle}>Nueva historia clínica</h2>
@@ -495,6 +487,8 @@ export default function HistoriasClinicasPage() {
         className={styles.searchInput}
       />
 
+      <ResumenBusqueda resumen={resumen} />
+
       <div className={styles.tableWrapper}>
         <div className={styles.tableInner}>
           <table className={styles.responsiveTable}>
@@ -608,14 +602,14 @@ export default function HistoriasClinicasPage() {
                       </>
                     ) : (
                       <>
-                        <td className={styles.tableCell}>{item.nombre_apellido || "-"}</td>
+                        <td className={styles.tableCell}><NombreHC item={item} resumen={resumen} /></td>
 
                         <td className={`${styles.tableCell} ${styles.centerCell} ${styles.dniCell}`}>
-                          {formatDni(item.dni)}
+                          <DniHC item={item} resumen={resumen} format={formatDni} />
                         </td>
 
                         <td className={`${styles.tableCell} ${styles.centerCell}`}>
-                          <span className={styles.hcNumber}>{formatHC(item.historia_clinica)}</span>
+                          <span className={styles.hcNumber}><NumeroHC item={item} resumen={resumen} format={formatHC} /></span>
                         </td>
 
                         <td className={styles.tableCell}>

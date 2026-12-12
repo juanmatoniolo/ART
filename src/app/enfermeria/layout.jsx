@@ -1,12 +1,33 @@
 "use client";
 
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { BedDouble, FileText } from "lucide-react";
 import AppShell from "@/components/AppShell/AppShell";
+import s from "@/components/Admision/admision.module.css";
 
-// Panel de Enfermería (rol ENFERMERO): solo el croquis de camas.
-// Ocupa, traslada y da egreso; no edita sectores ni habitaciones (lo impiden también las reglas).
+// Panel de Enfermería (rol ENFERMERO): croquis de camas e historias clínicas.
+// Camas: ocupa, traslada y da egreso; no edita sectores ni habitaciones (lo impiden también las reglas).
+// HC: busca y crea; no edita las existentes (ver puedeEditar en historia-clinica/page.jsx).
+const SOLAPAS = [
+  { href: "/enfermeria", label: "Habitaciones", icon: BedDouble, exacta: true },
+  { href: "/enfermeria/hc", label: "Historias clínicas", icon: FileText },
+];
+
 export default function EnfermeriaLayout({ children }) {
+  const pathname = usePathname() || "";
   return (
     <AppShell basePath="/enfermeria" navItems={[]} allowedRoles={["ENFERMERO", "ADM"]} settingsHref={null}>
+      <nav className={s.solapas} aria-label="Secciones de enfermería">
+        {SOLAPAS.map(({ href, label, icon: Icon, exacta }) => {
+          const activa = exacta ? pathname === href : pathname.startsWith(href);
+          return (
+            <Link key={href} href={href} className={`${s.solapa} ${activa ? s.solapaActiva : ""}`} aria-current={activa ? "page" : undefined}>
+              <Icon size={16} aria-hidden /> {label}
+            </Link>
+          );
+        })}
+      </nav>
       {children}
     </AppShell>
   );

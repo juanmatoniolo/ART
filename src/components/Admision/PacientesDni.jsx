@@ -74,7 +74,7 @@ export default function PacientesDni({ tipo }) {
 
   const guardar = singleFlight(`adm-pac-${tipo}`, async () => {
     if (!form.nombreCompleto.trim()) return notify.warning("Completá apellido y nombre.");
-    if (!editKey && dniKey(form.dni).length < 7) return notify.warning("Ingresá un DNI válido.");
+    if (!editKey && dniKey(form.dni).length < 6) return notify.warning("Ingresá un DNI válido.");
     const r = await cfg.guardar(aDb(form, cfg.obraSocial), {
       usuario: usuario?.nombre || usuario?.email || "sistema",
       actualizar: Boolean(editKey),

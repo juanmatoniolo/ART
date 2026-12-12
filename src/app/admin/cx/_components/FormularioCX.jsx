@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import styles from "../cx-common.module.css";
 import AutoInput from "./AutoInput";
-import PacienteSelector from "./PacienteSelector";
+import PacienteSelector from "@/components/PacienteCoberturaSelector/PacienteCoberturaSelector"; // ART, PAMI, OS y privados
 import {
   isLikelyCheckbox, humanizeKey, normalizeName, formatNumberWithThousands,
   parseFormattedNumber, formatAfiliado, ART_LIST,
