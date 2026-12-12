@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import HcLookupPanel from "@/components/HcBuscador/HcLookupPanel";
 import styles from "../cx-common.module.css";
 import AutoInput from "./AutoInput";
 import PacienteSelector from "@/components/PacienteCoberturaSelector/PacienteCoberturaSelector"; // ART, PAMI, OS y privados
@@ -254,6 +255,17 @@ export default function FormularioCX({
             <input className={styles.input} inputMode="numeric" autoComplete="off" value={formatNumberWithThousands(canonHCPaciente ? form?.[canonHCPaciente] ?? form?.__hcExtra ?? "" : form?.__hcExtra ?? "")} onChange={(e) => { const parsed = parseFormattedNumber(e.target.value); if (canonHCPaciente) setValue(canonHCPaciente, parsed); setValue("__hcExtra", parsed); }} placeholder="Ej: 12.345.678" />
           </div>
         </div>
+
+        {/* Resultado de la búsqueda de HC por DNI (antes no se mostraba) */}
+        {!sinDatos && (
+          <HcLookupPanel
+            hcLookup={hcLookup}
+            hcActual={canonHCPaciente ? form?.[canonHCPaciente] ?? form?.__hcExtra : form?.__hcExtra}
+            onAplicarHC={onAplicarHC}
+            onCrearHC={onCrearHC}
+            creatingHc={creatingHc}
+          />
+        )}
 
         {/* FILA 2: Nacimiento, Edad y Sexo */}
         <div className={`${styles.sectionBody} ${styles.cols4}`} style={{ paddingTop: 0 }}>
