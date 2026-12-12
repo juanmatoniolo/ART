@@ -1,5 +1,6 @@
 "use client";
 import { getShared } from "@/lib/dbCache";
+import HcLookupPanel from "@/components/HcBuscador/HcLookupPanel";
 import { mismoDni, dniBuscable, dniCanon } from "@/lib/dni";
 import { notify } from "@/lib/notify";
 
@@ -410,26 +411,17 @@ function IngresosPageInner() {
                         </div>
                       </div>
 
-                      {hcLookup.loading && (<div className={cx(styles.hcBanner, styles.hcBannerInfo)} style={{ marginTop: 12 }}>⏳ Buscando DNI <b>{hcLookup.dni}</b> en HC <b>{hcLookup.tipo}</b>...</div>)}
-                      {!hcLookup.loading && hcLookup.searched && (
-                        <div className={styles.hcBannerGroup}>
-                          {hcLookup.match ? (
-                            <div className={cx(styles.hcBanner, styles.hcBannerSuccess)}>
-                              <div className={styles.hcBannerContent}>
-                                <div>🟢 <b>HC {hcLookup.tipo} {hcNumber(hcLookup.match)}</b> — Paciente: <b>{hcNombre(hcLookup.match)}</b><div className={styles.hcBannerHint}>DNI coincidente: {hcLookup.match.dni}</div></div>
-                                <button type="button" className={styles.hcApplyBtn} onClick={() => aplicarHistoriaClinica(hcLookup.match)}>Aplicar</button>
-                              </div>
-                            </div>
-                          ) : (
-                            <div className={cx(styles.hcBanner, styles.hcBannerWarn)}>
-                              <div className={styles.hcBannerContent}>
-                                <div>⚠️ Sin HC <b>{hcLookup.tipo}</b> para este DNI.<div className={styles.hcBannerHint}>{hcLookup.loadingNext ? <>⏳ Calculando el próximo N°...</> : hcLookup.nextNumber ? <>Se creará con el N° <b>{hcLookup.nextNumber}</b>.</> : <>Podés crear una nueva (opcional).</>}</div></div>
-                                <button type="button" className={styles.hcCreateBtn} onClick={crearHistoriaClinica} disabled={creatingHc !== null || hcLookup.loadingNext}>{creatingHc ? "⏳ Creando..." : hcLookup.loadingNext ? "⏳ Calculando..." : hcLookup.nextNumber ? `+ Crear HC ${hcLookup.tipo} #${hcLookup.nextNumber}` : `+ Crear HC ${hcLookup.tipo}`}</button>
-                              </div>
-                            </div>
-                          )}
-                        </div>
-                      )}
+                      {/* Mismo panel que CX (components/HcBuscador/HcLookupPanel) */}
+                      <HcLookupPanel
+                        hcLookup={hcLookup}
+                        tipo={hcLookup.tipo}
+                        hcActual={form.historiaClinica}
+                        onAplicarHC={aplicarHistoriaClinica}
+                        onCrearHC={crearHistoriaClinica}
+                        creatingHc={creatingHc !== null || hcLookup.loadingNext}
+                        style={{ margin: "12px 0 0" }}
+                        autoAplicar={false}
+                      />
 
                       <div className={styles.grid} style={{ marginTop: 14 }}>
                         <div className={styles.field}><label className={styles.label}>HC (Historia Clínica)</label><input className={styles.input} value={form.historiaClinica} onChange={onChange("historiaClinica")} placeholder="Vacío si no tiene" /></div>
