@@ -140,10 +140,20 @@ export default function Habitaciones() {
       if (mov) Object.assign(todo, movimientoCambios({ por: quien, ...mov }));
       await update(ref(db), todo);
       if (ok) notify.success(ok);
+      return true;
     } catch (e) {
       console.error(e);
       notify.error("No se pudo guardar: " + (e.message || e));
+      return false;
     }
+  };
+
+  // Cama recién ocupada: se marca unos segundos en el croquis
+  const [resaltada, setResaltada] = useState(null);
+  const marcarCama = (id) => {
+    setResaltada(id);
+    requestAnimationFrame(() => document.querySelector(`[data-cama="${id}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" }));
+    setTimeout(() => setResaltada((r) => (r === id ? null : r)), 4000);
   };
 
   /* ---------- Edición del croquis ---------- */
@@ -258,7 +268,7 @@ export default function Habitaciones() {
         </div>
       </div>
 
-      {vista === "movimientos" && <Movimientos camas={camas} puedeOcupar={puedeOcupar} quien={quien} />}
+      {vista === "movimientos" && <Movimientos camas={camas} puedeOcupar={puedeOcupar} puedeBorrar={roles.includes("ROOT")} quien={quien} />}
 
       {vista === "croquis" && (<>
       <div className={s.stats}>
@@ -364,7 +374,7 @@ export default function Habitaciones() {
                       {(camasPor[h.id] || []).map((c) => {
                         const e = estadoDe(c.estado);
                         return (
-                          <button key={c.id} type="button" className={s.bed} style={{ "--estado": e.color }} onClick={() => setCamaAbierta(c.id)}>
+                          <button key={c.id} type="button" data-cama={c.id} className={`${s.bed} ${resaltada === c.id ? s.bedFlash : ""}`} style={{ "--estado": e.color }} onClick={() => setCamaAbierta(c.id)}>
                             <span className={s.bedName}><BedSingle size={18} aria-hidden className={s.bedIcon} /> {c.nombre}</span>
                             <span className={s.bedEstado}>{e.label}</span>
                             {c.paciente?.nombre && (
@@ -403,6 +413,7 @@ export default function Habitaciones() {
           onRenombrar={() => renombrar(`camas/${cama.id}`, cama.nombre)}
           onBorrar={() => { borrarCama(cama); }}
           onClose={() => setCamaAbierta(null)}
+          onOcupada={(id) => { setCamaAbierta(null); marcarCama(id); }}
         />
       )}
 
@@ -430,7 +441,7 @@ export default function Habitaciones() {
 
 /* ---------- Detalle de una cama ---------- */
 
-function CamaModal({ cama, hab, ubicacion, tipo, camas, destinos, historial, puedeOcupar, editando, quien, escribir, onRenombrar, onBorrar, onClose }) {
+function CamaModal({ cama, hab, ubicacion, tipo, camas, destinos, historial, puedeOcupar, editando, quien, escribir, onRenombrar, onBorrar, onClose, onOcupada }) {
   const e = estadoDe(cama.estado);
   const ocupada = cama.estado === "ocupada";
   const [nota, setNota] = useState(cama.nota || "");
@@ -462,12 +473,14 @@ function CamaModal({ cama, hab, ubicacion, tipo, camas, destinos, historial, pue
     const paciente = Object.fromEntries(
       Object.entries({ ...pac, desde: ahora(), ingresoPor: quien }).filter(([, v]) => v !== undefined && v !== "")
     );
-    await escribir(
+    const ok = await escribir(
       { [`camas/${cama.id}/estado`]: "ocupada", [`camas/${cama.id}/paciente`]: paciente, [`camas/${cama.id}/updatedAt`]: ahora(), [`camas/${cama.id}/updatedBy`]: quien },
       `${pac.nombre} ingresó a ${hab?.nombre || ""} ${cama.nombre}.`,
       { ...base, tipo: "ingreso", paciente: pacienteMov(paciente) }
     );
-    setAsignando(false);
+    // Se cierra todo y queda a la vista la cama ocupada en el croquis
+    if (ok) onOcupada?.(cama.id);
+    else setAsignando(false);
   };
 
   const egreso = singleFlight("hab-egreso", async () => {

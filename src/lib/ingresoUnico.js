@@ -122,6 +122,7 @@ const sinTildes = (s) => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, ""
 /**
  * Busca por apellido, nombre o DNI dentro de una cobertura (PRIVADO, ART, OS, PAMI).
  * Devuelve hasta `max` resultados con la misma forma que buscarPorDni. ART: abiertos primero.
+ * Sin texto devuelve los últimos `max` cargados o modificados.
  */
 export async function buscarEnCobertura(cobertura, texto, max = 30) {
   const cfg = COBERTURAS.find((c) => c.id === cobertura);
@@ -129,6 +130,7 @@ export async function buscarEnCobertura(cobertura, texto, max = 30) {
   const q = sinTildes(texto).trim();
   const qDni = onlyDigits(texto);
   const palabras = q.split(/\s+/).filter(Boolean);
+  const ultimos = !palabras.length && !qDni; // sin texto: los últimos cargados
   const snap = await getShared(cfg.path);
   const out = [];
   for (const [k, v] of Object.entries(snap.val() || {})) {
@@ -137,7 +139,7 @@ export async function buscarEnCobertura(cobertura, texto, max = 30) {
     const dni = onlyDigits(v.trabajador?.dni ?? v.dni ?? v.documento);
     const okDni = qDni.length >= 3 && dni.includes(qDni);
     const okNombre = palabras.length > 0 && palabras.every((p) => sinTildes(nombre).includes(p));
-    if (!okDni && !okNombre) continue;
+    if (!ultimos && !okDni && !okNombre) continue;
     const detalle =
       cobertura === "ART"
         ? [v.ART?.nombre, v.ART?.nroSiniestro && `Siniestro ${v.ART.nroSiniestro}`, v.estado || "abierto"]
@@ -153,7 +155,8 @@ export async function buscarEnCobertura(cobertura, texto, max = 30) {
       datos: v,
     });
   }
-  out.sort((a, b) => Number(a.cerrado) - Number(b.cerrado) || b.updatedAt - a.updatedAt);
+  if (ultimos) out.sort((a, b) => b.updatedAt - a.updatedAt);
+  else out.sort((a, b) => Number(a.cerrado) - Number(b.cerrado) || b.updatedAt - a.updatedAt);
   return out.slice(0, max);
 }
 

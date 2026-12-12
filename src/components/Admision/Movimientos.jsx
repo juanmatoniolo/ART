@@ -3,7 +3,8 @@
 // (piso <-> UTI), cambios de estado y de HC. Muestra los últimos 30; "Cargar más" suma 30.
 // Filtros: fechas (consulta por `at`), tipo y búsqueda por nombre, DNI o HC (en el navegador).
 import { useEffect, useMemo, useState } from "react";
-import { ref, query, orderByChild, startAt, endAt, limitToLast, onValue } from "firebase/database";
+import { ref, query, orderByChild, startAt, endAt, limitToLast, onValue, update } from "firebase/database";
+import { Trash2 } from "lucide-react";
 import { db } from "@/lib/firebase";
 import { notify } from "@/lib/notify";
 import { singleFlight } from "@/lib/singleFlight";
@@ -24,9 +25,10 @@ const COLOR = { ingreso: "#22c55e", egreso: "#ef4444", traslado: "#3b82f6", esta
 /**
  * @param {Array} camas camas del croquis (para actualizar la HC si el paciente sigue internado)
  * @param {boolean} puedeOcupar puede asignar HC
+ * @param {boolean} puedeBorrar solo SUPERROOT: borra movimientos (datos de prueba)
  * @param {string} quien usuario para auditoría
  */
-export default function Movimientos({ camas = [], puedeOcupar = false, quien = "sistema" }) {
+export default function Movimientos({ camas = [], puedeOcupar = false, puedeBorrar = false, quien = "sistema" }) {
   const [desde, setDesde] = useState("");
   const [hasta, setHasta] = useState("");
   const [tipo, setTipo] = useState("");
@@ -78,6 +80,21 @@ export default function Movimientos({ camas = [], puedeOcupar = false, quien = "
       notify.success(`HC ${n} asignada.`);
     } catch (e) {
       notify.error("No se pudo asignar la HC: " + (e.message || e));
+    }
+  });
+
+  // Solo SUPERROOT. Borra registros del historial (no toca camas, pacientes ni ingresos).
+  const borrar = singleFlight("mov-borrar", async (lista) => {
+    if (!lista.length) return;
+    const texto = lista.length === 1
+      ? `¿Borrar este movimiento (${TIPOS_MOV.find((t) => t.id === lista[0].tipo)?.label || lista[0].tipo} de ${lista[0].paciente?.nombre || "sin paciente"})?`
+      : `¿Borrar los ${lista.length} movimientos que se ven en la lista? No se puede deshacer.`;
+    if (!window.confirm(texto)) return;
+    try {
+      await update(ref(db, MOV_PATH), Object.fromEntries(lista.map((m) => [m.id, null])));
+      notify.success(lista.length === 1 ? "Movimiento borrado." : `${lista.length} movimientos borrados.`);
+    } catch (e) {
+      notify.error("No se pudo borrar: " + (e.message || e));
     }
   });
 
@@ -142,9 +159,16 @@ export default function Movimientos({ camas = [], puedeOcupar = false, quien = "
                         <span className={s.muted}>Sin paciente</span>
                       )}
                     </span>
-                    {puedeOcupar && m.tipo === "ingreso" && m.paciente?.ingresoId && (
-                      <button type="button" className={`${s.btn} ${s.btnSm}`} onClick={() => ponerHC(m)}>{m.paciente.hc ? "Cambiar HC" : "Asignar HC"}</button>
-                    )}
+                    <span className={s.row}>
+                      {puedeOcupar && m.tipo === "ingreso" && m.paciente?.ingresoId && (
+                        <button type="button" className={`${s.btn} ${s.btnSm}`} onClick={() => ponerHC(m)}>{m.paciente.hc ? "Cambiar HC" : "Asignar HC"}</button>
+                      )}
+                      {puedeBorrar && (
+                        <button type="button" className={`${s.btn} ${s.btnSm} ${s.btnDanger}`} onClick={() => borrar([m])} aria-label="Borrar movimiento" title="Borrar movimiento">
+                          <Trash2 size={14} aria-hidden />
+                        </button>
+                      )}
+                    </span>
                   </div>
                   <div className={s.muted}>
                     {fecha(m.at)} · {m.cama || TIPO_TXT[m.sectorTipo] || "-"}
@@ -157,6 +181,11 @@ export default function Movimientos({ camas = [], puedeOcupar = false, quien = "
               );
             })}
           </ul>
+          {puedeBorrar && visibles.length > 1 && (
+            <button type="button" className={`${s.btn} ${s.btnDanger}`} onClick={() => borrar(visibles)}>
+              Borrar los {visibles.length} movimientos mostrados
+            </button>
+          )}
           {hayMas && (
             <button type="button" className={s.btn} onClick={() => setLimite((n) => n + PASO)} disabled={cargando}>
               {cargando ? "Cargando..." : `Cargar ${PASO} más`}

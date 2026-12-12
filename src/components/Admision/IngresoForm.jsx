@@ -58,6 +58,7 @@ export default function IngresoForm({ cama = null, camasOcupadas = [], onGuardad
   const [q, setQ] = useState("");
   const [resultados, setResultados] = useState(null); // null = sin buscar
   const [buscando, setBuscando] = useState(false);
+  const [textoBuscado, setTextoBuscado] = useState(""); // texto de la última búsqueda ("" = últimos cargados)
   const [existente, setExistente] = useState(null); // paciente elegido de la búsqueda
   const [duplicados, setDuplicados] = useState(null); // carga manual: mismo DNI ya cargado
   const [hc, setHc] = useState(null); // { numero } | { siguiente }
@@ -66,26 +67,34 @@ export default function IngresoForm({ cama = null, camasOcupadas = [], onGuardad
   const set = (k) => (e) => setF((p) => ({ ...p, [k]: e.target.value }));
   const setVal = (k, v) => setF((p) => ({ ...p, [k]: v }));
 
+  const cargarLista = async (cob, texto) => {
+    setBuscando(true);
+    try {
+      setResultados(await buscarEnCobertura(cob, texto));
+      setTextoBuscado(texto.trim());
+    } catch (e) {
+      notify.error("No se pudo buscar: " + (e.message || e));
+    } finally {
+      setBuscando(false);
+    }
+  };
+
   const elegirFuente = (id) => {
     setFuente(id);
+    setQ("");
     setResultados(null);
     setExistente(null);
     setDuplicados(null);
     setHc(null);
     setErrores({});
     setF(formInicial(tipoInicial, id === "MANUAL" ? "" : id));
+    if (id !== "MANUAL") cargarLista(id, ""); // muestra los últimos 30 cargados
   };
 
-  const buscar = async () => {
-    if (q.trim().length < 2) return notify.warning("Escribí al menos 2 letras del apellido o 3 números del DNI.");
-    setBuscando(true);
-    try {
-      setResultados(await buscarEnCobertura(fuente, q));
-    } catch (e) {
-      notify.error("No se pudo buscar: " + (e.message || e));
-    } finally {
-      setBuscando(false);
-    }
+  // Vacío: vuelve a mostrar los últimos 30 cargados
+  const buscar = () => {
+    if (q.trim().length === 1) return notify.warning("Escribí al menos 2 letras del apellido o 3 números del DNI.");
+    return cargarLista(fuente, q);
   };
 
   const elegir = (r) => {
@@ -220,11 +229,13 @@ export default function IngresoForm({ cama = null, camasOcupadas = [], onGuardad
                 placeholder={`Apellido, nombre o DNI en ${FUENTES.find((x) => x.id === fuente).label}`} />
               <button type="submit" className={s.btn} disabled={buscando}>{buscando ? "Buscando..." : "Buscar"}</button>
             </form>
+            {buscando && !resultados && <div className={s.muted}>Cargando pacientes...</div>}
             {resultados && (
               resultados.length === 0 ? (
-                <div className={s.muted}>No se encontraron pacientes.</div>
+                <div className={s.muted}>{textoBuscado ? "No se encontraron pacientes." : "Todavía no hay pacientes cargados."}</div>
               ) : (
                 <div className={s.results}>
+                  {!textoBuscado && <div className={s.muted}>Últimos {resultados.length} cargados. Escribí para buscar entre todos.</div>}
                   {resultados.map((r) => (
                     <button key={r.key} type="button" className={s.result} onClick={() => elegir(r)}>
                       <span><b>{r.nombre}</b> {r.detalle && <span className={s.muted}>· {r.detalle}</span>}</span>

@@ -50,10 +50,10 @@ export const ROLES = [
     id: "RECEPCION",
     label: "Recepción",
     legacy: "RECEPCION",
-    desc: "Alta y búsqueda de historias clínicas. También entra a Admisión.",
-    panel: "Historias clínicas",
-    home: "/historia-clinica",
-    extraHomes: ["/admision"], // paneles de otros roles a los que también entra
+    desc: "Admisión (siniestros, ingresos, pacientes, historias clínicas y habitaciones).",
+    // Entra directo a Admisión, sin elegir panel. /historia-clinica sigue abierta para el rol.
+    panel: "Admisión",
+    home: "/admision/siniestros",
   },
   {
     id: "UTI",
@@ -85,7 +85,7 @@ export const ROLES = [
     legacy: "MESA_ENTRADA",
     desc: "Admisión: siniestros ART, ingresos, pacientes PAMI y OS, y habitaciones.",
     panel: "Admisión",
-    home: "/admision",
+    home: "/admision/siniestros",
   },
   {
     id: "ENFERMERO",
