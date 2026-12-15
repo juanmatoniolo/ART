@@ -17,7 +17,7 @@ export default function FormularioCX({
   canonNacimientoPaciente, canonHCPaciente, canonART, canonTelefono,
   canonNombres, canonServicio, hasSexo, hasLocation, orderedResto,
   fechaEstimada, setFechaEstimada, guardarCXYEliminarSolicitud,
-  saving, edadCalculada, hcLookup, onDNIBlur, onForceLookupDni,
+  saving, onGuardarYDescargar, edadCalculada, hcLookup, onDNIBlur, onForceLookupDni,
   onAplicarHC, onCrearHC, creatingHc, downloadPdf,
   resetForm,
   // sinDatos: formulario en blanco solo para generar el PDF (panel OS).
@@ -454,6 +454,29 @@ export default function FormularioCX({
             }}
           >
             ⬇️ Dorso
+          </button>
+
+          {/* Guarda la cirugía y descarga frente y dorso de una vez (pedido del usuario, 2026-12-15) */}
+          <button
+            type="button"
+            onClick={onGuardarYDescargar}
+            disabled={saving}
+            style={{
+              background: "#2563eb",
+              color: "#fff",
+              border: "1px solid #3b82f6",
+              padding: "0.6rem 1.2rem",
+              borderRadius: "8px",
+              cursor: saving ? "wait" : "pointer",
+              fontWeight: "700",
+              fontSize: "0.9rem",
+              display: "flex",
+              alignItems: "center",
+              gap: "6px",
+              opacity: saving ? 0.7 : 1,
+            }}
+          >
+            {saving ? "Guardando…" : "💾 Guardar paciente y descargar frente y dorso"}
           </button>
         </div>
       </div>

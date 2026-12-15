@@ -493,10 +493,24 @@ export default function Page() {
       const a = document.createElement("a");
       a.href = url; a.download = fileName; document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1200);
+      return true;
     } catch (e) {
       setError(e?.message || "Error al generar descarga");
       console.error(e);
+      return false;
     }
+  }
+
+  // Descarga frente y dorso con los datos actuales y después guarda la cirugía (guardar limpia el
+  // formulario, por eso los PDF se generan antes). Así no hay que volver a cargar el paciente.
+  async function guardarYDescargar() {
+    const apellido = canonApellido ? form[canonApellido] : "";
+    const nombre = canonNombre ? form[canonNombre] : "";
+    if (!apellido || !nombre) return notify("Por favor complete al menos apellido y nombre del paciente");
+    const frente = await downloadPdf("Frente");
+    const dorso = frente && (await downloadPdf("Dorso"));
+    if (!frente || !dorso) return notify.error("No se pudieron generar los PDF; la cirugía no se guardó.");
+    await guardarCXYEliminarSolicitud();
   }
 
   // ── Guardar cirugía ──
@@ -876,6 +890,7 @@ export default function Page() {
               hcLookup={hcLookup} onDNIBlur={handleDNIBlur} onForceLookupDni={forceLookupDni}
               onAplicarHC={aplicarHistoriaClinica} onCrearHC={crearHistoriaClinica} creatingHc={creatingHc}
               downloadPdf={downloadPdf}
+              onGuardarYDescargar={guardarYDescargar}
               resetForm={resetForm}
             />
           )}

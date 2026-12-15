@@ -1,14 +1,15 @@
 "use client";
 // Selector de paciente por cobertura (ART, PAMI, Obra social, Privados) para CX.
 // Muestra los últimos 30 cargados de la cobertura elegida y busca por apellido, nombre o DNI
-// (también CUIL o DNI sin el 0 adelante: buscarEnCobertura usa lib/dni.js).
+// (también CUIL o DNI sin el 0 adelante: buscarEnCobertura usa lib/dni.js). Busca mientras se escribe
+// (espera 300 ms sin teclear; las respuestas viejas se descartan).
 //
 // onSelect recibe el paciente normalizado con las dos formas que usan las pantallas de CX:
 //   - forma PAMI/OS/Privados: apellido, nombre, dni, telefono, domicilio, localidad, provincia,
 //     sexo, fechaNacimiento, afiliado, obraSocial, familiar, historiaClinica
 //   - forma ART: trabajador { ... }, ART { nombre }, afiliadoPaciente
 //   y además: id, cobertura (ART|PAMI|OS|PRIVADO), coberturaNombre, nombreCompleto.
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { buscarEnCobertura, siglaCobertura } from "@/lib/ingresoUnico";
 import { notify } from "@/lib/notify";
 import { useSession } from "@/context/SessionContext";
@@ -83,20 +84,28 @@ export default function PacienteCoberturaSelector({ onSelect, selectedPacienteId
   const [textoBuscado, setTextoBuscado] = useState("");
   const [buscando, setBuscando] = useState(false);
 
+  const timer = useRef(null);
+  const pedido = useRef(0);
+
   const cargar = async (cob, texto) => {
+    const n = ++pedido.current;
     setBuscando(true);
     try {
-      setResultados(await buscarEnCobertura(cob, texto));
+      const res = await buscarEnCobertura(cob, texto);
+      if (n !== pedido.current) return; // llegó una búsqueda más nueva
+      setResultados(res);
       setTextoBuscado(texto.trim());
     } catch (e) {
+      if (n !== pedido.current) return;
       setResultados([]);
       notify.error(`No se pudieron leer los pacientes (${e.message || e}).`);
     } finally {
-      setBuscando(false);
+      if (n === pedido.current) setBuscando(false);
     }
   };
 
   const elegirFuente = (id) => {
+    clearTimeout(timer.current);
     setFuente(id);
     setQ("");
     setResultados(null);
@@ -106,11 +115,18 @@ export default function PacienteCoberturaSelector({ onSelect, selectedPacienteId
   // Primera apertura: carga la cobertura inicial al tocar cualquier botón o buscar
   const actual = fuente || (permitidas.includes(inicial) ? inicial : fuentes[0]?.id || inicial);
 
-  const buscar = (e) => {
-    e?.preventDefault();
-    if (q.trim().length === 1) return notify.warning("Escribí al menos 2 letras o 3 números del DNI.");
+  const buscar = (texto) => {
+    clearTimeout(timer.current);
+    if (texto.trim().length === 1) return; // con 1 letra no se busca
     if (!fuente) setFuente(actual);
-    cargar(actual, q);
+    cargar(actual, texto);
+  };
+
+  // Búsqueda en tiempo real: al dejar de escribir 300 ms
+  const escribir = (texto) => {
+    setQ(texto);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => buscar(texto), 300);
   };
 
   return (
@@ -122,11 +138,11 @@ export default function PacienteCoberturaSelector({ onSelect, selectedPacienteId
           </button>
         ))}
       </div>
-      <form className={st.row} onSubmit={buscar}>
-        <input className={st.input} value={q} onChange={(e) => setQ(e.target.value)}
-          placeholder={`Apellido, nombre, DNI o CUIL en ${(FUENTES.find((f) => f.id === actual) || FUENTES[0]).label}`} />
-        <button type="submit" className={st.tab} disabled={buscando}>{buscando ? "Buscando..." : "Buscar"}</button>
+      <form className={st.row} onSubmit={(e) => { e.preventDefault(); buscar(q); }}>
+        <input className={st.input} value={q} onChange={(e) => escribir(e.target.value)} autoComplete="off"
+          placeholder={`Escribí apellido, nombre, DNI o CUIL en ${(FUENTES.find((f) => f.id === actual) || FUENTES[0]).label}`} />
       </form>
+      {buscando && resultados && <div className={st.muted}>Buscando...</div>}
       {!fuente && !resultados && <div className={st.muted}>Elegí la cobertura para ver los últimos 30 pacientes cargados, o buscá.</div>}
       {buscando && !resultados && <div className={st.muted}>Cargando pacientes...</div>}
       {resultados && (
