@@ -461,7 +461,7 @@ export default function FormularioCX({
               opacity: saving ? 0.7 : 1,
             }}
           >
-            {saving ? "Guardando…" : "💾 Guardar paciente y descargar frente y dorso"}
+            {saving ? "Guardando…" : "💾 Guardar cirugía y paciente y descargar frente y dorso"}
           </button>
         </div>
       </div>

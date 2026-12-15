@@ -9,6 +9,8 @@ import { useRouter } from "next/navigation";
 import { db } from "@/lib/firebase";
 import { push, ref, set, get, child, runTransaction } from "firebase/database";
 import { getSession } from "@/utils/session";
+import { guardarPacienteCX, guardarCirugiaSinDuplicar } from "@/lib/cxPaciente";
+import { normalizarFecha } from "@/lib/fechas";
 import styles from "./cx-common.module.css";
 
 // ── Componentes ──
@@ -575,15 +577,33 @@ export default function Page() {
         updatedAt: Date.now(),
       };
 
-      const res = await fetch(`${CIRUGIAS_DB_URL}.json`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data),
-      });
-      if (!res.ok) throw new Error("Error al guardar");
+      // Paciente: se crea en su cobertura si no existe; si existe se completan solo sus datos vacíos
+      const ses = (typeof getSession === "function" && getSession()) || {};
+      const usuario = ses.user || ses.usuario || ses.nombre || "sistema";
+      let avisoPaciente = "";
+      try {
+        const pd = data.pacienteDatos;
+        const rp = await guardarPacienteCX({
+          apellido: pd.apellido, nombre: pd.nombre, dni: pd.dni, sexo: pd.sexo,
+          fechaNacimiento: normalizarFecha(pd.fechaNacimiento) || "", telefono: pd.telefono, domicilio: pd.domicilio,
+          localidad: pd.localidad, provincia: pd.provincia, lugarNacimiento: pd.lugarNacimiento,
+          historiaClinica: pd.historiaClinica, afiliado: pd.afiliadoPaciente, familiar: pd.familiar,
+          coberturaTexto: canonART ? formData[canonART] || "" : "", fechaCirugia: fecha || "",
+        }, { seleccionado: mode === "paciente" ? selectedPaciente : null, usuario });
+        avisoPaciente = rp.omitido ? `Paciente no guardado: ${rp.omitido}.`
+          : rp.creado ? `Paciente nuevo creado en ${rp.cobertura}.`
+            : rp.completados ? `Paciente existente: se completaron ${rp.completados} datos que estaban vacíos.`
+              : "Paciente existente: no había datos vacíos para completar.";
+      } catch (e) {
+        console.error(e);
+        avisoPaciente = `No se pudo guardar el paciente (${e.message || e}).`;
+      }
 
-      setMensajeExito("Cirugía guardada correctamente.");
-      setTimeout(() => setMensajeExito(""), 3000);
+      // Cirugía: mismo DNI + misma fecha + sin realizar -> se actualiza en lugar de duplicarse
+      const rc = await guardarCirugiaSinDuplicar(data);
+
+      setMensajeExito(`${rc.actualizada ? "Cirugía actualizada (ya estaba cargada para ese paciente y fecha)." : "Cirugía guardada."} ${avisoPaciente}`);
+      setTimeout(() => setMensajeExito(""), 6000);
       setFechaEstimada("");
       setForm((prev) => {
         const reset = {};
