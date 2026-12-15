@@ -12,7 +12,7 @@ import { notify } from "@/lib/notify";
 import { singleFlight } from "@/lib/singleFlight";
 import {
   TIPOS_INGRESO, onlyDigits, tieneDni,
-  buscarPorDni, buscarEnCobertura, formDesdeExistente, buscarHC, crearHC, guardarPaciente, crearIngreso,
+  buscarPorDni, buscarEnCobertura, formDesdeExistente, buscarHC, resolverHC, guardarPaciente, crearIngreso,
   coberturaTexto, siniestrosPorDni,
 } from "@/lib/ingresoUnico";
 import { buscarGeneral, fichaPorDni, camposDesdeFicha } from "@/lib/buscadorGeneral";
@@ -171,6 +171,7 @@ export default function IngresoForm({ cama = null, camasOcupadas = [], onGuardad
     setElegido({ texto: `${r.nombre}${r.detalle ? ` · ${r.detalle}` : ""}`, origen: { cobertura: r.cobertura, key: r.key } });
     setEnFormulario(true);
     if (r.cobertura === "ART" && base.documento) cargarSiniestros(base.documento);
+    if (tieneDni(base)) previaHC(base.documento, tipoHC);
   };
 
   // Resultado del buscador general: trae los datos y la HC, la cobertura se elige ahora
@@ -179,6 +180,7 @@ export default function IngresoForm({ cama = null, camasOcupadas = [], onGuardad
     setF({ ...formInicial(tipoInicial), fechaIngreso: f.fechaIngreso, horaIngreso: f.horaIngreso, ...camposDesdeFicha(g, tipoHC) });
     setElegido({ texto: [`${g.apellido} ${g.nombre}`.trim(), g.dni && `DNI ${g.dni}`, hcTexto(g)].filter(Boolean).join(" · "), origen: null });
     setEnFormulario(true);
+    if (g.dni) previaHC(g.dni, tipoHC);
     if (g.dni) {
       try {
         const r = await buscarPorDni(g.dni);
@@ -204,6 +206,7 @@ export default function IngresoForm({ cama = null, camasOcupadas = [], onGuardad
         setAviso(`Encontrado: ${`${ficha.apellido} ${ficha.nombre}`.trim()}${hcs ? ` · ${hcs}` : ""}. Se completaron los datos vacíos; revisalos.`);
       } else setAviso("");
       if (f.cobertura === "ART") cargarSiniestros(f.documento);
+      previaHC(f.documento, tipoHC);
     } catch {
       /* sin acceso: se sigue con la carga manual */
     }
@@ -214,28 +217,17 @@ export default function IngresoForm({ cama = null, camasOcupadas = [], onGuardad
     if (id !== "ART") setVal("artId", "");
   };
 
-  const verHC = async () => {
-    if (!tieneDni(f)) return notify.warning("La búsqueda de HC necesita el DNI.");
+  // Vista previa de la HC (se resuelve sola al guardar: la existente del DNI o una nueva)
+  const previaHC = async (doc, tipo) => {
+    if (dniCanon(doc).length < 6) return setHc(null);
     try {
-      const r = await buscarHC(f.documento, tipoHC);
+      const r = await buscarHC(doc, tipo);
       setHc(r);
       if (r.numero) setVal("historiaClinica", r.numero);
-    } catch (e) {
-      notify.error("No se pudo buscar la HC: " + (e.message || e));
+    } catch {
+      setHc(null);
     }
   };
-  const nuevaHC = singleFlight("ing-hc", async () => {
-    if (!f.apellido.trim() || !f.nombre.trim()) return notify.warning("Completá apellido y nombre antes de crear la HC.");
-    if (!window.confirm(`¿Crear una historia clínica ${tipoHC} para ${f.apellido} ${f.nombre}?`)) return;
-    try {
-      const numero = await crearHC({ apellido: f.apellido, nombre: f.nombre, dni: f.documento, tipo: tipoHC, usuario: quien });
-      setVal("historiaClinica", numero);
-      setHc({ numero });
-      notify.success(`HC ${tipoHC} N° ${numero} creada.`);
-    } catch (e) {
-      notify.error("No se pudo crear la HC: " + (e.message || e));
-    }
-  });
 
   const guardar = singleFlight("ing-guardar", async () => {
     const e = validarPaciente(f);
@@ -248,7 +240,17 @@ export default function IngresoForm({ cama = null, camasOcupadas = [], onGuardad
     if (otra && !window.confirm(`${f.apellido} ${f.nombre} ya figura en ${otra.nombre}. ¿Guardar igual?`)) return;
 
     try {
-      const fx = formParaGuardar(f, elegido?.origen);
+      // Historia clínica: la que ya tiene el DNI, la escrita (si existe se vincula) o una nueva
+      const h = await resolverHC({
+        dni: f.tipoDoc === "DNI" ? f.documento : "", apellido: f.apellido, nombre: f.nombre,
+        manual: f.historiaClinica, tipo: tipoHC, usuario: quien,
+      });
+      if (h.escrito) notify.warning(`El paciente ya tenía la HC ${tipoHC} N° ${h.numero}: se usó esa en lugar de ${h.escrito}.`);
+      else if (h.estado === "creada") notify.success(`Se creó la HC ${tipoHC} N° ${h.numero}.`);
+      else if (h.estado === "vinculada") notify.info(`La HC N° ${h.numero} quedó vinculada al DNI.`);
+      else if (h.estado === "manual") notify.warning(`La HC N° ${h.numero} no está en el registro de historias clínicas: se guardó como se escribió.`);
+      setVal("historiaClinica", h.numero);
+      const fx = formParaGuardar({ ...f, historiaClinica: h.numero }, elegido?.origen);
       const pacienteRef = await guardarPaciente(fx, quien);
       const ingresoId = await crearIngreso(fx, { pacienteRef, cama, usuario: quien });
       await onGuardado?.({
@@ -260,7 +262,7 @@ export default function IngresoForm({ cama = null, camasOcupadas = [], onGuardad
         dni: f.tipoDoc === "DNI" ? onlyDigits(f.documento) : "",
         documento: f.tipoDoc === "DNI" ? "" : `${f.tipoDoc} ${f.documento}`.trim(),
         cobertura: coberturaTexto(fx),
-        hc: f.historiaClinica.trim(),
+        hc: h.numero,
         tipoIngreso: f.tipoIngreso,
         medico: f.medico.trim().toUpperCase(),
         diagnostico: f.diagnostico.trim().toUpperCase(),
@@ -370,7 +372,7 @@ export default function IngresoForm({ cama = null, camasOcupadas = [], onGuardad
           ) : (
             <div className={s.tabs}>
               {TIPOS_INGRESO.map((t) => (
-                <button key={t.id} type="button" className={`${s.btn} ${f.tipoIngreso === t.id ? s.btnActive : ""}`} onClick={() => setVal("tipoIngreso", t.id)}>{t.label}</button>
+                <button key={t.id} type="button" className={`${s.btn} ${f.tipoIngreso === t.id ? s.btnActive : ""}`} onClick={() => { setVal("tipoIngreso", t.id); setVal("historiaClinica", ""); if (tieneDni(f)) previaHC(f.documento, t.id === "UTI" ? "UTI" : "PISO"); }}>{t.label}</button>
               ))}
             </div>
           )}
@@ -379,21 +381,15 @@ export default function IngresoForm({ cama = null, camasOcupadas = [], onGuardad
             {campo("horaIngreso", "Hora", { type: "time" })}
             {campo("medico", "Médico solicitante")}
             {campo("diagnostico", "Diagnóstico / motivo", { full: true })}
-            {campo("historiaClinica", "Historia clínica")}
-            {tieneDni(f) && (
-              <div className={s.field}>
-                &nbsp;
-                <button type="button" className={s.btn} onClick={verHC}>Buscar HC {tipoHC === "UTI" ? "UTI" : ""}</button>
-              </div>
-            )}
+            {campo("historiaClinica", `Historia clínica ${tipoHC === "UTI" ? "UTI" : "piso"}`, { placeholder: "Se asigna sola" })}
           </div>
-          {hc?.numero && <div className={s.muted}>HC encontrada: N° {hc.numero}</div>}
-          {hc?.siguiente && (
-            <div className={s.row}>
-              <span className={s.muted}>No tiene HC {tipoHC}. El próximo número es {hc.siguiente}.</span>
-              <button type="button" className={`${s.btn} ${s.btnSm}`} onClick={nuevaHC}>Crear HC</button>
-            </div>
-          )}
+          {hc?.numero ? (
+            <div className={s.muted}>El paciente ya tiene la HC {tipoHC === "UTI" ? "UTI" : "piso"} N° {hc.numero}: se usa esa.</div>
+          ) : hc?.siguiente && !f.historiaClinica.trim() ? (
+            <div className={s.muted}>No tiene HC {tipoHC === "UTI" ? "UTI" : "piso"}: al guardar se crea con el próximo número (N° {hc.siguiente} aprox.).</div>
+          ) : !f.historiaClinica.trim() ? (
+            <div className={s.muted}>Al guardar se busca la HC por DNI; si no tiene, se crea una nueva. Escribí un número solo si es una HC vieja sin DNI.</div>
+          ) : null}
         </div>
       )}
 

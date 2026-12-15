@@ -270,6 +270,48 @@ export async function crearHC({ apellido, nombre, dni, tipo, usuario }) {
   return String(numero);
 }
 
+/** Registro de HC con ese número ({ key, v }) o null. */
+async function hcPorNumero(numero, tipo) {
+  const cfg = HC[tipo === "UTI" ? "UTI" : "PISO"];
+  const n = Number(onlyDigits(numero));
+  if (!n) return null;
+  const snap = await getShared(cfg.path);
+  for (const [key, v] of Object.entries(snap.val() || {})) if (hcNum(v) === n) return { key, v, path: cfg.path };
+  return null;
+}
+
+/**
+ * HC del paciente al ingresar, sin cargarla a mano (pedido 2026-12-15, para evitar errores):
+ * 1. Con DNI: si ya tiene HC de ese tipo, se usa esa (aunque se haya escrito otro número).
+ * 2. Si se escribió un número: si existe y no tiene DNI se le asigna el DNI (queda vinculada);
+ *    si es de otro paciente da error; si no existe se respeta lo escrito (HC vieja en papel).
+ * 3. Sin número: se crea una HC nueva con el próximo número.
+ * Devuelve { numero, estado: "existente" | "vinculada" | "manual" | "creada", escrito? }.
+ */
+export async function resolverHC({ dni, apellido, nombre, manual, tipo, usuario }) {
+  const escrito = onlyDigits(manual) ? String(manual).trim().toUpperCase() : "";
+  if (dniCanon(dni).length >= 6) {
+    const r = await buscarHC(dni, tipo);
+    if (r.numero) return { numero: r.numero, estado: "existente", escrito: escrito && onlyDigits(escrito) !== onlyDigits(r.numero) ? escrito : "" };
+  }
+  if (escrito) {
+    const h = await hcPorNumero(escrito, tipo);
+    if (!h) return { numero: escrito, estado: "manual" };
+    const docHC = h.v.dni || h.v.documento;
+    if (docHC && dniCanon(docHC).length >= 6 && dniCanon(dni).length >= 6 && !mismoDni(docHC, dni)) {
+      throw new Error(`La HC ${escrito} es de otro paciente (${h.v.nombre_apellido || h.v.nombre || "sin nombre"}, DNI ${docHC}). Borrá el número para que se asigne solo.`);
+    }
+    if (!docHC && dniCanon(dni).length >= 6) {
+      const campo = tipo === "UTI" ? "documento" : "dni";
+      await update(ref(db, `${h.path}/${h.key}`), { [campo]: dniCanon(dni), modifiedBy: usuario, modifiedAt: Date.now() });
+      return { numero: escrito, estado: "vinculada" };
+    }
+    return { numero: escrito, estado: "manual" };
+  }
+  const numero = await crearHC({ apellido, nombre, dni, tipo, usuario });
+  return { numero, estado: "creada" };
+}
+
 /* ───────────── Guardado ───────────── */
 
 const domicilioTexto = (f) => [f.calle, f.numero, f.piso && `piso ${f.piso}`, f.depto && `dto ${f.depto}`].filter(Boolean).join(" ");
