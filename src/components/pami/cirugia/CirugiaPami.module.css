@@ -1,0 +1,153 @@
+.wrap {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 1.5rem 1rem 3rem;
+  color: var(--cu-slate-200, #e2e8f0);
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-bottom: 1.25rem;
+}
+
+.titulo {
+  margin: 0;
+  font-size: 1.35rem;
+  font-weight: 800;
+}
+
+.bloque {
+  margin-bottom: 1rem;
+}
+
+/* Sin anchos fijos: nada de scroll horizontal (CLAUDE.md 6.1) */
+.grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+}
+
+.span2 {
+  grid-column: span 2;
+}
+
+@media (max-width: 640px) {
+  .span2 {
+    grid-column: 1 / -1;
+  }
+}
+
+.lista {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.item {
+  width: 100%;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid #253348;
+  background: var(--cu-slate-800, #1e293b);
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+}
+
+.item:hover {
+  border-color: var(--cu-brand-400, #6fa17b);
+}
+
+.muted {
+  color: var(--cu-slate-400, #94a3b8);
+  font-size: 0.85rem;
+}
+
+.aviso,
+.avisoDni {
+  padding: 10px 14px;
+  border-radius: 10px;
+  margin-bottom: 1rem;
+  font-size: 0.9rem;
+}
+
+.aviso {
+  background: rgba(111, 161, 123, 0.1);
+  border: 1px solid rgba(111, 161, 123, 0.35);
+}
+
+.avisoDni {
+  background: rgba(240, 192, 115, 0.12);
+  border: 1px solid rgba(240, 192, 115, 0.45);
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.ok {
+  border-color: rgba(111, 161, 123, 0.5);
+}
+
+.acciones {
+  display: flex;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-top: 0.75rem;
+}
+
+.pie {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-top: 1.5rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.btnGhost,
+.btnPrimario,
+.btnPeligro {
+  padding: 0.6rem 1.1rem;
+  border-radius: 8px;
+  font-weight: 600;
+  font-size: 0.9rem;
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: inherit;
+}
+
+.btnGhost {
+  background: #1a2335;
+  color: #cbd5e1;
+  border: 1px solid #2d3a4f;
+}
+
+.btnPrimario {
+  background: var(--cu-brand-600, #44794d);
+  color: #fff;
+  border: 1px solid var(--cu-brand-400, #6fa17b);
+}
+
+.btnPrimario:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.btnPeligro {
+  background: transparent;
+  color: #e5534b;
+  border: 1px solid #e5534b;
+}

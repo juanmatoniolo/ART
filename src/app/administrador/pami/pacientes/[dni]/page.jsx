@@ -207,7 +207,7 @@ export default function PacientePamiPage() {
 
     const handleNuevaOP = () => router.push(`/administrador/pami/nuevo?pacienteKey=${pacienteKey}&tipo=op`);
     const handleNuevaInternacionDesdeOP = (opId) => router.push(`/administrador/pami/nuevo?pacienteKey=${pacienteKey}&opId=${opId}&tipo=internacion`);
-    const handleNuevaCirugiaDesdeOP = (opId) => router.push(`/administrador/pami/nuevo?pacienteKey=${pacienteKey}&opId=${opId}&tipo=cirugia`);
+    const handleNuevaCirugiaDesdeOP = (opId) => router.push(`/administrador/pami/cirugia?dni=${pacienteKey}&opId=${opId}`);
     const handleAbrirPresupuesto = () => router.push("/administrador/pami/presupuestos");
     const handleAbrirIngreso = (ingresosId) => router.push(`/ingresos?id=${ingresosId}`);
 

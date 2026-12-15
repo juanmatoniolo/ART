@@ -7,6 +7,7 @@ import { guardarInternacionPami } from "@/lib/pami/internaciones";
 import { db } from "@/lib/firebase";
 import { ref, update } from "firebase/database";
 import styles from "./PasoEvento.module.css";
+import { pedirDorsoIngreso } from "@/lib/formularioCliente";
 
 const usuarioActual = () => {
     const s = (typeof getSession === "function" && getSession()) || {};
@@ -42,6 +43,7 @@ export default function PasoInternacion({ estado, actualizar, avanzar, volver })
     const [resultado, setResultado] = useState(estado.internacion || null);
     const [pdfUrl, setPdfUrl] = useState(null);
     const [generandoPdf, setGenerandoPdf] = useState(false);
+    const [dorsoUrl, setDorsoUrl] = useState(null);
 
     const onChange = (k) => (e) => setForm((p) => ({ ...p, [k]: e.target.value }));
 
@@ -109,6 +111,13 @@ export default function PasoInternacion({ estado, actualizar, avanzar, volver })
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
             const blob = await res.blob();
             setPdfUrl(URL.createObjectURL(blob));
+            try {
+                const dorso = await pedirDorsoIngreso({ payload: resultado.payload, pages: getPdfPages(resultado.tipoIngreso || "PISO") });
+                setDorsoUrl(URL.createObjectURL(dorso));
+            } catch (e) {
+                console.error(e);
+                notify.warning("Se generó el frente, pero no el dorso.");
+            }
         } catch (err) {
             console.error(err);
             notify("No se pudo generar el PDF: " + err.message);
@@ -136,6 +145,7 @@ export default function PasoInternacion({ estado, actualizar, avanzar, volver })
                             <>
                                 <a className={styles.btnSecondary} href={pdfUrl} target="_blank" rel="noopener noreferrer">📂 Abrir</a>
                                 <a className={styles.btnSecondary} href={pdfUrl} download>⬇️ Descargar</a>
+                                {dorsoUrl && <a className={styles.btnSecondary} href={dorsoUrl} download={`DORSO_${paciente.apellido}_${paciente.dni}.pdf`}>↩️ Dorso</a>}
                             </>
                         )}
                     </div>

@@ -3,6 +3,7 @@ import { useState, useMemo } from "react";
 import styles from "./presupuesto.module.css";
 import OncoplanToggle from "./OncoplanToggle";
 import { matchesAllTerms } from "@/app/farmacia/utils/farmacia";
+import FechaInput from "@/components/FechaInput/FechaInput";
 
 export default function PacienteFormBasico({
     paciente, onChange, onDniBlur, oncoplan, onOncoplanChange, showOncoplan = true, statusText = "", readonly = false, pacientesDb = [],
@@ -57,7 +58,6 @@ export default function PacienteFormBasico({
             famNombre: p.familiar?.nombre || p.famNombre || "",
             famParentezco: p.familiar?.parentezco || p.famParentezco || "",
             famTelefono: p.familiar?.telefono || p.famTelefono || "",
-            cirujano: p.cirujano || "", ayudante1: p.ayudante1 || "", ayudante2: p.ayudante2 || "", anestesista: p.anestesista || ""
         });
         if (p.oncoplan !== undefined && onOncoplanChange) onOncoplanChange(p.oncoplan);
         setShowSuggestions(false);
@@ -122,7 +122,7 @@ export default function PacienteFormBasico({
                     </select>
                 </label>
 
-                <label className={styles.field}><span>Fecha de Nacimiento</span><input type="date" {...field("fechaNacimiento")} disabled={readonly} /></label>
+                <div className={styles.field}><span>Fecha de nacimiento</span><FechaInput inputClassName={styles.input} value={paciente.fechaNacimiento} onChange={(iso) => onChange({ fechaNacimiento: iso })} disabled={readonly} /></div>
                 <label className={styles.field}><span>Teléfono</span><input type="tel" {...field("telefono")} placeholder="Ej: 3456 123456" disabled={readonly} /></label>
 
                 <label className={styles.field} style={{ gridColumn: "1 / -1" }}><span>Domicilio (Calle y Número)</span><input {...field("domicilio")} placeholder="Ej: Av. San Martín 123" disabled={readonly} /></label>
@@ -136,15 +136,6 @@ export default function PacienteFormBasico({
                 <label className={styles.field}><span>Nombre Completo</span><input {...field("famNombre")} disabled={readonly} /></label>
                 <label className={styles.field}><span>Parentezco</span><input {...field("famParentezco")} placeholder="Ej: Hija, Cónyuge..." disabled={readonly} /></label>
                 <label className={styles.field}><span>Teléfono del Familiar</span><input type="tel" {...field("famTelefono")} disabled={readonly} /></label>
-            </div>
-
-            {/* EQUIPO MÉDICO (OPCIONAL) */}
-            <h4 className={styles.sub} style={{ marginTop: "1.5rem" }}>Equipo Médico (Opcional)</h4>
-            <div className={styles.grid2}>
-                <label className={styles.field}><span>Cirujano</span><input {...field("cirujano")} placeholder="Apellido y nombre" disabled={readonly} /></label>
-                <label className={styles.field}><span>Anestesista</span><input {...field("anestesista")} placeholder="Apellido y nombre" disabled={readonly} /></label>
-                <label className={styles.field}><span>Ayudante 1</span><input {...field("ayudante1")} placeholder="Apellido y nombre" disabled={readonly} /></label>
-                <label className={styles.field}><span>Ayudante 2</span><input {...field("ayudante2")} placeholder="Apellido y nombre" disabled={readonly} /></label>
             </div>
 
             {showOncoplan && <OncoplanToggle checked={!!oncoplan} onChange={handleOncoplanToggle} disabled={readonly} />}

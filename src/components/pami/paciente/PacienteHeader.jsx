@@ -2,16 +2,11 @@
 import { useState } from "react";
 import { ESTADOS_PACIENTE, estadoDef } from "@/lib/pami/pacientes";
 import styles from "./paciente.module.css";
+import { edadTexto, fechaTexto } from "@/lib/fechas";
+import FechaInput from "@/components/FechaInput/FechaInput";
 
-const fmtEdad = (fechaISO) => {
-    if (!fechaISO) return "";
-    const [y, m, d] = String(fechaISO).split("-").map(Number);
-    if (!y || !m || !d) return "";
-    const hoy = new Date();
-    let edad = hoy.getFullYear() - y;
-    if (hoy.getMonth() + 1 < m || (hoy.getMonth() + 1 === m && hoy.getDate() < d)) edad--;
-    return `${edad} años`;
-};
+// Acepta cualquier formato de fecha guardado (ver lib/fechas.js)
+const fmtEdad = (fecha) => edadTexto(fecha);
 
 const getWhatsAppLink = (tel, nombre) => {
     if (!tel) return null;
@@ -39,8 +34,6 @@ export default function PacienteHeader({
         famNombre: paciente.familiar?.nombre || "",
         famParentezco: paciente.familiar?.parentezco || "",
         famTelefono: paciente.familiar?.telefono || "",
-        cirujano: paciente.cirujano || "", ayudante1: paciente.ayudante1 || "",
-        ayudante2: paciente.ayudante2 || "", anestesista: paciente.anestesista || "",
     }));
 
     const eDef = estadoDef(paciente.estado);
@@ -67,7 +60,7 @@ export default function PacienteHeader({
                     <h1 className={styles.nombre}>{nombreCompleto}</h1>
 
                     <div className={styles.subtitulo}>
-                        {edad && <span>🎂 {edad}</span>}
+                        {edad && <span>🎂 {fechaTexto(paciente.fechaNacimiento)} · {edad}</span>}
                         {paciente.sexo && <span>👤 {paciente.sexo === "M" ? "Masculino" : "Femenino"}</span>}
                     </div>
 
@@ -178,17 +171,6 @@ export default function PacienteHeader({
                         </div>
                     )}
 
-                    {(paciente.cirujano || paciente.anestesista) && (
-                        <div style={{ marginTop: "1.5rem" }}>
-                            <h4 className={styles.datoLabel} style={{ marginBottom: "0.5rem", fontSize: "0.9rem" }}>Equipo Médico</h4>
-                            <div className={styles.headerGrid}>
-                                <div className={styles.datoBox}><span className={styles.datoLabel}>CIRUJANO</span><span className={styles.datoValor}>{paciente.cirujano || "—"}</span></div>
-                                <div className={styles.datoBox}><span className={styles.datoLabel}>ANESTESISTA</span><span className={styles.datoValor}>{paciente.anestesista || "—"}</span></div>
-                                <div className={styles.datoBox}><span className={styles.datoLabel}>AYUDANTE 1</span><span className={styles.datoValor}>{paciente.ayudante1 || "—"}</span></div>
-                                <div className={styles.datoBox}><span className={styles.datoLabel}>AYUDANTE 2</span><span className={styles.datoValor}>{paciente.ayudante2 || "—"}</span></div>
-                            </div>
-                        </div>
-                    )}
                 </>
             )}
 
@@ -204,6 +186,15 @@ export default function PacienteHeader({
                         <label className={styles.editField}><span>HC PISO</span><input className={styles.input} value={form.hcPiso} onChange={onField("hcPiso")} /></label>
                         <label className={styles.editField}><span>HC UTI</span><input className={styles.input} value={form.hcUti} onChange={onField("hcUti")} /></label>
 
+                        <label className={styles.editField}><span>Sexo</span>
+                            <select className={styles.input} value={form.sexo} onChange={onField("sexo")}>
+                                <option value="">—</option><option value="M">Masculino</option><option value="F">Femenino</option>
+                            </select>
+                        </label>
+                        <div className={styles.editField}><span>Fecha de nacimiento</span>
+                            <FechaInput inputClassName={styles.input} value={form.fechaNacimiento} onChange={(iso) => setForm((p) => ({ ...p, fechaNacimiento: iso }))} />
+                        </div>
+
                         <label className={styles.editField}><span>Teléfono Paciente</span><input className={styles.input} value={form.telefono} onChange={onField("telefono")} /></label>
                         <label className={styles.editField}><span>Domicilio</span><input className={styles.input} value={form.domicilio} onChange={onField("domicilio")} /></label>
                         <label className={styles.editField}><span>Localidad</span><input className={styles.input} value={form.localidad} onChange={onField("localidad")} /></label>
@@ -213,10 +204,6 @@ export default function PacienteHeader({
                         <label className={styles.editField}><span>Familiar: Parentesco</span><input className={styles.input} value={form.famParentezco} onChange={onField("famParentezco")} /></label>
                         <label className={styles.editField}><span>Familiar: Teléfono</span><input className={styles.input} value={form.famTelefono} onChange={onField("famTelefono")} /></label>
 
-                        <label className={styles.editField}><span>Cirujano</span><input className={styles.input} value={form.cirujano} onChange={onField("cirujano")} /></label>
-                        <label className={styles.editField}><span>Anestesista</span><input className={styles.input} value={form.anestesista} onChange={onField("anestesista")} /></label>
-                        <label className={styles.editField}><span>Ayudante 1</span><input className={styles.input} value={form.ayudante1} onChange={onField("ayudante1")} /></label>
-                        <label className={styles.editField}><span>Ayudante 2</span><input className={styles.input} value={form.ayudante2} onChange={onField("ayudante2")} /></label>
                     </div>
                     <div className={styles.editActions}>
                         <button type="button" className={styles.btn} onClick={() => setEditando(false)}>Cancelar</button>

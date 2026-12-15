@@ -8,6 +8,7 @@ import { Fragment, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ref, onValue } from "firebase/database";
 import { db } from "@/lib/firebase";
+import { espejarARTSilencioso } from "@/lib/personas";
 import styles from "./page.module.css";
 
 const FIREBASE_URL = DB_URL;
@@ -536,6 +537,7 @@ export default function PacientesPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ estado: nuevoEstado }),
       });
+      espejarARTSilencioso(id);
       await fetchPacientes();
     } catch (error) {
       console.error(error);
@@ -622,6 +624,8 @@ export default function PacientesPage() {
         body: JSON.stringify(nuevoData),
       });
       await Promise.all(secundarios.map((sec) => fetch(`${FIREBASE_URL}/pacientes/${sec.id}.json`, { method: "DELETE" })));
+      // Las atenciones de los fusionados no se borran: quedan marcadas como eliminadas
+      espejarARTSilencioso(principalId, secundarios.map((sec) => sec.id));
       await fetchPacientes();
       setShowUnionModal(false);
       notify("Pacientes fusionados correctamente.");
@@ -635,6 +639,7 @@ export default function PacientesPage() {
     if (!confirm("¿Estás seguro de eliminar este paciente?")) return;
     try {
       await fetch(`${FIREBASE_URL}/pacientes/${id}.json`, { method: "DELETE" });
+      espejarARTSilencioso(id);
       await fetchPacientes();
     } catch (error) {
       console.error(error);

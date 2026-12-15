@@ -8,6 +8,7 @@ import { useState } from 'react';
 import RoleGate from '@/components/RoleGate/RoleGate';
 import { AREAS } from '@/lib/roles';
 import { useSession } from '@/context/SessionContext';
+import CambiarRol from '@/components/CambiarRol/CambiarRol';
 
 function FarmaciaLayoutContent({ children }) {
   const {
@@ -79,6 +80,7 @@ function FarmaciaLayoutContent({ children }) {
       />
 
       <main className={s.mainContent}>{children}</main>
+      <CambiarRol flotante />
     </div>
   );
 }

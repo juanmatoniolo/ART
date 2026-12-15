@@ -1,6 +1,7 @@
 // lib/pami/internaciones.js
 import { db } from "@/lib/firebase";
 import { ref, push, set, update, get, remove } from "firebase/database";
+import { sincronizarPacienteCoberturaSilencioso } from "@/lib/personas";
 import {
 	PRESTADOR_CONST,
 	onlyDigits,
@@ -168,6 +169,7 @@ export async function guardarInternacionPami({
 		}
 	}
 
+	sincronizarPacienteCoberturaSilencioso("PAMI", pacienteKey);
 	return {
 		ingresosId: ingresoRef.key,
 		pamiId: pamiRef.key,

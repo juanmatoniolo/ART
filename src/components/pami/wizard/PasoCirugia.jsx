@@ -3,6 +3,8 @@ import { notify } from "@/lib/notify";
 import { useState } from "react";
 import { getSession } from "@/utils/session";
 import { guardarCirugiaPami } from "@/lib/pami/cirugias";
+import { PAGINAS_FORMULARIO } from "@/lib/formularioPaginas";
+import { pedirDorsoIngreso } from "@/lib/formularioCliente";
 import styles from "./PasoEvento.module.css";
 
 const usuarioActual = () => {
@@ -71,6 +73,7 @@ export default function PasoCirugia({ estado, actualizar, avanzar, volver }) {
                     anioCirugia: form.fechaCirugia.split("-")[0],
                     medicoSolicitante: form.doctor,
                     diagnostico: form.diagnostico,
+                    procedimiento: form.procedimiento,
                 },
                 oncoplan: !!paciente.oncoplan,
                 usuario: usuarioActual(),
@@ -85,46 +88,27 @@ export default function PasoCirugia({ estado, actualizar, avanzar, volver }) {
         }
     };
 
-    const generarPDF = async (tipo) => {
+    // Formulario único de internación (INT-UIT-FOJA), hojas de CX: frente y dorso con la misma cantidad de hojas.
+    const generarPDF = async () => {
         if (!resultado?.payload) return;
         setGenerandoPdf(true);
         try {
-            // Estructura de payload para tu API /api/cx
-            const payload = {
-                pacienteDatos: {
-                    apellido: paciente.apellido,
-                    nombre: paciente.nombre,
-                    dni: paciente.dni,
-                    afiliado: paciente.afiliado,
-                    sexo: paciente.sexo,
-                    fechaNacimiento: paciente.fechaNacimiento,
-                    telefono: paciente.telefono,
-                    domicilio: paciente.domicilio,
-                    localidad: paciente.localidad,
-                    provincia: paciente.provincia,
-                },
-                familiar: paciente.familiar || {},
-                formulario: {
-                    "nombre-cirugia": form.procedimiento,
-                    "doctor-cirujano": form.doctor,
-                    "diagnostico-paciente": form.diagnostico,
-                },
-                fechaEstimada: form.fechaCirugia,
-                servicio: "PISO",
-                type: tipo,
-                fileName: `CX_${paciente.apellido}_${paciente.dni}_${tipo}.pdf`,
-            };
-
-            const res = await fetch("/api/cx", {
+            const payload = resultado.payload;
+            const base = `CX_${paciente.apellido || "PACIENTE"}_${paciente.dni || ""}`;
+            const res = await fetch("/api/ingresos", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ payload, type: tipo, fileName: payload.fileName }),
+                body: JSON.stringify({ payload, fileName: `${base}.pdf`, pages: PAGINAS_FORMULARIO.CX }),
             });
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
-            const blob = await res.blob();
-            const url = URL.createObjectURL(blob);
-            if (tipo === "Frente") setPdfFrente(url);
-            if (tipo === "Dorso") setPdfDorso(url);
+            setPdfFrente(URL.createObjectURL(await res.blob()));
+            try {
+                const dorso = await pedirDorsoIngreso({ payload, pages: PAGINAS_FORMULARIO.CX, fileName: `${base}_DORSO.pdf` });
+                setPdfDorso(URL.createObjectURL(dorso));
+            } catch (e) {
+                console.error(e);
+                notify.warning("Se generó el frente, pero no el dorso.");
+            }
         } catch (err) {
             console.error(err);
             notify("No se pudo generar el PDF: " + err.message);
@@ -137,33 +121,25 @@ export default function PasoCirugia({ estado, actualizar, avanzar, volver }) {
         return (
             <div className={styles.paso}>
                 <h2 className={styles.titulo}>✅ Cirugía guardada</h2>
-                <p className={styles.hint}>La cirugía se registró y se vinculó a la OP.</p>
+                <p className={styles.hint}>{op.id ? "La cirugía se registró y se vinculó a la OP." : "La cirugía se registró (sin OP vinculada)."}</p>
 
                 <div className={styles.pdfBox}>
                     <div>
-                        <strong>Documentos de la cirugía</strong>
-                        <p className={styles.hint}>Generá el frente y dorso para imprimir.</p>
+                        <strong>Formulario de la cirugía</strong>
+                        <p className={styles.hint}>Formulario único de internación con las hojas de CX. El dorso trae la misma cantidad de hojas para imprimir doble faz.</p>
                     </div>
                     <div className={styles.actions}>
-                        <button type="button" className={styles.btnPrimary} onClick={() => generarPDF("Frente")} disabled={generandoPdf}>
-                            {generandoPdf ? "Generando…" : "🖨️ Generar Frente"}
+                        <button type="button" className={styles.btnPrimary} onClick={generarPDF} disabled={generandoPdf}>
+                            {generandoPdf ? "Generando…" : pdfFrente ? "🖨️ Volver a generar" : "🖨️ Generar frente y dorso"}
                         </button>
                         {pdfFrente && (
                             <>
-                                <a className={styles.btnSecondary} href={pdfFrente} target="_blank" rel="noopener noreferrer">📂 Abrir Frente</a>
-                                <a className={styles.btnSecondary} href={pdfFrente} download>⬇️ Descargar Frente</a>
+                                <a className={styles.btnSecondary} href={pdfFrente} target="_blank" rel="noopener noreferrer">📂 Abrir frente</a>
+                                <a className={styles.btnSecondary} href={pdfFrente} download={`CX_${paciente.apellido || "PACIENTE"}_${paciente.dni || ""}.pdf`}>⬇️ Frente</a>
                             </>
                         )}
-                    </div>
-                    <div className={styles.actions} style={{ marginTop: "1rem" }}>
-                        <button type="button" className={styles.btnPrimary} onClick={() => generarPDF("Dorso")} disabled={generandoPdf}>
-                            {generandoPdf ? "Generando…" : "🖨️ Generar Dorso"}
-                        </button>
                         {pdfDorso && (
-                            <>
-                                <a className={styles.btnSecondary} href={pdfDorso} target="_blank" rel="noopener noreferrer">📂 Abrir Dorso</a>
-                                <a className={styles.btnSecondary} href={pdfDorso} download>⬇️ Descargar Dorso</a>
-                            </>
+                            <a className={styles.btnSecondary} href={pdfDorso} download={`CX_${paciente.apellido || "PACIENTE"}_${paciente.dni || ""}_DORSO.pdf`}>⬇️ Dorso</a>
                         )}
                     </div>
                 </div>

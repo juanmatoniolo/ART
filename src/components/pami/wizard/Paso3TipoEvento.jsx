@@ -1,6 +1,7 @@
 "use client";
 import { notify } from "@/lib/notify";
 import { useState, useEffect, useMemo } from "react";
+import { useRouter, usePathname } from "next/navigation";
 import { getSession } from "@/utils/session";
 import Fuse from "fuse.js";
 import { crearOP, listarOPsPaciente, ESTADOS_OP } from "@/lib/pami/op";
@@ -17,7 +18,7 @@ const OPCIONES = [
     { id: "op", icon: "📄", label: "Solicitud de OP", desc: "Pedido inicial para que PAMI asigne un número." },
     { id: "material", icon: "📦", label: "Material de Cirugía", desc: "Pedido de insumos para una práctica." },
     { id: "internacion", icon: "🏥", label: "Internación", desc: "Requiere vincular una OP autorizada." },
-    { id: "cirugia", icon: "🔪", label: "Cirugía", desc: "Requiere vincular una OP autorizada." },
+    { id: "cirugia", icon: "🔪", label: "Cirugía", desc: "Abre la carga de cirugía PAMI (como la solapa CX)." },
 ];
 
 export default function Paso3TipoEvento({ estado, actualizar, avanzar, volver, items = [] }) {
@@ -25,6 +26,8 @@ export default function Paso3TipoEvento({ estado, actualizar, avanzar, volver, i
     const tipo = estado.tipoEvento;
     const requiereOPExistente = tipo === "internacion" || tipo === "cirugia";
     const esNuevaOP = tipo === "op" || tipo === "material";
+    // La cirugía se puede cargar directo, sin OP (se vincula si ya existe). La internación sigue pidiendo OP.
+    const opObligatoria = tipo === "internacion";
 
     const [opsPaciente, setOpsPaciente] = useState([]);
     const [opVinculada, setOpVinculada] = useState(estado.opVinculada?.id || "");
@@ -39,8 +42,16 @@ export default function Paso3TipoEvento({ estado, actualizar, avanzar, volver, i
     const [carrito, setCarrito] = useState([]);
     const [saving, setSaving] = useState(false);
 
+    const router = useRouter();
+    const panel = usePathname()?.startsWith("/administrador") ? "/administrador" : "/admin";
+
     // Limpiar datos al cambiar de tipo de evento
     const cambiarTipo = (nuevoTipo) => {
+        // La cirugía tiene su propia pantalla (components/pami/cirugia), igual a la solapa CX
+        if (nuevoTipo === "cirugia") {
+            router.push(`${panel}/pami/cirugia${paciente.dni ? `?dni=${paciente.dni}` : ""}`);
+            return;
+        }
         actualizar({
             tipoEvento: nuevoTipo,
             op: null,
@@ -131,7 +142,8 @@ export default function Paso3TipoEvento({ estado, actualizar, avanzar, volver, i
 
     const guardarTodo = async () => {
         if (esNuevaOP && !formOP.diagnostico) return notify("Completá el diagnóstico de la OP.");
-        if (requiereOPExistente && !opVinculada) return notify("Vinculá una OP existente para continuar.");
+        if (opObligatoria && !opVinculada) return notify("Vinculá una OP existente para continuar.");
+        if (tipo === "cirugia" && !opVinculada && !confirm("La cirugía se va a cargar sin OP vinculada. ¿Continuar?")) return;
 
         setSaving(true);
         try {
@@ -151,7 +163,7 @@ export default function Paso3TipoEvento({ estado, actualizar, avanzar, volver, i
                     { usuario }
                 );
             } else {
-                opFinal = opsPaciente.find(o => o.id === opVinculada);
+                opFinal = opVinculada ? opsPaciente.find(o => o.id === opVinculada) || null : null;
             }
 
             if (carrito.length > 0) {
@@ -196,7 +208,7 @@ export default function Paso3TipoEvento({ estado, actualizar, avanzar, volver, i
             {requiereOPExistente && (
                 <div style={{ marginBottom: "2rem", padding: "1.25rem", background: "var(--surface-2)", borderRadius: "12px", border: "1px solid var(--border)" }}>
                     <label className={styles.campo}>
-                        <span style={{ color: "var(--accent)", fontWeight: "bold", fontSize: "0.9rem" }}>Vincular Orden de Prestación</span>
+                        <span style={{ color: "var(--accent)", fontWeight: "bold", fontSize: "0.9rem" }}>Vincular Orden de Prestación{opObligatoria ? "" : " (opcional)"}</span>
                         <select className={styles.input} value={opVinculada} onChange={seleccionarOP}>
                             <option value="">— Elegí una OP de la lista —</option>
                             {opsPaciente.map((o) => (
@@ -266,7 +278,7 @@ export default function Paso3TipoEvento({ estado, actualizar, avanzar, volver, i
 
             <div className={styles.navBar} style={{ marginTop: "2rem" }}>
                 <button type="button" className={styles.btnSecundario} onClick={volver}>← Atrás</button>
-                <button type="button" className={styles.btnPrimario} onClick={guardarTodo} disabled={saving || (requiereOPExistente && !opVinculada)}>
+                <button type="button" className={styles.btnPrimario} onClick={guardarTodo} disabled={saving || (opObligatoria && !opVinculada)}>
                     {saving ? "Guardando…" : "Guardar y Continuar →"}
                 </button>
             </div>

@@ -17,18 +17,21 @@ import {
   Minus,
   ArrowRight,
   Globe,
+  History,
 } from "lucide-react";
 import UsuariosManager from "@/components/UsuariosManager/UsuariosManager";
 import useUsuarios from "@/components/UsuariosManager/useUsuarios";
 import { AREAS, ROLES, canUse } from "@/lib/roles";
 import { DATA_NODES, accessOf } from "@/lib/permissions";
 import styles from "./RootDashboard.module.css";
+import HistorialCambios from "./HistorialCambios";
 
 const TABS = [
   { id: "resumen", label: "Resumen", icon: LayoutDashboard },
   { id: "usuarios", label: "Usuarios", icon: Users },
   { id: "permisos", label: "Permisos", icon: ShieldCheck },
   { id: "paneles", label: "Paneles", icon: LayoutGrid },
+  { id: "historial", label: "Historial", icon: History },
 ];
 
 const AREA_INFO = {
@@ -83,7 +86,7 @@ export default function RootDashboard({ store: storeProp }) {
           <h1 className={styles.title}>
             <ShieldCheck size={26} aria-hidden /> Panel Superroot
           </h1>
-          <p className={styles.subtitle}>Usuarios, roles, accesos y paneles del sistema.</p>
+          <p className={styles.subtitle}>Usuarios, roles, accesos, paneles e historial de cambios del sistema.</p>
         </div>
       </header>
 
@@ -113,6 +116,7 @@ export default function RootDashboard({ store: storeProp }) {
         )}
         {tab === "permisos" && <Permisos users={store.users} />}
         {tab === "paneles" && <Paneles />}
+        {tab === "historial" && <HistorialCambios />}
       </div>
     </div>
   );

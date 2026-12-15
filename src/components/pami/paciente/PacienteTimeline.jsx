@@ -1,6 +1,6 @@
 "use client";
 import { useMemo, useState } from "react";
-import { useRouter } from "next/navigation"; // <-- IMPORTAMOS EL ROUTER
+import { useRouter, usePathname } from "next/navigation";
 import { formatCurrency } from "@/app/farmacia/utils/farmacia";
 import OncoplanBadge from "@/components/pami/presupuesto/OncoplanBadge";
 import { ESTADOS_OP } from "@/lib/pami/op";
@@ -77,7 +77,9 @@ export default function PacienteTimeline({
     onChangeEstadoOP, onCerrarInternacion, onCerrarCirugia, onAbrirPresupuesto, onAbrirIngreso,
     onNuevaInternacionDesdeOP, onNuevaCirugiaDesdeOP, onAsignarNroOP, onEliminarEvento
 }) {
-    const router = useRouter(); // <-- INICIALIZAMOS ROUTER
+    const router = useRouter();
+    // Mismo panel desde el que se abrió la ficha (/admin o /administrador)
+    const panel = usePathname()?.startsWith("/administrador") ? "/administrador" : "/admin";
     const [filtro, setFiltro] = useState("todos");
     const [expandido, setExpandido] = useState({});
 
@@ -97,14 +99,14 @@ export default function PacienteTimeline({
                     <button
                         type="button"
                         className={styles.btn}
-                        onClick={() => router.push(`/administrador/pami/nuevo?pacienteKey=${pacienteKey}&tipo=op`)}
+                        onClick={() => router.push(`${panel}/pami/nuevo?pacienteKey=${pacienteKey}&tipo=op`)}
                     >
                         📄 Cargar Nueva OP
                     </button>
                     <button
                         type="button"
                         className={styles.btnPrimary}
-                        onClick={() => router.push(`/administrador/pami/nuevo?pacienteKey=${pacienteKey}&tipo=internacion`)}
+                        onClick={() => router.push(`${panel}/pami/nuevo?pacienteKey=${pacienteKey}&tipo=internacion`)}
                         style={{ background: "#2f6f4e", borderColor: "#2f6f4e" }}
                     >
                         🏥 Generar Internación
@@ -112,7 +114,7 @@ export default function PacienteTimeline({
                     <button
                         type="button"
                         className={styles.btnPrimary}
-                        onClick={() => router.push(`/administrador/pami/nuevo?pacienteKey=${pacienteKey}&tipo=cirugia`)}
+                        onClick={() => router.push(`${panel}/pami/cirugia?dni=${pacienteKey}`)}
                         style={{ background: "#2563eb", borderColor: "#2563eb" }}
                     >
                         🔪 Generar Cirugía

@@ -16,7 +16,9 @@ import styles from "./ingresos.module.css";
 import DocumentosModal from "./DocumentosModal";
 import DocumentacionSection from "./DocumentacionSection";
 import { generarDorsoPDFBlob, openPDFBlob } from "./documentosHelpers";
+import { pedirDorsoIngreso, descargarUrl } from "@/lib/formularioCliente";
 import { generarDocumentosPDFBlob } from "./generarDocumentosPDF";
+import AvisoIngresoDuplicado from "@/components/Admision/AvisoIngresoDuplicado";
 import {
   PRESTADOR_CONST, initialForm, onlyDigits, normalizeYear2, formatIdField,
   calcularEdad, nombreMes, buildNacimientoISO, splitNacimientoISO,
@@ -57,6 +59,8 @@ function IngresosPageInner() {
   const [createdId, setCreatedId] = useState(null);
   const [pdfUrl, setPdfUrl] = useState(null);
   const [pdfFileName, setPdfFileName] = useState(null);
+  const [ultimoDorso, setUltimoDorso] = useState(null);
+  const [generandoDorso, setGenerandoDorso] = useState(false);
   const [pdfError, setPdfError] = useState(null);
   const [theme, setTheme] = useState("dark");
   const [shouldFocusError, setShouldFocusError] = useState(false);
@@ -136,7 +140,7 @@ function IngresosPageInner() {
   const aplicarHistoriaClinica = (hc) => { if (!hc) return; const { apellido, nombre } = splitNombreCompleto(hc.nombre_apellido || ""); const hcNum = String(hc.historia_clinica || "").trim(); setForm((p) => ({ ...p, trabajadorApellido: apellido || p.trabajadorApellido, trabajadorNombre: nombre || p.trabajadorNombre, trabajadorDni: hc.dni ? formatIdField(hc.dni) : p.trabajadorDni, historiaClinica: hcNum || p.historiaClinica, })); };
   const crearHistoriaClinica = async () => { const tipo = form.tipoIngreso === "UTI" ? "UTI" : "PISO"; const isUti = tipo === "UTI"; const dniDigits = onlyDigits(form.trabajadorDni); if (!dniBuscable(dniDigits)) { notify("Ingresá el DNI (6 a 8 dígitos) o el CUIL"); return; } if (!form.trabajadorApellido.trim() || !form.trabajadorNombre.trim()) { notify("Completá apellido y nombre del paciente antes de crear la HC"); return; } const numeroPreview = hcLookup.nextNumber ? ` (se asignará el N° ${hcLookup.nextNumber})` : ""; const ok = window.confirm(`¿Crear una nueva historia clínica ${tipo} para "${form.trabajadorApellido} ${form.trabajadorNombre}" (DNI ${dniDigits})${numeroPreview}?`); if (!ok) return; setCreatingHc(tipo); try { const counterPath = isUti ? COUNTER_UTI_PATH : COUNTER_GENERAL_PATH; const hcPath = isUti ? HC_UTI_PATH : HC_PATH; const snapshot = await getShared(hcPath); let maxReal = 0; if (snapshot.exists()) { for (const item of Object.values(snapshot.val())) { const n = parseHCNumber(item); if (Number.isFinite(n) && n > maxReal) maxReal = n; } } const counterRef = ref(db, counterPath); const tx = await runTransaction(counterRef, (currentValue) => Number(currentValue || 0) + 1,); if (!tx.committed) throw new Error("No se pudo reservar el número"); const reservedNumber = Number(tx.snapshot.val() || 0); let finalNumber = reservedNumber > maxReal ? reservedNumber : maxReal + 1; if (finalNumber !== reservedNumber) await set(counterRef, finalNumber); const newNumber = String(finalNumber); const session = (typeof getSession === "function" && getSession()) || {}; const userName = session.user || session.usuario || session.nombre || "sistema"; const userKey = session.id || session.key || ""; const now = Date.now(); const newRef = push(ref(db, hcPath)); const nombreCompleto = `${form.trabajadorApellido.trim()} ${form.trabajadorNombre.trim()}`.trim().toUpperCase(); if (isUti) { await set(newRef, { nombre: nombreCompleto, documento: dniCanon(dniDigits) || dniDigits, historia_clinica_1: newNumber, alertas: [], createdBy: userName, createdByUserKey: userKey, createdAt: now, modifiedBy: userName, modifiedByUserKey: userKey, modifiedAt: now, }); } else { await set(newRef, { nombre_apellido: nombreCompleto, dni: dniCanon(dniDigits) || dniDigits, historia_clinica: newNumber, alertas: [], createdBy: userName, createdByUserKey: userKey, createdAt: now, modifiedBy: userName, modifiedByUserKey: userKey, modifiedAt: now, }); } setForm((p) => ({ ...p, historiaClinica: newNumber })); lastLookupDniRef.current = ""; await lookupDniInHC(dniDigits, tipo); notify(`✅ HC ${tipo} #${newNumber} creada correctamente`); } catch (err) { console.error("Error creando HC:", err); notify("No se pudo crear la historia clínica. Revisá la consola."); } finally { setCreatingHc(null); } };
 
-  const resetForm = () => { setForm(initialForm); setErrors({}); setCreatedId(null); setPdfError(null); if (pdfUrl) URL.revokeObjectURL(pdfUrl); setPdfUrl(null); setPdfFileName(null); setEditingId(null); setCurrentEstado(null); setCurrentStep(1); lastLookupDniRef.current = ""; setHcLookup({ loading: false, searched: false, dni: "", tipo: "PISO", match: null, nextNumber: null, loadingNext: false, }); setCreatingHc(null); setDocs([]); setShowValidationWarn(false); localStorage.removeItem(STORAGE_KEY); };
+  const resetForm = () => { setForm(initialForm); setErrors({}); setCreatedId(null); setPdfError(null); if (pdfUrl) URL.revokeObjectURL(pdfUrl); setPdfUrl(null); setPdfFileName(null); setUltimoDorso(null); setEditingId(null); setCurrentEstado(null); setCurrentStep(1); lastLookupDniRef.current = ""; setHcLookup({ loading: false, searched: false, dni: "", tipo: "PISO", match: null, nextNumber: null, loadingNext: false, }); setCreatingHc(null); setDocs([]); setShowValidationWarn(false); localStorage.removeItem(STORAGE_KEY); };
 
   const handleEditPaciente = (paciente) => { const t = paciente.trabajador || {}; const fi = paciente.fechaIngreso || {}; const int = paciente.internacion || {}; const fam = paciente.familiar || {}; const nac = splitNacimientoISO(t.nacimiento); setForm({ tipoIngreso: paciente.tipoIngreso || "PISO", trabajadorApellido: t.apellido || "", trabajadorNombre: t.nombre || "", trabajadorDni: t.dni || "", trabajadorNacimiento: t.nacimiento || "", trabajadorNacimientoDia: nac.dia, trabajadorNacimientoMes: nac.mes, trabajadorNacimientoAnio: nac.anio, trabajadorLugarNacimiento: paciente["nacimiento-paciente"] || paciente.nacimientoPaciente || paciente.lugarNacimiento || t.lugarNacimiento || "", trabajadorSexo: t.sexo || "", trabajadorCalle: t.calle || "", trabajadorNumero: t.numero || "", trabajadorPiso: t.piso || "", trabajadorDepto: t.depto || "", trabajadorLocalidad: t.localidad || "", trabajadorProvincia: t.provincia || "", trabajadorCP: t.cp || "", trabajadorTelefono: t.telefono || "", trabajadorEdad: t.edad || "", diaIngreso: fi.dia || defaultDay, mesIngreso: fi.mes || defaultMonth, anioIngreso: normalizeYear2(fi.anio) || defaultYearShort, OS: paciente.OS || "", afiliadoPaciente: paciente.afiliadoPaciente || "", historiaClinica: paciente.historiaClinica || "", familiarNombre: fam.nombre || "", familiarParentezco: fam.parentezco || "", familiarTelefono: fam.telefono || "", camaNumero: int.camaNumero || "", camaLetra: int.camaLetra || "", medicoSolicitante: paciente.medicoSolicitante || "", diagnostico: paciente.diagnostico || "", }); const docsExistentes = Array.isArray(paciente.documentacion) ? paciente.documentacion : []; setDocs(docsExistentes); setEditingId(paciente.id); setCurrentEstado(paciente.estado || "abierto"); setActiveTab("nuevo"); setCurrentStep(1); setCreatedId(null); setPdfError(null); setPdfUrl(null); setPdfFileName(null); setShowValidationWarn(false); lastLookupDniRef.current = ""; setHcLookup({ loading: false, searched: false, dni: "", tipo: "PISO", match: null, nextNumber: null, loadingNext: false, }); window.scrollTo({ top: 0, behavior: "smooth" }); };
 
@@ -146,7 +150,22 @@ function IngresosPageInner() {
 
   const handlePrintPaciente = async (paciente) => { setPrintingId(paciente.id); const t = paciente.trabajador || {}; const pacienteNombre = `${t.apellido || ""} ${t.nombre || ""}`.trim(); const newTab = window.open("", "_blank"); if (newTab) { try { newTab.document.open(); newTab.document.write(buildLoadingHtml(pacienteNombre)); newTab.document.close(); } catch { } } try { const { blob, fileName, hasDocs } = await buildPacientePdfBlob(paciente); const url = URL.createObjectURL(blob); if (newTab && !newTab.closed) { try { newTab.document.open(); newTab.document.write(buildViewerHtml(url, fileName, hasDocs)); newTab.document.close(); try { newTab.document.title = fileName; } catch { } const checkClosed = setInterval(() => { if (newTab.closed) { clearInterval(checkClosed); URL.revokeObjectURL(url); } }, 3000); return; } catch (writeErr) { console.warn("No se pudo reescribir la pestaña:", writeErr); newTab.location.href = url; return; } } const a = document.createElement("a"); a.href = url; a.download = fileName; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000); } catch (err) { console.error(err); if (newTab && !newTab.closed) { try { newTab.document.open(); newTab.document.write(buildErrorHtml(err.message)); newTab.document.close(); } catch { newTab.close(); } } else { notify("No se pudo generar el PDF: " + err.message); } } finally { setPrintingId(null); } };
   const handleDownloadPaciente = async (paciente) => { setDownloadingId(paciente.id); try { const { blob, fileName } = await buildPacientePdfBlob(paciente); const url = URL.createObjectURL(blob); const a = document.createElement("a"); a.href = url; a.download = fileName; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000); } catch (err) { console.error(err); notify("No se pudo descargar el PDF: " + err.message); } finally { setDownloadingId(null); } };
-  const handlePrintDorsoPaciente = async (paciente) => { setPrintingDorsoId(paciente.id); try { const apellido = (paciente.trabajador?.apellido || "").trim().toUpperCase(); const nombre = (paciente.trabajador?.nombre || "").trim().toUpperCase(); const pacienteNombre = `${apellido} ${nombre}`.trim(); const blob = await generarDorsoPDFBlob({ pacienteNombre }); openPDFBlob(blob, `DORSO_${pacienteNombre.replace(/\s+/g, "_") || "PACIENTE"}.pdf`,); } catch (err) { console.error(err); notify("No se pudo generar el Dorso: " + err.message); } finally { setPrintingDorsoId(null); } };
+  const handlePrintDorsoPaciente = async (paciente) => { setPrintingDorsoId(paciente.id); try { const apellido = (paciente.trabajador?.apellido || "").trim().toUpperCase(); const nombre = (paciente.trabajador?.nombre || "").trim().toUpperCase(); const pacienteNombre = `${apellido} ${nombre}`.trim(); const blob = await generarDorsoPDFBlob({ pacienteNombre, paciente }); openPDFBlob(blob, `DORSO_${pacienteNombre.replace(/\s+/g, "_") || "PACIENTE"}.pdf`,); } catch (err) { console.error(err); notify("No se pudo generar el Dorso: " + err.message); } finally { setPrintingDorsoId(null); } };
+  async function descargarDorso() {
+    if (!ultimoDorso || generandoDorso) return;
+    setGenerandoDorso(true);
+    try {
+      const blob = await pedirDorsoIngreso(ultimoDorso);
+      const url = URL.createObjectURL(blob);
+      descargarUrl(url, ultimoDorso.fileName);
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (err) {
+      console.error(err);
+      notify.error("No se pudo generar el dorso. Probá de nuevo.");
+    } finally {
+      setGenerandoDorso(false);
+    }
+  }
   function openPdf() { if (pdfUrl) window.open(pdfUrl, "_blank", "noopener,noreferrer"); }
   function downloadPdf() { if (!pdfUrl) return; const a = document.createElement("a"); a.href = pdfUrl; a.download = pdfFileName || "FORMULARIO_INGRESO.pdf"; document.body.appendChild(a); a.click(); a.remove(); }
 
@@ -159,6 +178,7 @@ function IngresosPageInner() {
     if (pdfUrl) URL.revokeObjectURL(pdfUrl);
     setPdfUrl(null);
     setPdfFileName(null);
+    setUltimoDorso(null);
 
     const v = validate(form);
     setErrors(v);
@@ -289,6 +309,7 @@ function IngresosPageInner() {
       const url = URL.createObjectURL(finalBlob);
       setPdfUrl(url);
       setPdfFileName(finalFileName);
+      setUltimoDorso({ payload, pages: getPdfPages(form.tipoIngreso), fileName: fileName.replace(/^INT_/, "DORSO_") });
       setEditingId(null);
       setCurrentEstado(null);
       if (activeTab === "buscar") fetchAllPacientes();
@@ -391,6 +412,7 @@ function IngresosPageInner() {
                             <button type="button" className={styles.dniSearchBtn} onClick={forceLookupDni} disabled={hcLookup.loading}>{hcLookup.loading ? "⏳ Buscando" : "🔎 Buscar HC"}</button>
                           </div>
                           {errors.trabajadorDni && (<div className={styles.errorText}>{errors.trabajadorDni}</div>)}
+                          <AvisoIngresoDuplicado dni={form.trabajadorDni} excluirId={editingId || createdId} onAbrir={handleEditPaciente} />
                         </div>
                       </div>
 
@@ -500,6 +522,7 @@ function IngresosPageInner() {
                           <div className={styles.pdfActions}>
                             <button type="button" className={styles.secondaryBtn} onClick={openPdf}>Abrir</button>
                             <button type="button" className={styles.primaryBtn} style={{ height: 40, width: "auto" }} onClick={downloadPdf}>Descargar</button>
+                            {ultimoDorso && (<button type="button" className={styles.secondaryBtn} onClick={descargarDorso} disabled={generandoDorso} title="Mismo número de hojas que el frente, para imprimir doble faz">{generandoDorso ? "Generando dorso…" : "Dorso"}</button>)}
                           </div>
                         </div>
                       </div>

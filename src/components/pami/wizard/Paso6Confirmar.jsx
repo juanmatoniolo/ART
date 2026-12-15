@@ -74,7 +74,7 @@ export default function Paso6Confirmar({ estado, onFinish }) {
                     </>
                 ) : (
                     <Row label="OP Vinculada">
-                        {op.nroOP ? `OP ${op.nroOP} · ${op.diagnostico}` : "Vinculada sin número"}
+                        {!op.id ? "Sin OP (carga directa)" : op.nroOP ? `OP ${op.nroOP} · ${op.diagnostico}` : "Vinculada sin número"}
                     </Row>
                 )}
 

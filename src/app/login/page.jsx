@@ -49,13 +49,14 @@ function allowedNext(next, roles) {
 }
 
 function LoginForm() {
-    const [identifier, setIdentifier] = useState("");
+    const router = useRouter();
+    const params = useSearchParams();
+    // Desde /login/accion: ?email= (después de cambiar la contraseña) o ?recuperar=1 (pedir enlace nuevo)
+    const [identifier, setIdentifier] = useState(() => params.get("email") || "");
     const [password, setPassword] = useState("");
     const [error, setError] = useState("");
     const [submitting, setSubmitting] = useState(false);
-    const [recuperando, setRecuperando] = useState(false);
-    const router = useRouter();
-    const params = useSearchParams();
+    const [recuperando, setRecuperando] = useState(() => params.get("recuperar") === "1");
     const { login, status, usuario } = useSession();
 
     // Destino una vez activa la sesión
@@ -226,7 +227,7 @@ function RecuperarForm({ inicial = "", onVolver }) {
             auth.languageCode = "es";
             try {
                 // Al terminar, el enlace ofrece volver al login de la app
-                await sendPasswordResetEmail(auth, v, { url: `${window.location.origin}/login` });
+                await sendPasswordResetEmail(auth, v, { url: `${window.location.origin}/login?email=${encodeURIComponent(v)}` });
             } catch (err) {
                 // Dominio no autorizado en Firebase para la vuelta: se envía igual, sin botón de volver
                 if (!String(err?.code || "").includes("continue-uri")) throw err;

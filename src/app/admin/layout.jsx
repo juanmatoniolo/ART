@@ -11,7 +11,7 @@ import {
   HardHat,
   ClipboardList,
   HeartPulse,
-  ShieldCheck,
+  BedDouble,
 } from "lucide-react";
 
 const NAV_ITEMS = [
@@ -24,8 +24,9 @@ const NAV_ITEMS = [
   { href: "/medicos", label: "Médicos", icon: Stethoscope },
   { href: "/art", label: "ART", icon: HardHat },
   { href: "/rp", label: "RP", icon: ClipboardList },
-  { href: "/root", label: "Superroot", icon: ShieldCheck, roles: ["ROOT"] },
+  { href: "/habitaciones", label: "Habitaciones", icon: BedDouble },
 ];
+// El panel Superroot (/admin/root) no va en la barra: se entra desde Configuración (engranaje).
 
 // ROOT siempre tiene acceso (ver hasAccess en utils/session)
 const ALLOWED_ROLES = ["ADM"];

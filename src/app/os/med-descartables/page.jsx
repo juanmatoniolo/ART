@@ -16,6 +16,7 @@ import {
     eliminarPacienteOS,
 } from "@/lib/os";
 import PresupuestoOSImprimible from "./PresupuestoImprimible";
+import FechaInput from "@/components/FechaInput/FechaInput";
 import styles from "./insumosAdmin.module.css";
 const p = styles;
 
@@ -940,7 +941,7 @@ export default function PresupuestoOSPage() {
                                     </select>
                                 </Campo>
                                 <Campo label="Fecha de nacimiento">
-                                    <input type="date" {...bind("fechaNacimiento")} />
+                                    <FechaInput inputClassName={p.input} value={paciente.fechaNacimiento} onChange={(iso) => setPaciente((f) => ({ ...f, fechaNacimiento: iso }))} />
                                 </Campo>
                                 <Campo label="Teléfono">
                                     <input type="tel" inputMode="tel" autoComplete="tel" {...bind("telefono")} />

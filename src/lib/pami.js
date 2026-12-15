@@ -2,6 +2,7 @@
 import { db } from "./firebase";
 import { dniCanon } from "./dni";
 import { ref, get, set, update, push, remove } from "firebase/database";
+import { sincronizarPacienteCoberturaSilencioso, quitarCoberturaPacienteSilencioso } from "./personas";
 
 const PATH = "PAMI/pacientes";
 
@@ -49,6 +50,8 @@ export async function guardarPacientePami(
 
 		if (snap.exists()) await update(nodo, data);
 		else await set(nodo, { ...data, createdBy: usuario, createdAt: now });
+		// Paciente general (personas) + atención PAMI
+		sincronizarPacienteCoberturaSilencioso("PAMI", key);
 
 		return { success: true, key, updated: snap.exists() };
 	} catch (error) {
@@ -72,6 +75,8 @@ export async function asegurarPacientePami(
 		updatedAt: now,
 		...(existe ? {} : { createdBy: usuario, createdAt: now }),
 	});
+	// Paciente general (personas) + atención PAMI
+	await sincronizarPacienteCoberturaSilencioso("PAMI", key);
 	return { key, creado: !existe };
 }
 
@@ -81,8 +86,12 @@ export async function obtenerPacientePami(dni) {
 }
 
 /** Elimina el paciente completo (incluye todos sus borradores). */
-export const eliminarPacientePami = (dni) =>
-	remove(ref(db, `${PATH}/${dniKey(dni)}`));
+export async function eliminarPacientePami(dni) {
+	const key = dniKey(dni);
+	await remove(ref(db, `${PATH}/${key}`));
+	// La persona sigue (puede tener otras coberturas); la atención PAMI queda marcada como eliminada.
+	quitarCoberturaPacienteSilencioso("PAMI", key);
+}
 
 /* ───────────── Presupuestos ───────────── */
 

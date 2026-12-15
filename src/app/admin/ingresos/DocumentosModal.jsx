@@ -472,7 +472,7 @@ export default function DocumentosModal({ paciente, onClose, onUpdated }) {
         setPrinting("dorso");
         setError("");
         try {
-            const blob = await generarDorsoPDFBlob({ pacienteNombre });
+            const blob = await generarDorsoPDFBlob({ pacienteNombre, paciente });
             openPDFBlob(
                 blob,
                 `DORSO_${pacienteNombre.replace(/\s+/g, "_")}.pdf`,

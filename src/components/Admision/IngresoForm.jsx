@@ -10,11 +10,12 @@ import { useSession } from "@/context/SessionContext";
 import { notify } from "@/lib/notify";
 import { singleFlight } from "@/lib/singleFlight";
 import {
-  ART_OPTIONS, COBERTURAS, TIPOS_INGRESO, onlyDigits, tieneDni, calcularEdad,
+  ART_OPTIONS, COBERTURAS, TIPOS_INGRESO, onlyDigits, tieneDni,
   buscarPorDni, buscarEnCobertura, formDesdeExistente, buscarHC, crearHC, guardarPaciente, crearIngreso,
   coberturaTexto,
 } from "@/lib/ingresoUnico";
 import s from "./admision.module.css";
+import FechaInput from "@/components/FechaInput/FechaInput";
 
 const ahora = () => Date.now();
 const pad = (n) => String(n).padStart(2, "0");
@@ -338,8 +339,8 @@ export default function IngresoForm({ cama = null, camasOcupadas = [], onGuardad
                   </select>
                 </label>
                 <label className={s.field}>
-                  Fecha de nacimiento {f.nacimiento && `(${calcularEdad(f.nacimiento)} años)`}
-                  <input className={s.input} type="date" value={f.nacimiento} onChange={set("nacimiento")} />
+                  Fecha de nacimiento
+                  <FechaInput inputClassName={s.input} value={f.nacimiento} onChange={(iso) => setF((p) => ({ ...p, nacimiento: iso }))} />
                 </label>
                 {campo("telefono", "Teléfono", { inputMode: "tel" })}
                 {campo("localidad", "Localidad")}

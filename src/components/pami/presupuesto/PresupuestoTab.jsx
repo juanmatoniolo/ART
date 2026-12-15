@@ -15,13 +15,12 @@ import PresupuestoImprimible from "./PresupuestoImprimible";
 import { useReactToPrint } from "react-to-print";
 import styles from "./presupuesto.module.css";
 
-const PACIENTE_VACIO = { dni: "", afiliado: "", nombreCompleto: "", hcPiso: "", hcUti: "", sexo: "", fechaNacimiento: "", telefono: "", domicilio: "", localidad: "", provincia: "", famNombre: "", famParentezco: "", famTelefono: "", cirujano: "", ayudante1: "", ayudante2: "", anestesista: "" };
+const PACIENTE_VACIO = { dni: "", afiliado: "", nombreCompleto: "", hcPiso: "", hcUti: "", sexo: "", fechaNacimiento: "", telefono: "", domicilio: "", localidad: "", provincia: "", famNombre: "", famParentezco: "", famTelefono: "" };
 
 const desdeDb = (d) => ({
     dni: d.dni || "", afiliado: d.afiliado || "", hcPiso: d.historiaClinicaPiso || d.historiaClinica || "", hcUti: d.historiaClinicaUti || "", sexo: d.sexo || "",
     fechaNacimiento: d.fechaNacimiento || "", telefono: d.telefono || "", domicilio: d.domicilio || "",
-    localidad: d.localidad || "", provincia: d.provincia || "", cirujano: d.cirujano || "",
-    ayudante1: d.ayudante1 || "", ayudante2: d.ayudante2 || "", anestesista: d.anestesista || "",
+    localidad: d.localidad || "", provincia: d.provincia || "",
     nombreCompleto: [d.apellido, d.nombre].filter(Boolean).join(" ").trim(),
     famNombre: d.familiar?.nombre || "", famParentezco: d.familiar?.parentezco || "", famTelefono: d.familiar?.telefono || "",
 });

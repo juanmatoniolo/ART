@@ -22,6 +22,8 @@ function allow(roles) {
   return `${ACTIVE} && (${all.map(has).join(" || ")})`;
 }
 
+const PUBLIC_CREATE = { ".write": "!data.exists() && newData.exists() && newData.hasChildren()" };
+
 function nodeRules({ rw, r, publicCreate, indexOn, children }) {
   const readRoles = r === ANY ? ANY : [...rw, ...(r || [])];
   const rules = { ".read": allow(readRoles), ".write": allow(rw) };
@@ -29,12 +31,12 @@ function nodeRules({ rw, r, publicCreate, indexOn, children }) {
   for (const [k, c] of Object.entries(children || {})) {
     const cr = [...(c.rw || []), ...(c.r || [])];
     rules[k] = { ".read": allow(cr), ".write": allow(c.rw || []) };
+    if (c.indexOn?.length) rules[k][".indexOn"] = c.indexOn;
+    if (c.publicCreate) rules[k].$id = PUBLIC_CREATE;
   }
   if (indexOn?.length) rules[".indexOn"] = indexOn;
-  if (publicCreate) {
-    // Formulario público: solo puede CREAR solicitudes nuevas (no leer, editar ni borrar)
-    rules.$id = { ".write": "!data.exists() && newData.exists() && newData.hasChildren()" };
-  }
+  // Formulario público: solo puede CREAR registros nuevos (no leer, editar ni borrar)
+  if (publicCreate) rules.$id = PUBLIC_CREATE;
   return rules;
 }
 
@@ -48,6 +50,19 @@ const rules = {
       },
     },
     ...Object.fromEntries(Object.entries(NODES).map(([k, v]) => [k, nodeRules(v)])),
+    // Historial de cambios (lib/auditoria.js): solo SUPERROOT (rol ROOT) lo lee. Cualquiera puede
+    // AGREGAR una entrada, con la hora del servidor y su propio uid ("anonimo" sin sesión, para los
+    // formularios públicos). Nadie puede editar ni borrar entradas (tampoco ROOT ni ADM).
+    auditoria_cambios: {
+      ".read": `${ACTIVE} && ${has("ROOT")}`,
+      ".write": false,
+      ".indexOn": ["ts", "uid"],
+      $id: {
+        ".write":
+          "!data.exists() && newData.exists() && newData.child('ts').val() === now && " +
+          "((auth != null && newData.child('uid').val() === auth.uid) || (auth == null && newData.child('uid').val() === 'anonimo'))",
+      },
+    },
     // Cualquier otro nodo: solo ADM / ROOT
     $other: { ".read": allow([]), ".write": allow([]) },
   },

@@ -14,6 +14,7 @@ import {
   toRoleMap,
   usuariosRef,
 } from "../_shared";
+import { registrarServidor } from "@/lib/server/auditoriaServidor";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -95,6 +96,12 @@ export const PATCH = handle(async (request, ctx) => {
   await usuariosRef(uid).update(updates);
 
   const fresh = (await usuariosRef(uid).get()).val();
+  // Historial: updatedAt / updatedBy no aportan; la contraseña nunca se guarda
+  const sinMeta = ({ updatedAt, updatedBy, ...resto }) => resto;
+  await registrarServidor(actor, {
+    accion: "editar", ruta: `usuarios/${uid}`, antes: sinMeta(target), despues: sinMeta(fresh || {}), request,
+    extra: authUpdates.password ? [{ ruta: `usuarios/${uid}/contraseña`, antes: "(anterior)", despues: "(cambiada)" }] : [],
+  });
   const authRecord = await getAdminAuth().getUser(uid).catch(() => null);
   return Response.json({ user: publicUser(uid, fresh, authRecord) });
 });
@@ -108,6 +115,8 @@ export const DELETE = handle(async (request, ctx) => {
   await getAdminAuth().deleteUser(uid).catch((err) => {
     if (err?.code !== "auth/user-not-found") throw err;
   });
+  const antes = (await usuariosRef(uid).get()).val();
   await usuariosRef(uid).remove();
+  await registrarServidor(actor, { accion: "borrar", ruta: `usuarios/${uid}`, antes, despues: null, request });
   return Response.json({ ok: true });
 });

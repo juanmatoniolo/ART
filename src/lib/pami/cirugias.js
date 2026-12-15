@@ -1,6 +1,7 @@
 // lib/pami/cirugias.js
 import { db } from "@/lib/firebase";
 import { ref, push, set, update, get, remove } from "firebase/database";
+import { sincronizarPacienteCoberturaSilencioso } from "@/lib/personas";
 import {
 	PRESTADOR_CONST,
 	onlyDigits,
@@ -68,6 +69,7 @@ export async function guardarCirugiaPami({
 		},
 		medicoSolicitante: (form.medicoSolicitante || "").trim().toUpperCase(),
 		diagnostico: (form.diagnostico || "").trim().toUpperCase(),
+		procedimiento: (form.procedimiento || "").trim().toUpperCase(),
 		documentacion: [],
 		prestador: PRESTADOR_CONST,
 		pamiPacienteKey: pacienteKey,
@@ -97,6 +99,7 @@ export async function guardarCirugiaPami({
 			anestesista: grupoMedico.anestesista || "",
 		},
 		diagnostico: form.diagnostico || "",
+		procedimiento: form.procedimiento || "",
 		estado: "programada",
 		historial: [
 			{
@@ -142,6 +145,7 @@ export async function guardarCirugiaPami({
 		}
 	}
 
+	sincronizarPacienteCoberturaSilencioso("PAMI", pacienteKey);
 	return {
 		ingresosId: ingresoRef.key,
 		pamiId: pamiRef.key,

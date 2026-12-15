@@ -4,7 +4,10 @@ import { useEffect, useMemo, useState } from "react";
 import { onValue, ref } from "firebase/database";
 import { db } from "@/lib/firebase";
 import { matchesAllTerms } from "@/app/farmacia/utils/farmacia";
-import { dniKey } from "@/lib/pami";
+import { dniKey, asegurarPacientePami } from "@/lib/pami";
+import { registroDesdePersona } from "@/lib/personas";
+import { getSession } from "@/utils/session";
+import BuscadorPersona from "@/components/Admision/BuscadorPersona";
 import styles from "./wizard.module.css";
 
 const OncoplanTag = () => (
@@ -18,7 +21,9 @@ export default function Paso1Paciente({ estado, actualizar }) {
     const [modoManual, setModoManual] = useState(false);
     const [copiedField, setCopiedField] = useState(null);
 
-    const [manual, setManual] = useState({ nombreCompleto: "", dni: "", afiliado: "", telefono: "" });
+    const MANUAL_VACIO = { nombreCompleto: "", dni: "", afiliado: "", telefono: "", extra: null };
+    const [manual, setManual] = useState(MANUAL_VACIO);
+    const [guardandoManual, setGuardandoManual] = useState(false);
 
     useEffect(() => {
         const unsub = onValue(ref(db, "PAMI/pacientes"), (snap) => {
@@ -64,22 +69,63 @@ export default function Paso1Paciente({ estado, actualizar }) {
         }
     };
 
-    const guardarManual = () => {
-        if (!manual.nombreCompleto || !manual.dni) return notify("Nombre y DNI son obligatorios");
-        const partes = manual.nombreCompleto.trim().split(/\s+/);
-        actualizar({
-            paciente: {
-                dni: manual.dni,
-                afiliado: manual.afiliado,
-                telefono: manual.telefono,
-                apellido: partes[0] || "",
-                nombre: partes.slice(1).join(" "),
-                nombreCompleto: manual.nombreCompleto,
-                oncoplan: false
-            },
-            pacienteKey: dniKey(manual.dni)
+    const existentePami = (dni) => {
+        const key = dniKey(dni);
+        return key ? pacientes.find((p) => dniKey(p.dni) === key) : null;
+    };
+
+    // Paciente general (ART, OS, privados...): si ya está en PAMI se elige ese; si no, se completa el alta.
+    const elegirPersona = (persona) => {
+        const reg = registroDesdePersona(persona);
+        const yaPami = existentePami(reg.dni);
+        if (yaPami) { seleccionar(yaPami); return; }
+        setManual({
+            nombreCompleto: [reg.apellido, reg.nombre].filter(Boolean).join(" "),
+            dni: reg.dni,
+            afiliado: "",
+            telefono: reg.telefono,
+            extra: reg,
         });
-        setModoManual(false);
+        setModoManual(true);
+    };
+
+    // El alta queda guardada en PAMI (y en pacientes generales) antes de seguir, así todos lo ven.
+    const guardarManual = async () => {
+        if (!manual.nombreCompleto.trim() || !manual.dni) return notify("Nombre y DNI son obligatorios");
+        if (dniKey(manual.dni).length < 7) return notify("Ingresá un DNI válido.");
+        const yaPami = existentePami(manual.dni);
+        if (yaPami) {
+            notify.info("Ese DNI ya está cargado en PAMI: se usa la ficha existente.");
+            seleccionar(yaPami);
+            setModoManual(false);
+            return;
+        }
+        const extra = manual.extra || {};
+        const nombreCompleto = manual.nombreCompleto.trim().toUpperCase();
+        const mismoNombre = extra.apellido && nombreCompleto === [extra.apellido, extra.nombre].filter(Boolean).join(" ").toUpperCase();
+        const partes = nombreCompleto.split(/\s+/);
+        const datos = {
+            ...extra,
+            dni: manual.dni,
+            afiliado: manual.afiliado.trim(),
+            telefono: manual.telefono,
+            apellido: mismoNombre ? extra.apellido : partes[0] || "",
+            nombre: mismoNombre ? extra.nombre : partes.slice(1).join(" "),
+            oncoplan: false,
+        };
+        setGuardandoManual(true);
+        try {
+            const s = (typeof getSession === "function" && getSession()) || {};
+            const { key } = await asegurarPacientePami(datos, { usuario: s.user || s.usuario || s.nombre || "sistema" });
+            actualizar({ paciente: { ...datos, dni: key, nombreCompleto }, pacienteKey: key });
+            setManual(MANUAL_VACIO);
+            setModoManual(false);
+        } catch (e) {
+            console.error(e);
+            notify.error("No se pudo guardar el paciente: " + e.message);
+        } finally {
+            setGuardandoManual(false);
+        }
     };
 
     return (
@@ -169,8 +215,8 @@ export default function Paso1Paciente({ estado, actualizar }) {
                     <label className={styles.campo}><span>Teléfono</span><input className={styles.input} value={manual.telefono} onChange={e => setManual({ ...manual, telefono: e.target.value })} /></label>
 
                     <div style={{ display: "flex", gap: "0.5rem", marginTop: "1.5rem" }}>
-                        <button type="button" className={styles.btnPrimario} onClick={guardarManual} style={{ flex: 1 }}>Continuar</button>
-                        <button type="button" className={styles.btnSecundario} onClick={() => setModoManual(false)}>Cancelar</button>
+                        <button type="button" className={styles.btnPrimario} onClick={guardarManual} disabled={guardandoManual} style={{ flex: 1 }}>{guardandoManual ? "Guardando…" : "Guardar y continuar"}</button>
+                        <button type="button" className={styles.btnSecundario} onClick={() => { setManual(MANUAL_VACIO); setModoManual(false); }}>Cancelar</button>
                     </div>
                 </div>
             ) : (
@@ -193,7 +239,11 @@ export default function Paso1Paciente({ estado, actualizar }) {
                         ))}
                     </ul>
 
-                    <button type="button" className={styles.btnSecundario} style={{ marginTop: "1.5rem", width: "100%" }} onClick={() => setModoManual(true)}>
+                    <div style={{ marginTop: "1.5rem" }}>
+                        <BuscadorPersona titulo="¿No está en PAMI? Buscalo en pacientes generales (ART, obras sociales, privados)" onElegir={elegirPersona} />
+                    </div>
+
+                    <button type="button" className={styles.btnSecundario} style={{ marginTop: "1rem", width: "100%" }} onClick={() => setModoManual(true)}>
                         + Cargar paciente manualmente
                     </button>
                 </>

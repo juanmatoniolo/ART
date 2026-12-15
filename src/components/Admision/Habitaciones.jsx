@@ -1,7 +1,7 @@
 "use client";
 // Croquis de habitaciones y camas (Admisión).
 // Datos en `habitaciones/` (ver permissions.js): MESA_ENTRADA y RECEPCION editan el croquis;
-// ENFERMERO ocupa, traslada y da egreso (no edita el croquis); ART y UTI solo ven.
+// ENFERMERO ocupa, traslada y da egreso (no edita el croquis); ART (y PAMI), Obras sociales y UTI solo ven.
 // Ocupar una cama abre el formulario único (IngresoForm): guarda paciente + ingreso.
 //   sectores/{id}:  { nombre, tipo: "PISO" | "UTI", orden }
 //   habs/{id}:      { sectorId, nombre, orden, oxigeno }
@@ -86,6 +86,7 @@ export default function Habitaciones() {
   const roles = usuario?.roles || [];
   const puedeEditar = canUse(roles, ["MESA_ENTRADA", "RECEPCION"]); // estructura del croquis
   const puedeOcupar = canUse(roles, ["MESA_ENTRADA", "RECEPCION", "ENFERMERO"]); // pacientes en camas
+  // ROOT y SUPERROOT pasan canUse() siempre: editan, ocupan y borran movimientos. ART, OS y UTI solo ven.
   const [nuevoAmbulatorio, setNuevoAmbulatorio] = useState(false);
   const quien = usuario?.nombre || usuario?.email || "sistema";
 
@@ -268,7 +269,7 @@ export default function Habitaciones() {
         </div>
       </div>
 
-      {vista === "movimientos" && <Movimientos camas={camas} puedeOcupar={puedeOcupar} puedeBorrar={roles.includes("ROOT")} quien={quien} />}
+      {vista === "movimientos" && <Movimientos camas={camas} puedeOcupar={puedeOcupar} puedeBorrar={canUse(roles, [])} quien={quien} />}
 
       {vista === "croquis" && (<>
       <div className={s.stats}>

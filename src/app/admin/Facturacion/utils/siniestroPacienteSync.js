@@ -1,6 +1,7 @@
 import { getShared } from "@/lib/dbCache";
 import { get, ref, update } from 'firebase/database';
 import { db } from '@/lib/firebase';
+import { espejarARTSilencioso } from '@/lib/personas';
 
 const onlyDigits = (value = '') => String(value ?? '').replace(/\D/g, '');
 
@@ -88,6 +89,7 @@ export async function cerrarPacientePorFactura(factura = {}, facturaId = '') {
     cerradoAt: Date.now(),
     cerradoPorFacturacionId: facturaId || factura.id || '',
   });
+  espejarARTSilencioso(pacienteId);
 
   return pacienteId;
 }
@@ -123,6 +125,8 @@ export async function cerrarPacientesPorFacturacion(facturacion = {}) {
 
   if (updated > 0) {
     await update(ref(db), updates);
+    const ids = [...new Set(Object.keys(updates).map((k) => k.split('/')[1]))];
+    espejarARTSilencioso(ids);
   }
 
   return { matched, updated };

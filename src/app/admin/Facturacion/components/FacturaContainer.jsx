@@ -29,6 +29,7 @@ import {
 } from '../utils/calculos';
 
 import styles from './facturacion.module.css';
+import { espejarARTSilencioso } from '@/lib/personas';
 
 const todayISO = () => new Date().toISOString().split('T')[0];
 
@@ -880,6 +881,7 @@ export default function FacturaContainer() {
         'ART/nroSiniestro': paciente.nroSiniestro || '',
         updatedAt: now,
       });
+      espejarARTSilencioso(paciente.pacienteId);
 
       if (draftId) {
         const snap = await get(ref(db, `Facturacion/${draftId}`));

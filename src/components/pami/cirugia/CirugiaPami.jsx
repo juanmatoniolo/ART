@@ -1,0 +1,348 @@
+"use client";
+// Cirugía PAMI con el mismo esquema que la solapa CX: paciente existente (PAMI o padrón general)
+// o carga de cero. Para operar hay que ser paciente: si no estaba en PAMI, al guardar se da de alta
+// (PAMI/pacientes + personas). Después se imprime el formulario único con las hojas de CX.
+import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { notify } from "@/lib/notify";
+import { singleFlight } from "@/lib/singleFlight";
+import { useLiveNode } from "@/lib/dbCache";
+import { dniKey, asegurarPacientePami } from "@/lib/pami";
+import { guardarCirugiaPami } from "@/lib/pami/cirugias";
+import { ESTADOS_OP } from "@/lib/pami/op";
+import { registroDesdePersona } from "@/lib/personas";
+import { normalizarFecha, partesFecha } from "@/lib/fechas";
+import { PAGINAS_FORMULARIO } from "@/lib/formularioPaginas";
+import { pedirDorsoIngreso } from "@/lib/formularioCliente";
+import { matchesAllTerms } from "@/app/farmacia/utils/farmacia";
+import { getSession } from "@/utils/session";
+import BuscadorPersona from "@/components/Admision/BuscadorPersona";
+import FechaInput from "@/components/FechaInput/FechaInput";
+import cx from "@/app/admin/cx/cx-common.module.css";
+import s from "./CirugiaPami.module.css";
+
+const hoyISO = () => normalizarFecha(new Date());
+
+const VACIO = {
+  cirugia: "", diagnostico: "", medico: "", afiliado: "", opId: "",
+  apellido: "", nombre: "", dni: "", hcPiso: "", hcUti: "", fechaNacimiento: "", sexo: "",
+  telefono: "", domicilio: "", localidad: "", provincia: "",
+  famNombre: "", famParentezco: "", famTelefono: "",
+  fechaCirugia: hoyISO(), oncoplan: false,
+};
+
+const usuarioActual = () => {
+  const ses = (typeof getSession === "function" && getSession()) || {};
+  return ses.user || ses.usuario || ses.nombre || "sistema";
+};
+
+/** Registro de PAMI/pacientes -> formulario */
+function desdePami(key, p = {}) {
+  const fam = p.familiar || {};
+  return {
+    afiliado: p.afiliado || "",
+    apellido: p.apellido || "", nombre: p.nombre || "", dni: p.dni || key,
+    hcPiso: p.historiaClinicaPiso || p.historiaClinica || p.hcPiso || "",
+    hcUti: p.historiaClinicaUti || p.hcUti || "",
+    fechaNacimiento: normalizarFecha(p.fechaNacimiento) || p.fechaNacimiento || "",
+    sexo: p.sexo || "", telefono: p.telefono || "", domicilio: p.domicilio || "",
+    localidad: p.localidad || "", provincia: p.provincia || "",
+    famNombre: fam.nombre || "", famParentezco: fam.parentezco || fam.parentesco || "", famTelefono: fam.telefono || "",
+    oncoplan: !!p.oncoplan,
+  };
+}
+
+export default function CirugiaPami({ basePath = "/admin", dniInicial = "", opIdInicial = "" }) {
+  const router = useRouter();
+  const { data: pacientesData, loaded } = useLiveNode("PAMI/pacientes");
+  const pacientes = useMemo(() => pacientesData || {}, [pacientesData]);
+
+  const [modo, setModo] = useState("existente");
+  const [q, setQ] = useState("");
+  const [form, setForm] = useState(VACIO);
+  const [pamiKey, setPamiKey] = useState(""); // clave en PAMI/pacientes si ya existe
+  const [inicialAplicado, setInicialAplicado] = useState(false);
+  const [guardando, setGuardando] = useState(false);
+  const [resultado, setResultado] = useState(null);
+  const [pdf, setPdf] = useState({ frente: null, dorso: null, generando: false });
+
+  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  const setV = (k, v) => setForm((f) => ({ ...f, [k]: v }));
+
+  const elegirPami = (key, opId = "") => {
+    setForm((f) => ({ ...VACIO, cirugia: f.cirugia, diagnostico: f.diagnostico, medico: f.medico, fechaCirugia: f.fechaCirugia, ...desdePami(key, pacientes[key]), opId }));
+    setPamiKey(key);
+    setQ("");
+  };
+
+  // Paciente que llega por la dirección (?dni=...&opId=...) desde el listado o la ficha
+  if (!inicialAplicado && loaded && dniInicial) {
+    const key = dniKey(dniInicial);
+    setInicialAplicado(true);
+    if (pacientes[key]) elegirPami(key, opIdInicial);
+  }
+
+  const elegirPersona = (persona) => {
+    const r = registroDesdePersona(persona);
+    const key = dniKey(r.dni);
+    if (key && pacientes[key]) { elegirPami(key); return; }
+    setForm((f) => ({
+      ...VACIO, cirugia: f.cirugia, diagnostico: f.diagnostico, medico: f.medico, fechaCirugia: f.fechaCirugia,
+      apellido: r.apellido, nombre: r.nombre, dni: r.dni, hcPiso: r.historiaClinica, hcUti: persona.hcUti || "",
+      fechaNacimiento: normalizarFecha(r.fechaNacimiento), sexo: r.sexo, telefono: r.telefono,
+      domicilio: r.domicilio, localidad: r.localidad, provincia: r.provincia,
+      famNombre: r.familiar.nombre, famParentezco: r.familiar.parentezco, famTelefono: r.familiar.telefono,
+    }));
+    setPamiKey("");
+    notify.info("No está en PAMI: completá el N° de afiliado. Al guardar se da de alta como paciente PAMI.");
+  };
+
+  const limpiar = () => { setForm({ ...VACIO, fechaCirugia: hoyISO() }); setPamiKey(""); setResultado(null); setPdf({ frente: null, dorso: null, generando: false }); };
+
+  const cambiarModo = (m) => { setModo(m); if (m === "nuevo") { setPamiKey(""); setForm((f) => ({ ...VACIO, cirugia: f.cirugia, diagnostico: f.diagnostico, medico: f.medico, fechaCirugia: f.fechaCirugia })); } };
+
+  // Si escriben un DNI que ya está en PAMI, se avisa y se ofrece usar esa ficha
+  const dniExistente = !pamiKey && dniKey(form.dni).length >= 7 && pacientes[dniKey(form.dni)] ? dniKey(form.dni) : "";
+
+  const resultadosPami = useMemo(() => {
+    const t = q.trim();
+    if (t.length < 2) return [];
+    return Object.entries(pacientes)
+      .filter(([k, p]) => p && matchesAllTerms(`${k} ${p.dni || ""} ${p.afiliado || ""} ${p.apellido || ""} ${p.nombre || ""}`, t))
+      .slice(0, 8);
+  }, [pacientes, q]);
+
+  const opsPaciente = useMemo(() => {
+    const ops = pamiKey ? pacientes[pamiKey]?.ops || {} : {};
+    return Object.entries(ops).map(([id, o]) => ({ id, ...o })).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  }, [pacientes, pamiKey]);
+
+  const guardar = singleFlight("cirugia-pami", async () => {
+    if (!form.apellido.trim()) return notify.warning("Completá el apellido del paciente.");
+    if (dniKey(form.dni).length < 7) return notify.warning("Ingresá un DNI válido.");
+    if (!form.afiliado.trim()) return notify.warning("Ingresá el N° de afiliado PAMI.");
+    if (!form.cirugia.trim() && !form.diagnostico.trim()) return notify.warning("Completá la cirugía a realizar o el diagnóstico.");
+    if (dniExistente && !confirm("Ese DNI ya es paciente PAMI. Se van a actualizar sus datos con los de este formulario. ¿Continuar?")) return;
+
+    setGuardando(true);
+    try {
+      const usuario = usuarioActual();
+      const datos = {
+        dni: form.dni,
+        apellido: form.apellido.trim().toUpperCase(),
+        nombre: form.nombre.trim().toUpperCase(),
+        afiliado: form.afiliado.trim(),
+        historiaClinicaPiso: form.hcPiso.trim(),
+        historiaClinica: form.hcPiso.trim(),
+        historiaClinicaUti: form.hcUti.trim(),
+        sexo: form.sexo,
+        fechaNacimiento: form.fechaNacimiento,
+        telefono: form.telefono.trim(),
+        domicilio: form.domicilio.trim().toUpperCase(),
+        localidad: form.localidad.trim().toUpperCase(),
+        provincia: form.provincia.trim().toUpperCase(),
+        familiar: { nombre: form.famNombre.trim().toUpperCase(), parentezco: form.famParentezco.trim().toUpperCase(), telefono: form.famTelefono.trim() },
+      };
+      // 1) Paciente PAMI (alta si no existía) + padrón general
+      const { key, creado } = await asegurarPacientePami(datos, { usuario });
+
+      // 2) Cirugía (y su ingreso, que alimenta el formulario impreso)
+      const fc = partesFecha(form.fechaCirugia || hoyISO());
+      const res = await guardarCirugiaPami({
+        pacienteDni: key,
+        pacienteData: datos,
+        opId: form.opId || null,
+        grupoMedico: { cirujano: form.medico.trim().toUpperCase() },
+        form: {
+          trabajadorApellido: datos.apellido, trabajadorNombre: datos.nombre, trabajadorDni: key,
+          trabajadorNacimiento: form.fechaNacimiento, trabajadorSexo: form.sexo, trabajadorTelefono: datos.telefono,
+          trabajadorCalle: datos.domicilio, trabajadorLocalidad: datos.localidad, trabajadorProvincia: datos.provincia,
+          OS: "PAMI", afiliadoPaciente: datos.afiliado, historiaClinica: datos.historiaClinicaPiso,
+          familiarNombre: datos.familiar.nombre, familiarParentezco: datos.familiar.parentezco, familiarTelefono: datos.familiar.telefono,
+          diaCirugia: fc.dia, mesCirugia: fc.mes, anioCirugia: fc.anio,
+          medicoSolicitante: form.medico, diagnostico: form.diagnostico || form.cirugia, procedimiento: form.cirugia,
+        },
+        oncoplan: !!form.oncoplan,
+        usuario,
+      });
+      setPamiKey(key);
+      setResultado({ ...res, creado });
+      notify.success(creado ? "Cirugía guardada. El paciente quedó dado de alta en PAMI." : "Cirugía guardada.");
+      generarPdf(res.payload, datos);
+    } catch (e) {
+      console.error(e);
+      notify.error("No se pudo guardar la cirugía: " + e.message);
+    } finally {
+      setGuardando(false);
+    }
+  });
+
+  async function generarPdf(payload = resultado?.payload, datos = form) {
+    if (!payload) return;
+    setPdf((p) => ({ ...p, generando: true }));
+    const base = `CX_PAMI_${datos.apellido || "PACIENTE"}_${dniKey(datos.dni)}`;
+    try {
+      const r = await fetch("/api/ingresos", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ payload, fileName: `${base}.pdf`, pages: PAGINAS_FORMULARIO.CX }),
+      });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const frente = URL.createObjectURL(await r.blob());
+      let dorso = null;
+      try {
+        dorso = URL.createObjectURL(await pedirDorsoIngreso({ payload, pages: PAGINAS_FORMULARIO.CX, fileName: `${base}_DORSO.pdf` }));
+      } catch (e) {
+        console.error(e);
+        notify.warning("Se generó el frente, pero no el dorso.");
+      }
+      setPdf({ frente, dorso, generando: false, base });
+    } catch (e) {
+      console.error(e);
+      notify.error("No se pudo generar el formulario: " + e.message);
+      setPdf((p) => ({ ...p, generando: false }));
+    }
+  }
+
+  const nombreSel = [form.apellido, form.nombre].filter(Boolean).join(" ");
+
+  return (
+    <div className={s.wrap}>
+      <div className={s.top}>
+        <button type="button" className={s.btnGhost} onClick={() => router.push(`${basePath}/pami`)}>← Volver</button>
+        <h2 className={s.titulo}>🔪 Cirugía PAMI</h2>
+      </div>
+
+      <div className={cx.modeSelector}>
+        <button type="button" className={`${cx.modeBtn} ${modo === "existente" ? cx.active : ""}`} onClick={() => cambiarModo("existente")}>
+          Desde paciente existente
+        </button>
+        <button type="button" className={`${cx.modeBtn} ${modo === "nuevo" ? cx.active : ""}`} onClick={() => cambiarModo("nuevo")}>
+          Cargar de cero
+        </button>
+      </div>
+
+      {modo === "existente" && (
+        <div className={cx.pacienteSection}>
+          <h3>Pacientes PAMI</h3>
+          <input className={cx.input} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar por DNI, afiliado o apellido y nombre…" autoComplete="off" />
+          {q.trim().length >= 2 && (
+            <ul className={s.lista}>
+              {!loaded && <li className={s.muted}>Cargando…</li>}
+              {loaded && resultadosPami.length === 0 && <li className={s.muted}>No está en PAMI. Buscalo abajo en el padrón general o cargalo de cero.</li>}
+              {resultadosPami.map(([k, p]) => (
+                <li key={k}>
+                  <button type="button" className={s.item} onClick={() => elegirPami(k)}>
+                    <strong>{[p.apellido, p.nombre].filter(Boolean).join(" ") || `DNI ${k}`}</strong>
+                    <span className={s.muted}>DNI {k}{p.afiliado ? ` · Afiliado ${p.afiliado}` : ""}{p.oncoplan ? " · ONCOPLAN" : ""}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div style={{ marginTop: 12 }}>
+            <BuscadorPersona titulo="¿No está en PAMI? Buscalo en el padrón general (ART, obras sociales, privados)" onElegir={elegirPersona} />
+          </div>
+          {nombreSel && (
+            <div className={cx.selectedPacienteInfo}>
+              <strong>Paciente:</strong> {nombreSel} (DNI {form.dni || "—"}) · {pamiKey ? "ya es paciente PAMI" : "se dará de alta en PAMI al guardar"}
+            </div>
+          )}
+        </div>
+      )}
+
+      {modo === "nuevo" && (
+        <p className={s.aviso}>Para hacer una cirugía tiene que ser paciente: al guardar, se da de alta como paciente PAMI (y queda en el padrón general).</p>
+      )}
+
+      {dniExistente && (
+        <div className={s.avisoDni}>
+          Ese DNI ya es paciente PAMI ({[pacientes[dniExistente]?.apellido, pacientes[dniExistente]?.nombre].filter(Boolean).join(" ")}).
+          <button type="button" className={s.btnGhost} onClick={() => { setModo("existente"); elegirPami(dniExistente); }}>Usar esa ficha</button>
+        </div>
+      )}
+
+      {/* 1. Datos de la cirugía */}
+      <section className={`${cx.section} ${s.bloque}`}>
+        <div className={cx.sectionHeader}><span className={cx.sectionIcon}>🏥</span><h2 className={cx.sectionTitle}>Datos de la cirugía</h2></div>
+        <div className={`${cx.sectionBody} ${s.grid}`}>
+          <label className={`${cx.field} ${s.span2}`}><span className={cx.fieldLabel}>Cirugía a realizar</span>
+            <input className={cx.input} value={form.cirugia} onChange={set("cirugia")} placeholder="Describir la cirugía…" /></label>
+          <label className={cx.field}><span className={cx.fieldLabel}>Médico cirujano</span>
+            <input className={cx.input} value={form.medico} onChange={set("medico")} placeholder="Nombre del profesional…" /></label>
+          <label className={`${cx.field} ${s.span2}`}><span className={cx.fieldLabel}>Diagnóstico</span>
+            <input className={cx.input} value={form.diagnostico} onChange={set("diagnostico")} placeholder="Diagnóstico…" /></label>
+          <label className={cx.field}><span className={cx.fieldLabel}>N° de afiliado PAMI *</span>
+            <input className={cx.input} value={form.afiliado} onChange={set("afiliado")} placeholder="Ej: 150235285903/00" /></label>
+          <label className={`${cx.field} ${s.span2}`}><span className={cx.fieldLabel}>OP vinculada (opcional)</span>
+            <select className={cx.input} value={form.opId} onChange={set("opId")} disabled={!opsPaciente.length}>
+              <option value="">{opsPaciente.length ? "— Sin OP —" : "El paciente no tiene OPs cargadas"}</option>
+              {opsPaciente.map((o) => (
+                <option key={o.id} value={o.id}>OP {o.nroOP || "(sin N°)"} · {o.diagnostico || "—"} · {ESTADOS_OP.find((e) => e.id === o.estado)?.label || o.estado}</option>
+              ))}
+            </select></label>
+          <div className={cx.field}><span className={cx.fieldLabel}>Fecha de cirugía</span>
+            <FechaInput inputClassName={cx.input} mostrarEdad={false} value={form.fechaCirugia} onChange={(iso) => setV("fechaCirugia", iso)} /></div>
+        </div>
+      </section>
+
+      {/* 2. Identificación del paciente */}
+      <section className={`${cx.section} ${s.bloque}`}>
+        <div className={cx.sectionHeader}><span className={cx.sectionIcon}>👤</span><h2 className={cx.sectionTitle}>Identificación del paciente</h2></div>
+        <div className={`${cx.sectionBody} ${s.grid}`}>
+          <label className={cx.field}><span className={cx.fieldLabel}>Apellido *</span><input className={cx.input} value={form.apellido} onChange={set("apellido")} /></label>
+          <label className={cx.field}><span className={cx.fieldLabel}>Nombre</span><input className={cx.input} value={form.nombre} onChange={set("nombre")} /></label>
+          <label className={cx.field}><span className={cx.fieldLabel}>DNI *</span><input className={cx.input} inputMode="numeric" value={form.dni} onChange={set("dni")} placeholder="Ej: 20.123.456" /></label>
+          <label className={cx.field}><span className={cx.fieldLabel}>N° HC piso</span><input className={cx.input} value={form.hcPiso} onChange={set("hcPiso")} /></label>
+          <label className={cx.field}><span className={cx.fieldLabel}>N° HC UTI</span><input className={cx.input} value={form.hcUti} onChange={set("hcUti")} /></label>
+          <div className={`${cx.field} ${s.span2}`}><span className={cx.fieldLabel}>Fecha de nacimiento</span>
+            <FechaInput inputClassName={cx.input} value={form.fechaNacimiento} onChange={(iso) => setV("fechaNacimiento", iso)} /></div>
+          <div className={cx.field}><span className={cx.fieldLabel}>Sexo</span>
+            <div className={cx.sexRowInline}>
+              {["M", "F"].map((v) => (
+                <button key={v} type="button" className={`${cx.chip} ${form.sexo === v ? cx.chipActive : ""}`} onClick={() => setV("sexo", form.sexo === v ? "" : v)}>{v}</button>
+              ))}
+            </div></div>
+          <label className={cx.field}><span className={cx.fieldLabel}>Teléfono</span><input className={cx.input} inputMode="tel" value={form.telefono} onChange={set("telefono")} /></label>
+          <label className={`${cx.field} ${s.span2}`}><span className={cx.fieldLabel}>Domicilio</span><input className={cx.input} value={form.domicilio} onChange={set("domicilio")} placeholder="Calle y número…" /></label>
+          <label className={cx.field}><span className={cx.fieldLabel}>Localidad</span><input className={cx.input} value={form.localidad} onChange={set("localidad")} /></label>
+          <label className={cx.field}><span className={cx.fieldLabel}>Provincia</span><input className={cx.input} value={form.provincia} onChange={set("provincia")} /></label>
+        </div>
+      </section>
+
+      {/* 3. Familiar responsable */}
+      <section className={`${cx.section} ${s.bloque}`}>
+        <div className={cx.sectionHeader}><span className={cx.sectionIcon}>👨‍👩‍👧</span><h2 className={cx.sectionTitle}>Familiar responsable</h2></div>
+        <div className={`${cx.sectionBody} ${s.grid}`}>
+          <label className={`${cx.field} ${s.span2}`}><span className={cx.fieldLabel}>Nombre completo</span><input className={cx.input} value={form.famNombre} onChange={set("famNombre")} /></label>
+          <label className={cx.field}><span className={cx.fieldLabel}>Parentesco</span><input className={cx.input} value={form.famParentezco} onChange={set("famParentezco")} placeholder="Ej: Cónyuge" /></label>
+          <label className={cx.field}><span className={cx.fieldLabel}>Teléfono familiar</span><input className={cx.input} inputMode="tel" value={form.famTelefono} onChange={set("famTelefono")} /></label>
+        </div>
+      </section>
+
+      {resultado && (
+        <section className={`${cx.section} ${s.bloque} ${s.ok}`}>
+          <div className={cx.sectionHeader}><span className={cx.sectionIcon}>✅</span><h2 className={cx.sectionTitle}>Cirugía guardada</h2></div>
+          <div className={cx.sectionBody}>
+            <p className={s.muted}>Formulario único de internación con las hojas de CX. El dorso trae la misma cantidad de hojas para imprimir doble faz.</p>
+            <div className={s.acciones}>
+              {pdf.generando && <span className={s.muted}>Generando formulario…</span>}
+              {pdf.frente && <a className={s.btnGhost} href={pdf.frente} target="_blank" rel="noopener noreferrer">📂 Abrir frente</a>}
+              {pdf.frente && <a className={s.btnGhost} href={pdf.frente} download={`${pdf.base}.pdf`}>⬇️ Frente</a>}
+              {pdf.dorso && <a className={s.btnGhost} href={pdf.dorso} download={`${pdf.base}_DORSO.pdf`}>⬇️ Dorso</a>}
+              {!pdf.generando && <button type="button" className={s.btnGhost} onClick={() => generarPdf()}>🖨️ Volver a generar</button>}
+              <button type="button" className={s.btnGhost} onClick={() => router.push(`${basePath}/pami/pacientes/${pamiKey}`)}>📄 Ver ficha del paciente</button>
+            </div>
+          </div>
+        </section>
+      )}
+
+      <div className={s.pie}>
+        <button type="button" className={s.btnPeligro} onClick={limpiar}>🗑️ Limpiar formulario</button>
+        <button type="button" className={s.btnPrimario} onClick={guardar} disabled={guardando}>
+          {guardando ? "Guardando…" : resultado ? "Guardar otra cirugía" : "Guardar cirugía e imprimir"}
+        </button>
+      </div>
+    </div>
+  );
+}

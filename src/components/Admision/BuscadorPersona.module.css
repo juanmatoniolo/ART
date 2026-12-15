@@ -1,0 +1,67 @@
+.box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border: 1px dashed var(--cu-brand-400, #60a5fa);
+  border-radius: var(--cu-radius-md, 10px);
+  min-width: 0;
+}
+
+.label {
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.input {
+  width: 100%;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--cu-slate-600, #475569);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.item {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--cu-slate-700, #334155);
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+
+.item:hover,
+.item:focus-visible {
+  border-color: var(--cu-brand-400, #60a5fa);
+}
+
+.nombre {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.muted {
+  font-size: 0.78rem;
+  opacity: 0.75;
+  overflow-wrap: anywhere;
+}

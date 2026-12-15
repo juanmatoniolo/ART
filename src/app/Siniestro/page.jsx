@@ -11,6 +11,11 @@ import Header from "@/components/Header/Header";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { useAreaAccess, MODO_CARGA_TEXTO } from "@/components/RoleGate/useAreaAccess";
+import { obtenerPersona, sincronizarSiniestroART, coberturasActivas, personaId } from "@/lib/personas";
+import { useSession } from "@/context/SessionContext";
+import BuscadorPersona from "@/components/Admision/BuscadorPersona";
+import { calcularEdad as edadDesdeFecha, normalizarFecha } from "@/lib/fechas";
+import FechaInput from "@/components/FechaInput/FechaInput";
 
 const STORAGE_KEY = "siniestro_form_v2";
 const THEME_KEY = "siniestro_theme";
@@ -83,7 +88,35 @@ function getInitialForm() {
     mesDenuncia: mes,
     anioDenuncia: anio,
     trabajadorEdad: "",
+    familiarNombre: "",
+    familiarParentesco: "",
+    familiarTelefono: "",
   };
+}
+
+/** Datos generales de la persona -> campos del formulario (solo completa los que estén vacíos). */
+function completarDesdePersona(form, p) {
+  const sexo = String(p.sexo || "").trim().toUpperCase()[0] || "";
+  const desdePersona = {
+    trabajadorApellido: p.apellido,
+    trabajadorNombre: p.nombre,
+    trabajadorNacimiento: normalizarFecha(p.nacimiento),
+    trabajadorSexo: sexo === "M" || sexo === "F" ? sexo : "",
+    trabajadorTelefono: p.telefono,
+    trabajadorCalle: p.calle,
+    trabajadorNumero: p.numero,
+    trabajadorPiso: p.piso,
+    trabajadorDepto: p.depto,
+    trabajadorLocalidad: p.localidad,
+    trabajadorProvincia: p.provincia,
+    trabajadorCP: p.cp,
+    familiarNombre: p.familiar?.nombre,
+    familiarParentesco: p.familiar?.parentesco,
+    familiarTelefono: p.familiar?.telefono,
+  };
+  const out = { ...form };
+  for (const [k, v] of Object.entries(desdePersona)) if (!String(out[k] ?? "").trim() && v) out[k] = String(v);
+  return out;
 }
 
 // --- helpers ---
@@ -108,16 +141,9 @@ function formatIdField(value) {
   return formatDni(d);
 }
 
+// Acepta cualquier formato de fecha guardado (ver lib/fechas.js)
 function calcularEdad(nacimiento) {
-  if (!nacimiento) return "";
-  const [y, m, d] = nacimiento.split("-").map(Number);
-  if (!y || !m || !d) return "";
-  const hoy = new Date();
-  let edad = hoy.getFullYear() - y;
-  const mesActual = hoy.getMonth() + 1;
-  const diaActual = hoy.getDate();
-  if (mesActual < m || (mesActual === m && diaActual < d)) edad--;
-  return edad >= 0 ? String(edad) : "";
+	return edadDesdeFecha(nacimiento);
 }
 
 function validate(f) {
@@ -222,6 +248,10 @@ export default function SiniestroPage() {
   const [searchTerm, setSearchTerm] = useState("");
   const [editingId, setEditingId] = useState(null);
   const [currentEstado, setCurrentEstado] = useState(null);
+  // Paciente general encontrado por DNI (personas/{dni}): sus datos completan el formulario
+  const [persona, setPersona] = useState(null);
+  const [buscandoPersona, setBuscandoPersona] = useState(false);
+  const { usuario } = useSession();
 
   const submittingRef = useRef(false);
 
@@ -335,8 +365,38 @@ export default function SiniestroPage() {
     setForm((p) => ({ ...p, empleadorCuitDni: formatIdField(p.empleadorCuitDni) }));
   };
 
+  // Busca el paciente general por DNI y completa los campos vacíos (solo con sesión: sin login no se lee la base)
+  const cargarPersona = async (dni) => {
+    if (!autorizado || !personaId(dni)) {
+      setPersona(null);
+      return;
+    }
+    setBuscandoPersona(true);
+    try {
+      const p = await obtenerPersona(dni);
+      setPersona(p);
+      if (p) setForm((f) => completarDesdePersona(f, p));
+    } catch (e) {
+      console.warn("No se pudo buscar el paciente general:", e?.message || e);
+      setPersona(null);
+    } finally {
+      setBuscandoPersona(false);
+    }
+  };
+
+  // Paciente elegido en el buscador (DNI o apellido y nombre): completa el formulario
+  const elegirPersona = (p) => {
+    setPersona(p);
+    setForm((f) => {
+      const out = completarDesdePersona(f, p);
+      if (!String(out.trabajadorDni || "").trim() && p.dni) out.trabajadorDni = formatIdField(p.dni);
+      return out;
+    });
+  };
+
   const onBlurTrabajadorDni = () => {
     setForm((p) => ({ ...p, trabajadorDni: formatIdField(p.trabajadorDni) }));
+    if (personaId(form.trabajadorDni) !== (persona?.id || "")) cargarPersona(form.trabajadorDni);
   };
 
   const handleEditPaciente = (paciente) => {
@@ -375,7 +435,13 @@ export default function SiniestroPage() {
       mesDenuncia: fd.mes || tMes,
       anioDenuncia: fd.anio || tAnio,
       trabajadorEdad: t.edad || "",
+      familiarNombre: "",
+      familiarParentesco: "",
+      familiarTelefono: "",
     });
+    // Trae familiar y HC del paciente general (solo completa vacíos: los datos del siniestro no se pisan)
+    setPersona(null);
+    cargarPersona(t.dni);
     setEditingId(paciente.id);
     setCurrentEstado(paciente.estado || "abierto");
     setActiveTab("nuevo");
@@ -516,6 +582,21 @@ export default function SiniestroPage() {
       }
       setCreatedId(savedId);
 
+      // Modelo nuevo: atención ART + paciente general (el siniestro ya quedó guardado en "pacientes")
+      try {
+        const familiar = { nombre: form.familiarNombre, parentesco: form.familiarParentesco, telefono: form.familiarTelefono };
+        const tocoFamiliar = Object.values(familiar).some((v) => String(v || "").trim()) || !!persona?.familiar;
+        await sincronizarSiniestroART(savedId, payload, {
+          autorizado,
+          familiar: tocoFamiliar ? familiar : undefined,
+          usuario: usuario?.nombre || usuario?.email || "",
+        });
+      } catch (e) {
+        console.warn("No se pudo actualizar el paciente general:", e?.message || e);
+        if (autorizado)
+          notify.warning("El siniestro se guardó, pero no se pudo actualizar la ficha general del paciente. Se completa en la próxima sincronización.");
+      }
+
       const fileName = `ART_${payload.trabajador.apellido || "SIN_APELLIDO"}_${onlyDigits(payload.trabajador.dni) || "SIN_DNI"}_${payload.ART.nroSiniestro || "SINIESTRO"}.pdf`;
 
       const res = await fetch("/api/pdf", {
@@ -549,6 +630,7 @@ export default function SiniestroPage() {
 
       setEditingId(null);
       setCurrentEstado(null);
+      setPersona(null);
       if (autorizado && activeTab === "buscar") fetchAllPacientes();
     } catch (err) {
       console.error(err);
@@ -559,12 +641,16 @@ export default function SiniestroPage() {
     }
   }
 
+  // Busca por DNI (con o sin puntos) o por apellido y nombre en cualquier orden
+  const sinTildes = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const palabras = sinTildes(searchTerm).split(/\s+/).filter(Boolean);
+  const digitosBusqueda = onlyDigits(searchTerm);
   const filteredPacientes = pacientes.filter((p) => {
     const t = p.trabajador || {};
-    const fullName = `${t.apellido || ""} ${t.nombre || ""}`.toLowerCase();
-    const dni = t.dni || "";
-    const term = searchTerm.toLowerCase();
-    return fullName.includes(term) || dni.includes(term);
+    if (!palabras.length) return true;
+    if (digitosBusqueda && !/[a-z]/i.test(searchTerm)) return onlyDigits(t.dni).includes(digitosBusqueda);
+    const texto = sinTildes(`${t.apellido || ""} ${t.nombre || ""} ${p.ART?.nombre || ""} ${p.ART?.nroSiniestro || ""}`);
+    return palabras.every((w) => texto.includes(w));
   });
 
   return (
@@ -623,6 +709,7 @@ export default function SiniestroPage() {
                     setPdfFileName(null);
                     setEditingId(null);
                     setCurrentEstado(null);
+                    setPersona(null);
                     localStorage.removeItem(STORAGE_KEY);
                   }}
                 >
@@ -811,6 +898,19 @@ export default function SiniestroPage() {
                   </Section>
 
                   <Section title="4) Trabajador" subtitle="Campos marcados con * son obligatorios">
+                    {autorizado && !editingId && !persona && <BuscadorPersona onElegir={elegirPersona} />}
+                    {buscandoPersona && <div className={styles.toastInfo}>Buscando paciente por DNI...</div>}
+                    {persona && !buscandoPersona && (
+                      <div className={styles.toastInfo} role="status">
+                        👤 <b>Paciente ya registrado:</b> {[persona.apellido, persona.nombre].filter(Boolean).join(" ") || "sin nombre"}
+                        {" · "}HC piso: <b>{persona.hcPiso || "—"}</b>
+                        {" · "}HC UTI: <b>{persona.hcUti || "—"}</b>
+                        {coberturasActivas(persona) && <> · Se atiende por: <b>{coberturasActivas(persona)}</b></>}
+                        <div style={{ marginTop: 4, opacity: 0.85 }}>
+                          Se completaron los campos vacíos. Lo que cambies acá también actualiza la ficha general del paciente.
+                        </div>
+                      </div>
+                    )}
                     <div className={styles.grid}>
                       <div className={styles.field}>
                         <label className={styles.label}>Apellido</label>
@@ -845,11 +945,11 @@ export default function SiniestroPage() {
 
                       <div className={styles.field}>
                         <label className={styles.label}>Fecha de nacimiento</label>
-                        <input
-                          type="date"
-                          className={styles.input}
+                        <FechaInput
+                          inputClassName={styles.input}
+                          mostrarEdad={false}
                           value={form.trabajadorNacimiento}
-                          onChange={onChange("trabajadorNacimiento")}
+                          onChange={(iso) => onChange("trabajadorNacimiento")({ target: { value: iso } })}
                         />
                       </div>
                       <div className={styles.field}>
@@ -971,6 +1071,39 @@ export default function SiniestroPage() {
                           onChange={onChange("trabajadorCP")}
                           inputMode="numeric"
                           placeholder="CP"
+                        />
+                      </div>
+                    </div>
+                  </Section>
+
+                  <Section title="5) Familiar / contacto" subtitle="Opcional. Es un dato general del paciente: sirve para ART, PAMI, OS y privado.">
+                    <div className={styles.grid}>
+                      <div className={styles.field}>
+                        <label className={styles.label}>Nombre y apellido</label>
+                        <input
+                          className={styles.input}
+                          value={form.familiarNombre}
+                          onChange={onChange("familiarNombre")}
+                          placeholder="Familiar o contacto"
+                        />
+                      </div>
+                      <div className={styles.field}>
+                        <label className={styles.label}>Parentesco</label>
+                        <input
+                          className={styles.input}
+                          value={form.familiarParentesco}
+                          onChange={onChange("familiarParentesco")}
+                          placeholder="Ej: esposa, hijo"
+                        />
+                      </div>
+                      <div className={styles.field}>
+                        <label className={styles.label}>Teléfono</label>
+                        <input
+                          className={styles.input}
+                          value={form.familiarTelefono}
+                          onChange={onChange("familiarTelefono")}
+                          inputMode="numeric"
+                          placeholder="Teléfono del familiar"
                         />
                       </div>
                     </div>

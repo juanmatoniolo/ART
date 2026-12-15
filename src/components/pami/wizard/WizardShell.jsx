@@ -3,8 +3,8 @@ import { useState } from "react";
 import WizardStepper from "./WizardStepper";
 import styles from "./wizard.module.css";
 
-export default function WizardShell({ pasos, estadoInicial = {}, onFinish }) {
-    const [pasoActual, setPasoActual] = useState(0);
+export default function WizardShell({ pasos, estadoInicial = {}, onFinish, pasoInicial = 0 }) {
+    const [pasoActual, setPasoActual] = useState(Math.min(Math.max(0, pasoInicial), pasos.length - 1));
     const [estado, setEstado] = useState(estadoInicial);
 
     const paso = pasos[pasoActual];

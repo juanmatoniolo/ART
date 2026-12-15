@@ -1,0 +1,51 @@
+.aviso {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: var(--cu-radius-sm, 8px);
+  border: 1px solid;
+  font-size: 0.9rem;
+}
+
+.alerta {
+  background: rgba(245, 158, 11, 0.12);
+  border-color: rgba(245, 158, 11, 0.55);
+}
+
+.info {
+  background: rgba(59, 130, 246, 0.1);
+  border-color: rgba(59, 130, 246, 0.4);
+}
+
+.texto {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 240px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.sub {
+  opacity: 0.8;
+  font-size: 0.85em;
+}
+
+.boton {
+  flex: 0 0 auto;
+  padding: 6px 12px;
+  border-radius: var(--cu-radius-sm, 8px);
+  border: 1px solid currentColor;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.boton:hover {
+  background: rgba(127, 127, 127, 0.15);
+}

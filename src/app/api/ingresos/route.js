@@ -3,15 +3,15 @@ import { NextResponse } from "next/server";
 import fs from "fs/promises";
 import path from "path";
 import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
+import { paginasPorTipo, formatoHC } from "@/lib/formularioPaginas";
+import { calcularEdad, normalizarFecha } from "@/lib/fechas";
+import { generarFrente, generarDorso } from "@/lib/server/formularioInternacion";
 
 export const runtime = "nodejs";
 
+// Formulario único (INT-UIT-FOJA.pdf): hojas por tipo en lib/formularioPaginas.js,
+// frente y dorso en lib/server/formularioInternacion.js.
 const TEMPLATE_NAME = "INT-UIT-FOJA.pdf";
-
-const PAGES_BY_TYPE = {
-	PISO: [1, 2, 3, 4, 5, 6, 7, 8],
-	UTI: [1, 9, 10, 11, 12],
-};
 
 /* ============================================================
    HELPERS
@@ -114,7 +114,8 @@ function buildIngresoFields(payload) {
 	const int = payload?.internacion || {};
 	const fi = payload?.fechaIngreso || {};
 
-	const nac = splitDateISO(t.nacimiento);
+	// La fecha puede venir como AAAA-MM-DD, DD/MM/AAAA, etc.
+	const nac = splitDateISO(normalizarFecha(t.nacimiento));
 
 	const ingDia = normalizeMonthDay(fi.dia);
 	const ingMes = normalizeMonthDay(fi.mes);
@@ -125,7 +126,9 @@ function buildIngresoFields(payload) {
 
 	const nombreCompleto = `${apellidoPaciente} ${nombrePaciente}`.trim();
 
-	const edad = t.edad ? `${String(t.edad).trim()} AÑOS` : "";
+	// Si la pantalla no manda la edad, se calcula con la fecha de nacimiento
+	const edadNum = String(t.edad ?? "").replace(/\D/g, "") || calcularEdad(t.nacimiento);
+	const edad = edadNum ? `${edadNum} AÑOS` : "";
 
 	const domicilio = [
 		cleanText(t.calle),
@@ -148,7 +151,7 @@ function buildIngresoFields(payload) {
 	const dni = cleanText(t.dni);
 	const diagnostico = cleanText(payload?.diagnostico);
 	const medicoSolicitante = cleanText(payload?.medicoSolicitante);
-	const historiaClinica = cleanText(payload?.historiaClinica);
+	const historiaClinica = formatoHC(cleanText(payload?.historiaClinica));
 
 	/*
 	 * ESTE ES EL VALOR QUE VA AL PDF.
@@ -475,90 +478,6 @@ function buildIngresoFields(payload) {
 }
 
 /* ============================================================
-   FILL PDF
-============================================================ */
-
-function fillFormFields(form, fields) {
-	const missing = [];
-	const filled = [];
-
-	for (const [name, value] of Object.entries(fields || {})) {
-		let ok = false;
-
-		/* TEXT */
-
-		try {
-			const tf = form.getTextField(name);
-
-			tf.setText(value == null ? "" : String(value));
-
-			ok = true;
-			filled.push(name);
-		} catch {}
-
-		/* CHECKBOX */
-
-		if (!ok) {
-			try {
-				const cb = form.getCheckBox(name);
-
-				if (value === true) {
-					cb.check();
-				} else {
-					cb.uncheck();
-				}
-
-				ok = true;
-				filled.push(name);
-			} catch {}
-		}
-
-		/* RADIO */
-
-		if (!ok) {
-			try {
-				const rg = form.getRadioGroup(name);
-
-				if (value) {
-					rg.select(String(value));
-				}
-
-				ok = true;
-				filled.push(name);
-			} catch {}
-		}
-
-		/* DROPDOWN */
-
-		if (!ok) {
-			try {
-				const dd = form.getDropdown(name);
-
-				if (value) {
-					dd.select(String(value));
-				}
-
-				ok = true;
-				filled.push(name);
-			} catch {}
-		}
-
-		if (!ok) {
-			missing.push(name);
-		}
-	}
-
-	console.log("[INGRESOS-PDF] Campos rellenados:", filled.length);
-
-	console.log("[INGRESOS-PDF] Campos no encontrados:", missing);
-
-	return {
-		filled,
-		missing,
-	};
-}
-
-/* ============================================================
    GET
 ============================================================ */
 
@@ -721,136 +640,25 @@ async function getHandler(req) {
 
 async function postHandler(req) {
 	try {
-		const { payload, fileName, pages } = await req.json();
+		const { payload, fileName, pages, cara } = await req.json();
 
 		if (!payload) {
-			return NextResponse.json(
-				{
-					error: "Falta payload",
-				},
-				{
-					status: 400,
-				},
-			);
+			return NextResponse.json({ error: "Falta payload" }, { status: 400 });
 		}
 
-		/* ======================================================
-		   DEBUG DEL PAYLOAD
-		====================================================== */
+		// Hojas: las que pide la pantalla o, si no, las del tipo de ingreso (PISO, UTI o CX)
+		const paginas =
+			Array.isArray(pages) && pages.length > 0 ? pages : paginasPorTipo(payload.tipoIngreso);
 
-		const lugarNacimiento = getLugarNacimiento(payload);
-
-		console.log("========================================");
-
-		console.log("[INGRESOS-PDF] TIPO:", payload.tipoIngreso);
-
-		console.log("[INGRESOS-PDF] LUGAR NACIMIENTO:", lugarNacimiento);
-
-		console.log("[INGRESOS-PDF] trabajador:", payload.trabajador);
-
-		console.log("========================================");
-
-		/* ======================================================
-		   CARGAR PDF
-		====================================================== */
-
-		const pdfFile = getTemplatePath();
-
-		const templateBytes = await fs.readFile(pdfFile);
-
-		const srcDoc = await PDFDocument.load(templateBytes);
-
-		const form = srcDoc.getForm();
-
-		/* ======================================================
-		   CAMPOS
-		====================================================== */
-
+		// Mismos campos para frente y dorso. lugar de nacimiento: el PDF tiene el campo
+		// mal escrito "nacmiento-paciente" (ya incluido en buildIngresoFields).
 		const fields = buildIngresoFields(payload);
 
-		fillFormFields(form, fields);
-
-		/* ======================================================
-		   CAMPO EXACTO DEL PDF:
-		   "nacmiento-paciente" (sin la primera "i")
-		====================================================== */
-
-		try {
-			const field = form.getTextField("nacmiento-paciente");
-
-			field.setText(lugarNacimiento);
-
-			console.log(
-				'[INGRESOS-PDF] Campo "nacmiento-paciente" seteado:',
-				lugarNacimiento,
-			);
-		} catch (error) {
-			console.error(
-				'[INGRESOS-PDF] ERROR campo "nacmiento-paciente":',
-				error?.message || error,
-			);
-		}
-
-		/* ======================================================
-		   ⚠️ OPCIÓN A:
-		   NO reemplazamos las apariencias ni aplanamos.
-		   De esta forma el PDF conserva la tipografía y el
-		   estilo original de cada campo, tal como se ve
-		   cuando lo completás a mano en tu PC.
-		====================================================== */
-
-		/* (comentado a propósito)
-		try {
-			const font = await srcDoc.embedFont(
-				StandardFonts.Helvetica
-			);
-			form.updateFieldAppearances(font);
-		} catch (error) {
-			console.warn(
-				"[INGRESOS-PDF] No se pudieron actualizar las apariencias:",
-				error?.message || error
-			);
-		}
-
-		form.flatten();
-		*/
-
-		/* ======================================================
-		   PÁGINAS
-		====================================================== */
-
-		const tipo = payload.tipoIngreso === "UTI" ? "UTI" : "PISO";
-
-		const keep =
-			Array.isArray(pages) && pages.length > 0
-				? pages
-				: PAGES_BY_TYPE[tipo];
-
-		const totalPages = srcDoc.getPageCount();
-
-		const zeroBased = keep
-			.map((p) => Number(p) - 1)
-			.filter((i) => i >= 0 && i < totalPages);
-
-		console.log("[INGRESOS-PDF] Páginas:", keep);
-
-		/* ======================================================
-		   COPIAR PÁGINAS
-		====================================================== */
-
-		const outDoc = await PDFDocument.create();
-
-		const copied = await outDoc.copyPages(srcDoc, zeroBased);
-
-		copied.forEach((page) => {
-			outDoc.addPage(page);
-		});
-
-		/* ======================================================
-		   GUARDAR
-		====================================================== */
-
-		const outBytes = await outDoc.save();
+		// Sin aplanar: el PDF conserva la tipografía y el estilo original de cada campo.
+		const outBytes =
+			cara === "dorso"
+				? await generarDorso({ fields, paginas })
+				: await generarFrente({ fields, paginas });
 
 		const safeName = cleanFileName(fileName || "INGRESO.pdf");
 

@@ -3,6 +3,7 @@
 import { db } from "@/lib/firebase";
 import { ref, update } from "firebase/database";
 import { dniCanon } from "@/lib/dni";
+import { sincronizarPacienteCoberturaSilencioso } from "@/lib/personas";
 
 const PATH = "PAMI/pacientes";
 
@@ -53,6 +54,7 @@ export async function cambiarEstadoPaciente(
 		updatedAt: Date.now(),
 		modifiedBy: usuario,
 	});
+	sincronizarPacienteCoberturaSilencioso("PAMI", key);
 }
 
 export async function setOncoplanPaciente(
@@ -69,6 +71,7 @@ export async function setOncoplanPaciente(
 		updatedAt: Date.now(),
 		modifiedBy: usuario,
 	});
+	sincronizarPacienteCoberturaSilencioso("PAMI", key);
 }
 
 export function puedeGenerarEventos(paciente) {

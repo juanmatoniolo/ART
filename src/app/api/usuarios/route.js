@@ -4,6 +4,7 @@ import { handle, requireUser, HttpError } from "@/lib/serverAuth";
 import { getAdminAuth } from "@/lib/firebaseAdmin";
 import { toRoleId } from "@/lib/roles";
 import { getAdminDb } from "@/lib/firebaseAdmin";
+import { registrarServidor } from "@/lib/server/auditoriaServidor";
 import {
   assertCanGrant,
   cleanEmail,
@@ -86,5 +87,9 @@ export const POST = handle(async (request) => {
     await getAdminAuth().deleteUser(authUser.uid).catch(() => {});
     throw err;
   }
+  await registrarServidor(actor, {
+    accion: "alta", ruta: `usuarios/${authUser.uid}`, antes: null, despues: profile, request,
+    extra: [{ ruta: `usuarios/${authUser.uid}/contraseña`, antes: null, despues: "(definida)" }],
+  });
   return Response.json({ user: publicUser(authUser.uid, profile, authUser) }, { status: 201 });
 });

@@ -2,6 +2,7 @@
 // Devuelve un token para entrar como ese usuario y otro para volver a la cuenta ROOT.
 // Cada uso queda registrado en auditoria_root/.
 import { handle, requireUser, HttpError } from "@/lib/serverAuth";
+import { registrarServidor } from "@/lib/server/auditoriaServidor";
 import { getAdminAuth, getAdminDb } from "@/lib/firebaseAdmin";
 import { panelsFor, rolesFromMap } from "@/lib/roles";
 import { usuariosRef } from "../../_shared";
@@ -30,6 +31,10 @@ export const POST = handle(async (request, ctx) => {
     destino: uid,
     destinoNombre: target.nombre || "",
     fecha: Date.now(),
+  });
+  await registrarServidor(actor, {
+    accion: "entrar_como", ruta: `usuarios/${uid}`, request, antes: null, despues: null,
+    extra: [{ ruta: `usuarios/${uid}/sesion`, antes: null, despues: `SUPERROOT entró como ${target.nombre || uid}` }],
   });
 
   const roles = rolesFromMap(target.roles);

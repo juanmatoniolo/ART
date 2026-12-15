@@ -99,10 +99,13 @@ export default function PacientePamiPage() {
     const handleEditar = async (form) => {
         try {
             // Preparamos el objeto para la base de datos, armando el nodo familiar
-            const { famNombre, famParentezco, famTelefono, ...resto } = form;
+            const { famNombre, famParentezco, famTelefono, hcPiso, hcUti, ...resto } = form;
             const dataAGuardar = {
                 ...resto,
                 dni: pacienteKey,
+                // Mismos nombres que usa la base (antes se guardaban como hcPiso / hcUti y no se leían)
+                historiaClinicaPiso: hcPiso || "",
+                historiaClinicaUti: hcUti || "",
                 familiar: {
                     nombre: famNombre || "",
                     parentezco: famParentezco || "",
@@ -203,7 +206,7 @@ export default function PacientePamiPage() {
 
     const handleNuevaOP = () => router.push(`/admin/pami/nuevo?pacienteKey=${pacienteKey}&tipo=op`);
     const handleNuevaInternacionDesdeOP = (opId) => router.push(`/admin/pami/nuevo?pacienteKey=${pacienteKey}&opId=${opId}&tipo=internacion`);
-    const handleNuevaCirugiaDesdeOP = (opId) => router.push(`/admin/pami/nuevo?pacienteKey=${pacienteKey}&opId=${opId}&tipo=cirugia`);
+    const handleNuevaCirugiaDesdeOP = (opId) => router.push(`/admin/pami/cirugia?dni=${pacienteKey}&opId=${opId}`);
     const handleAbrirPresupuesto = () => router.push("/admin/pami/presupuestos");
     const handleAbrirIngreso = (ingresosId) => router.push(`/ingresos?id=${ingresosId}`);
 

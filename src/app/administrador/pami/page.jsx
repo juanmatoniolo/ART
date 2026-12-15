@@ -12,6 +12,7 @@ import { listarTodasLasInternaciones } from "@/lib/pami/internaciones";
 import { listarTodasLasCirugias } from "@/lib/pami/cirugias";
 import { listarBorradoresGlobales, eliminarPresupuestoPami } from "@/lib/pami/presupuestos";
 import { ESTADOS_PACIENTE, estadoDef } from "@/lib/pami/pacientes";
+import { sincronizarPacienteCoberturaSilencioso } from "@/lib/personas";
 import BorradoresList from "@/components/pami/presupuesto/BorradoresList";
 import EstadisticasPanel from "@/components/pami/presupuesto/EstadisticasPanel";
 import styles from "@/components/pami/presupuesto/presupuesto.module.css";
@@ -221,7 +222,7 @@ function TabClaves({ claves, onSave, onDelete }) {
     );
 }
 
-function TabPacientes({ pacientesDb, ops, onAbrirPaciente, onEliminarPaciente, onAgregarOP, onToggleOncoplan, onAsignarNroOP }) {
+function TabPacientes({ pacientesDb, ops, onAbrirPaciente, onEliminarPaciente, onAgregarOP, onAgregarCirugia, onToggleOncoplan, onAsignarNroOP }) {
     // ... (código idéntico al que ya tenías)
     const [q, setQ] = useState("");
     const [filtroPendientes, setFiltroPendientes] = useState("todos");
@@ -307,6 +308,7 @@ function TabPacientes({ pacientesDb, ops, onAbrirPaciente, onEliminarPaciente, o
                                 </div>
                                 <div className={p.rowActions} onClick={e => e.stopPropagation()}>
                                     <button type="button" className={`${p.btn} ${p.btnSm} ${p.btnPrimary}`} onClick={() => onAgregarOP(x.dni)}>+ OP</button>
+                                    <button type="button" className={`${p.btn} ${p.btnSm}`} style={{ borderColor: "#7c3aed", color: "#a78bfa" }} onClick={() => onAgregarCirugia(x.dni)} title="Cargar una cirugía de este paciente (formulario único de internación, hojas de CX)">🔪 + Cirugía</button>
                                     <button type="button" className={`${p.btn} ${p.btnSm}`} onClick={() => setExpandidoDni(isExpanded ? null : x.dni)}>{isExpanded ? "Cerrar" : "▼ Ver datos"}</button>
                                 </div>
                             </div>
@@ -448,6 +450,7 @@ export default function PamiDashboardPage() {
 
     const abrirPaciente = (dni) => router.push(`/administrador/pami/pacientes/${dni}`);
     const agregarOP = (dni) => router.push(`/administrador/pami/nuevo?pacienteKey=${dni}&tipo=op`);
+    const agregarCirugia = (dni) => router.push(`/administrador/pami/cirugia?dni=${dni}`);
 
     const handleEliminarPaciente = async (pac) => {
         if (!confirm(`¿Eliminar el paciente?\nSe borrarán también todos sus datos.`)) return;
@@ -460,6 +463,7 @@ export default function PamiDashboardPage() {
             oncoplanEstado: habilitar ? "habilitado" : "pendiente",
             updatedAt: Date.now()
         });
+        sincronizarPacienteCoberturaSilencioso("PAMI", dni);
     };
 
     const handleAsignarNroOP = async (dni, opId) => {
@@ -468,6 +472,7 @@ export default function PamiDashboardPage() {
         try {
             const opRef = ref(db, `PAMI/pacientes/${dni}/ops/${opId}`);
             await update(opRef, { nroOP: nro.trim(), estado: "cargado", updatedAt: Date.now() });
+            sincronizarPacienteCoberturaSilencioso("PAMI", dni);
             notify("Número de OP asignado con éxito.");
         } catch (e) { console.error(e); notify("Error al asignar el número de OP."); }
     };
@@ -509,6 +514,7 @@ export default function PamiDashboardPage() {
                 <div className={p.headerActions}>
                     <button type="button" className={p.btn} onClick={() => router.push("/administrador/pami/nuevo-paciente")}>+ Agregar Paciente</button>
                     <button type="button" className={`${p.btn} ${p.btnPrimary}`} onClick={() => router.push("/administrador/pami/nuevo?tipo=op")}>+ Nueva OP</button>
+                    <button type="button" className={p.btn} style={{ borderColor: "#7c3aed", color: "#a78bfa" }} onClick={() => router.push("/administrador/pami/cirugia")}>🔪 + Cirugía</button>
                     <button type="button" className={p.btn} style={{ borderColor: "#e11d48", color: "#e11d48" }} onClick={() => router.push("/administrador/pami/oncoplan")}>+ ONCOPLAN</button>
                     <button type="button" className={p.btn} onClick={() => router.push("/administrador/pami/presupuestos")}>🛒 Presupuestos</button>
                 </div>
@@ -531,7 +537,7 @@ export default function PamiDashboardPage() {
                 ))}
             </nav>
 
-            {solapa === "pacientes" && <TabPacientes pacientesDb={pacientesDb} ops={ops} onAbrirPaciente={abrirPaciente} onEliminarPaciente={handleEliminarPaciente} onAgregarOP={agregarOP} onToggleOncoplan={handleToggleOncoplan} onAsignarNroOP={handleAsignarNroOP} />}
+            {solapa === "pacientes" && <TabPacientes pacientesDb={pacientesDb} ops={ops} onAbrirPaciente={abrirPaciente} onEliminarPaciente={handleEliminarPaciente} onAgregarOP={agregarOP} onAgregarCirugia={agregarCirugia} onToggleOncoplan={handleToggleOncoplan} onAsignarNroOP={handleAsignarNroOP} />}
             {solapa === "op" && <TabOPs ops={ops} onAbrirPaciente={abrirPaciente} onCambiarEstado={handleCambiarEstadoOP} />}
 
             {solapa === "internaciones" && (

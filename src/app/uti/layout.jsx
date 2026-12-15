@@ -2,8 +2,14 @@
 
 import RoleGate from "@/components/RoleGate/RoleGate";
 import { AREAS } from "@/lib/roles";
+import CambiarRol from "@/components/CambiarRol/CambiarRol";
 
 // Exige sesión activa y un rol habilitado para esta área (ver lib/roles.js).
 export default function Layout({ children }) {
-  return <RoleGate allowed={AREAS["/uti"]}>{children}</RoleGate>;
+  return (
+    <RoleGate allowed={AREAS["/uti"]}>
+      {children}
+      <CambiarRol flotante />
+    </RoleGate>
+  );
 }

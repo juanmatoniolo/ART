@@ -3,15 +3,16 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import AppShell from "@/components/AppShell/AppShell";
-import { HardHat, ClipboardPlus, HeartPulse, Building2, BedDouble, UserRound, FileText } from "lucide-react";
+import { HardHat, HeartPulse, Building2, BedDouble, UserRound, FileText } from "lucide-react";
 import s from "@/components/Admision/admision.module.css";
 
 // Panel de Admisión: roles MESA_ENTRADA y RECEPCION. ROOT y ADM también entran.
-// Cada solapa es una ruta: /admision/siniestros, /hc, /ingresos, /pami, /os, /privados, /habitaciones.
+// Cada solapa es una ruta: /admision/siniestros, /hc, /pami, /os, /privados, /habitaciones.
+// "Ingresos" se sacó del menú (2026-12-15, pedido del usuario): es lo mismo que "Pacientes PAMI".
+// La ruta /admision/ingresos sigue existiendo por si alguien la tiene guardada.
 const SOLAPAS = [
   { href: "/admision/siniestros", label: "Siniestros ART", icon: HardHat },
   { href: "/admision/hc", label: "Historias clínicas", icon: FileText },
-  { href: "/admision/ingresos", label: "Ingresos", icon: ClipboardPlus },
   { href: "/admision/pami", label: "Pacientes PAMI", icon: HeartPulse },
   { href: "/admision/os", label: "Pacientes OS", icon: Building2 },
   { href: "/admision/privados", label: "Pacientes privados", icon: UserRound },

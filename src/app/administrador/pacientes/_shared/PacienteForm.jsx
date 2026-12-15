@@ -7,7 +7,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { db } from "@/lib/firebase";
 import { push, ref, set, get, child, update } from "firebase/database";
+import { espejarARTSilencioso } from "@/lib/personas";
 import styles from "./PacienteForm.module.css";
+import { calcularEdad as edadDesdeFecha } from "@/lib/fechas";
+import FechaInput from "@/components/FechaInput/FechaInput";
 
 const STORAGE_KEY = "paciente_form_v2";
 const THEME_KEY = "paciente_theme";
@@ -45,16 +48,9 @@ const defaultDay = String(today.getDate()).padStart(2, "0");
 const defaultMonth = String(today.getMonth() + 1).padStart(2, "0");
 const defaultYear = String(today.getFullYear());
 
+// Acepta cualquier formato de fecha guardado (ver lib/fechas.js)
 function calcularEdad(nacimiento) {
-  if (!nacimiento) return "";
-  const [y, m, d] = nacimiento.split("-").map(Number);
-  if (!y || !m || !d) return "";
-  const hoy = new Date();
-  let edad = hoy.getFullYear() - y;
-  const mesActual = hoy.getMonth() + 1;
-  const diaActual = hoy.getDate();
-  if (mesActual < m || (mesActual === m && diaActual < d)) edad--;
-  return edad >= 0 ? String(edad) : "";
+	return edadDesdeFecha(nacimiento);
 }
 
 function onlyDigits(s) {
@@ -505,6 +501,8 @@ export default function PacienteForm({ mode = "nuevo", initialData = null, pacie
         savedId = newRef.key;
       }
       setCreatedId(savedId);
+      // Refleja el siniestro en el paciente general y su atención ART (no corta el flujo si falla)
+      espejarARTSilencioso(savedId);
 
       const fileName = `ART_${payload.trabajador.apellido || "SIN_APELLIDO"}_${onlyDigits(payload.trabajador.dni) || "SIN_DNI"}_${payload.ART.nroSiniestro || "SINIESTRO"}.pdf`;
 
@@ -780,11 +778,11 @@ export default function PacienteForm({ mode = "nuevo", initialData = null, pacie
                     />
                   </Field>
                   <Field label="Fecha de nacimiento">
-                    <input
-                      type="date"
-                      className={styles.input}
+                    <FechaInput
+                      inputClassName={styles.input}
+                      mostrarEdad={false}
                       value={form.trabajadorNacimiento}
-                      onChange={onChange("trabajadorNacimiento")}
+                      onChange={(iso) => onChange("trabajadorNacimiento")({ target: { value: iso } })}
                     />
                   </Field>
                   <Field label="Edad (calculada)">

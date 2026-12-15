@@ -8,6 +8,21 @@ import { getShared } from "./dbCache";
 import { guardarPacientePami } from "./pami";
 import { guardarPacienteOS } from "./os";
 import { dniCanon, mismoDni, clavesDni } from "./dni";
+import { sincronizarSiniestroART } from "./personas";
+import { calcularEdad as edadDesdeFecha } from "@/lib/fechas";
+
+/** Refleja el siniestro en el paciente general (con su familiar) y la atención ART. No corta el guardado si falla. */
+async function reflejarART(key, f, usuario) {
+  try {
+    const snap = await get(ref(db, `pacientes/${key}`));
+    if (!snap.exists()) return;
+    const familiar = { nombre: f.famNombre, parentesco: f.famParentezco, telefono: f.famTelefono };
+    const tieneFamiliar = Object.values(familiar).some((v) => String(v || "").trim());
+    await sincronizarSiniestroART(key, snap.val(), { familiar: tieneFamiliar ? familiar : undefined, usuario });
+  } catch (e) {
+    console.warn("No se pudo actualizar el paciente general:", e?.message || e);
+  }
+}
 
 export const PRESTADOR = {
   nombre: "CLINICA DE LA UNION S.A",
@@ -56,13 +71,9 @@ export function formatIdField(value) {
   return d.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
 }
 
+// Acepta cualquier formato de fecha guardado (ver lib/fechas.js)
 export function calcularEdad(nacimiento) {
-  const [y, m, d] = String(nacimiento || "").split("-").map(Number);
-  if (!y || !m || !d) return "";
-  const hoy = new Date();
-  let edad = hoy.getFullYear() - y;
-  if (hoy.getMonth() + 1 < m || (hoy.getMonth() + 1 === m && hoy.getDate() < d)) edad--;
-  return edad >= 0 ? String(edad) : "";
+	return edadDesdeFecha(nacimiento);
 }
 
 /** ¿El documento identifica a la persona (para buscar duplicados y usar de clave)? */
@@ -313,10 +324,12 @@ export async function guardarPaciente(f, usuario) {
     const data = clean({ ...payloadART(f), updatedAt: now });
     if (f.artId) {
       await update(ref(db, `pacientes/${f.artId}`), data);
+      await reflejarART(f.artId, f, usuario);
       return { nodo: "pacientes", key: f.artId };
     }
     const r = push(ref(db, "pacientes"));
     await set(r, { ...data, estado: "abierto", createdAt: now });
+    await reflejarART(r.key, f, usuario);
     return { nodo: "pacientes", key: r.key };
   }
 

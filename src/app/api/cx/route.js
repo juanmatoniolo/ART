@@ -3,17 +3,22 @@ import { NextResponse } from "next/server";
 import fs from "fs/promises";
 import path from "path";
 import { PDFDocument } from "pdf-lib";
+import { PAGINAS_FORMULARIO, formatoHC } from "@/lib/formularioPaginas";
+import { calcularEdad, normalizarFecha } from "@/lib/fechas";
+import { generarFrente, generarDorso } from "@/lib/server/formularioInternacion";
 
 export const runtime = "nodejs";
 
+// Formulario único (2026-12-15): el frente sale de INT-UIT-FOJA.pdf (hojas de CX, mismo orden que
+// tenía FRENTE-CX.pdf) y el dorso tiene la misma cantidad de hojas (ver lib/server/formularioInternacion.js).
 const TEMPLATES = {
-	Frente: "FRENTE-CX.pdf",
+	Frente: "INT-UIT-FOJA.pdf",
 	Dorso: "DORSO-CX.pdf",
 };
 
 function getTemplatePath(type) {
 	const name = TEMPLATES[type] || TEMPLATES.Frente;
-	return path.join(process.cwd(), "public", "templates", name);
+	return path.join(process.cwd(), "src", "templates", name);
 }
 
 /* ============================================================
@@ -87,7 +92,7 @@ function buildCxFields(payload) {
 			"",
 	);
 
-	const nac = splitISO(pd.fechaNacimiento);
+	const nac = splitISO(normalizarFecha(pd.fechaNacimiento));
 
 	let cxFecha = { dia: "", mes: "", anio: "" };
 	if (payload?.fechaCirugia?.dia || payload?.fechaCirugia?.mes) {
@@ -105,7 +110,8 @@ function buildCxFields(payload) {
 		};
 	}
 
-	const edadNum = onlyDigits(pd.edad);
+	// Si no viene la edad, se calcula con la fecha de nacimiento
+	const edadNum = onlyDigits(pd.edad) || calcularEdad(pd.fechaNacimiento);
 	const edad = edadNum ? `${edadNum} AÑOS` : "";
 
 	const apellido = cleanText(pd.apellido);
@@ -120,7 +126,7 @@ function buildCxFields(payload) {
 
 	// 👇 AQUÍ ESTÁ EL CAMBIO: Ya no usa el DNI como fallback 👇
 	const hcRaw = cleanText(pd.historiaClinica);
-	const historiaClinicaFinal = hcRaw;
+	const historiaClinicaFinal = formatoHC(hcRaw);
 
 	const art = cleanText(formulario.art || formulario.os || "");
 	const cx = cleanText(formulario.cx || "");
@@ -252,56 +258,6 @@ function buildCxFields(payload) {
 }
 
 /* ============================================================
-   FILL
-============================================================ */
-
-function fillFormFields(form, fields) {
-	const missing = [];
-	const filled = [];
-
-	for (const [name, value] of Object.entries(fields || {})) {
-		let ok = false;
-		try {
-			const tf = form.getTextField(name);
-			tf.setText(value == null ? "" : String(value));
-			ok = true;
-			filled.push(name);
-		} catch {}
-		if (!ok) {
-			try {
-				const cb = form.getCheckBox(name);
-				if (value === true) cb.check();
-				else cb.uncheck();
-				ok = true;
-				filled.push(name);
-			} catch {}
-		}
-		if (!ok) {
-			try {
-				const rg = form.getRadioGroup(name);
-				if (value) rg.select(String(value));
-				ok = true;
-				filled.push(name);
-			} catch {}
-		}
-		if (!ok) {
-			try {
-				const dd = form.getDropdown(name);
-				if (value) dd.select(String(value));
-				ok = true;
-				filled.push(name);
-			} catch {}
-		}
-		if (!ok) missing.push(name);
-	}
-
-	console.log("[CX-PDF] Campos rellenados:", filled.length);
-	if (missing.length > 0)
-		console.log("[CX-PDF] Campos no encontrados:", missing);
-	return { filled, missing };
-}
-
-/* ============================================================
    POST
 ============================================================ */
 
@@ -316,25 +272,12 @@ async function postHandler(req) {
 			);
 		}
 
-		const templatePath = getTemplatePath(type);
-		console.log(
-			`[CX-PDF] Generando ${type} desde: ${path.basename(templatePath)}`,
-		);
-
-		const templateBytes = await fs.readFile(templatePath);
-		const pdfDoc = await PDFDocument.load(templateBytes);
-		const form = pdfDoc.getForm();
-
 		const fields = buildCxFields(payload);
-		fillFormFields(form, fields);
-
-		try {
-			form.flatten();
-		} catch (e) {
-			console.warn("[CX-PDF] Aviso: No se pudo aplanar el formulario.");
-		}
-
-		const outBytes = await pdfDoc.save();
+		const paginas = PAGINAS_FORMULARIO.CX;
+		const outBytes =
+			type === "Dorso"
+				? await generarDorso({ fields, paginas, aplanar: true })
+				: await generarFrente({ fields, paginas, aplanar: true });
 
 		const safeName = String(fileName || `CX_${type}.pdf`).replace(
 			/[^a-zA-Z0-9._-]/g,

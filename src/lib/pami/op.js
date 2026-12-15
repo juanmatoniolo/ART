@@ -1,6 +1,7 @@
 // lib/pami/op.js
 import { db } from "@/lib/firebase";
 import { ref, get, push, set, update } from "firebase/database";
+import { sincronizarPacienteCoberturaSilencioso } from "@/lib/personas";
 
 const PATH = "PAMI/pacientes";
 
@@ -60,6 +61,7 @@ export async function crearOP(
 
 	const node = push(ref(db, `${PATH}/${pacienteKey}/ops`));
 	await set(node, op);
+	sincronizarPacienteCoberturaSilencioso("PAMI", pacienteKey);
 	return { id: node.key, ...op };
 }
 
@@ -85,6 +87,7 @@ export async function cambiarEstadoOP(
 		patch.fechaAutorizacion = new Date().toISOString().slice(0, 10);
 	}
 	await update(refOp, patch);
+	sincronizarPacienteCoberturaSilencioso("PAMI", pacienteKey);
 }
 
 export async function listarOPsPaciente(pacienteKey) {

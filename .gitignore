@@ -47,3 +47,6 @@ database.rules.backup-*.json
 
 # Documentación interna (incluye hallazgos de seguridad): no se sube al repo
 CLAUDE.md
+
+# informe de la simulación de migración de pacientes (datos personales)
+/.migracion/

@@ -1,4 +1,6 @@
 import styles from "./ingresos.module.css";
+import { paginasPorTipo } from "@/lib/formularioPaginas";
+import { calcularEdad as edadDesdeFecha, partesFecha } from "@/lib/fechas";
 
 export const MESES_ES = [
 	"enero",
@@ -96,16 +98,9 @@ export function formatIdField(value) {
 	return formatDni(d);
 }
 
+// Acepta cualquier formato de fecha guardado (ver lib/fechas.js)
 export function calcularEdad(nacimiento) {
-	if (!nacimiento) return "";
-	const [y, m, d] = nacimiento.split("-").map(Number);
-	if (!y || !m || !d) return "";
-	const hoy = new Date();
-	let edad = hoy.getFullYear() - y;
-	const mesActual = hoy.getMonth() + 1;
-	const diaActual = hoy.getDate();
-	if (mesActual < m || (mesActual === m && diaActual < d)) edad--;
-	return edad >= 0 ? String(edad) : "";
+	return edadDesdeFecha(nacimiento);
 }
 
 export function nombreMes(m) {
@@ -126,10 +121,8 @@ export function buildNacimientoISO(form) {
 }
 
 export function splitNacimientoISO(iso) {
-	const s = (iso || "").trim();
-	if (!s) return { dia: "", mes: "", anio: "" };
-	const [y, m, d] = s.split("-");
-	return { dia: d || "", mes: m || "", anio: y || "" };
+	// Cualquier formato guardado (AAAA-MM-DD, DD/MM/AAAA...) -> partes
+	return partesFecha(iso);
 }
 
 export function buildHabitacionCama(form) {
@@ -149,13 +142,10 @@ export function buildHabitacionCamaTexto(form) {
 	return hab ? `HAB.: ${hab}` : "";
 }
 
+// Hojas del formulario único (INT-UIT-FOJA.pdf) según el tipo: PISO, UTI o CX.
+// Definidas en un solo lugar: lib/formularioPaginas.js (también las usa el servidor).
 export function getPdfPages(tipoIngreso) {
-	// UTI: hoja 1 (formulario), hoja 2 (consentimiento de internación),
-	//      hojas 9–12 (planillas UTI)
-	if (tipoIngreso === "UTI") return [1, 2, 9, 10, 11, 12];
-
-	// PISO: hojas 1–8 (ya incluye la 2 = consentimiento)
-	return [1, 2, 3, 4, 5, 6, 7, 8];
+	return paginasPorTipo(tipoIngreso);
 }
 
 export function splitNombreCompleto(full) {

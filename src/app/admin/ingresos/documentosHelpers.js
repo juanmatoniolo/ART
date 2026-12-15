@@ -1,3 +1,4 @@
+import { pedirDorsoIngreso } from "@/lib/formularioCliente";
 // src/app/ingresos/documentosHelpers.js
 // Helpers de documentos del módulo de ingresos. Google Drive → Cloudinary.
 //
@@ -297,57 +298,21 @@ export async function generarFrentePDFBlob({ docs, form }) {
    DORSO
    ========================================================= */
 
-export async function generarDorsoPDFBlob({ pacienteNombre = "" } = {}) {
-    const res = await fetch("/templates/DORSO-CX.pdf");
-    if (!res.ok) {
-        throw new Error(
-            "No se encontró /templates/DORSO-CX.pdf. Verificá que esté en public/templates/.",
-        );
-    }
-    const bytes = await res.arrayBuffer();
-
-    const { PDFDocument } = await import("pdf-lib");
-    const pdf = await PDFDocument.load(bytes);
-
-    try {
-        const form = pdf.getForm();
-        const allFields = form.getFields().map((f) => f.getName());
-        console.log("[DORSO] Campos del PDF:", allFields);
-
-        let tf = null;
-        try {
-            tf = form.getTextField("nombres-paciente");
-        } catch {
-            try {
-                tf = form.getTextField("nombres-pacientes");
-            } catch {}
-        }
-
-        if (tf) {
-            tf.setText((pacienteNombre || "").toUpperCase());
-            console.log("[DORSO] Campo completado con:", pacienteNombre);
-        } else {
-            console.warn(
-                "[DORSO] No se encontró 'nombres-paciente' ni 'nombres-pacientes'",
-            );
-        }
-    } catch (e) {
-        console.warn("[DORSO] Error rellenando el form:", e?.message);
-    }
-
-    try {
-        pdf.getForm().flatten();
-    } catch (e) {
-        console.warn("[DORSO] No se pudo aplanar el form:", e?.message);
-    }
-
-    const totalPages = pdf.getPageCount();
-    for (let i = totalPages - 1; i >= 1; i--) {
-        pdf.removePage(i);
-    }
-
-    const out = await pdf.save();
-    return new Blob([out], { type: "application/pdf" });
+/**
+ * Dorso del formulario único de internación (lo arma el servidor, ver lib/server/formularioInternacion.js):
+ * misma cantidad de hojas que el frente del ingreso; la hoja 1 lleva el compromiso de pago y el resto
+ * "No evolucionar aquí". Con `paciente` (registro de ingresos-pacientes) usa su tipo de ingreso y sus datos.
+ */
+export async function generarDorsoPDFBlob({ pacienteNombre = "", paciente = null } = {}) {
+    const [apellido, ...resto] = String(pacienteNombre || "").trim().split(/\s+/);
+    const payload = paciente || {
+        trabajador: { apellido: apellido || "", nombre: resto.join(" ") },
+    };
+    return pedirDorsoIngreso({
+        payload,
+        tipoIngreso: paciente?.tipoIngreso || "PISO",
+        fileName: `DORSO_${String(pacienteNombre || "PACIENTE").replace(/\s+/g, "_")}.pdf`,
+    });
 }
 
 export function openPDFBlob(blob, fileName = "documento.pdf") {

@@ -26,7 +26,8 @@ function NuevoPamiInner() {
     const preOpId = searchParams.get("opId");
     const preTipo = searchParams.get("tipo");
 
-    const [estadoInicial, setEstadoInicial] = useState({});
+    // ?tipo=cirugia (o op, internacion) deja elegido el tipo de registro aunque no venga el paciente
+    const [estadoInicial, setEstadoInicial] = useState(preTipo ? { tipoEvento: preTipo } : {});
     const [prefillListo, setPrefillListo] = useState(!preDni);
     const [items, setItems] = useState([]);
 
@@ -83,6 +84,11 @@ function NuevoPamiInner() {
         return () => { cancel = true; };
     }, [preDni, preTipo, preOpId]);
 
+    // La cirugía tiene su propia pantalla (como la solapa CX): los enlaces viejos con ?tipo=cirugia van ahí
+    useEffect(() => {
+        if (preTipo === "cirugia") router.replace(`/administrador/pami/cirugia${preDni ? `?dni=${preDni}${preOpId ? `&opId=${preOpId}` : ""}` : ""}`);
+    }, [preTipo, preDni, preOpId, router]);
+
     const pasos = [
         {
             id: "paciente",
@@ -137,7 +143,8 @@ function NuevoPamiInner() {
 
     if (!prefillListo) return <div style={{ padding: "2rem", textAlign: "center" }}>Cargando...</div>;
 
-    return <WizardShell pasos={pasos} estadoInicial={estadoInicial} />;
+    // Con el paciente ya elegido (desde el listado o la ficha) se arranca directo en "Registro"
+    return <WizardShell pasos={pasos} estadoInicial={estadoInicial} pasoInicial={estadoInicial.paciente ? 1 : 0} />;
 }
 
 export default function NuevoPamiPage() {

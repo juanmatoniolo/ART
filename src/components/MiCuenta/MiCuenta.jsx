@@ -13,6 +13,8 @@ import {
   Eye,
   ArrowRight,
   Sparkles,
+  History,
+  Users,
 } from "lucide-react";
 import { auth } from "@/lib/firebase";
 import { useSession } from "@/context/SessionContext";
@@ -64,7 +66,7 @@ export default function MiCuenta() {
       "Administrar todos los usuarios: crear, editar, asignar roles y eliminar.",
       "Cortar y restablecer el servicio de cualquier usuario.",
       "Entrar al sistema como otro usuario para ver lo mismo que ve él.",
-      "Ver los permisos de cada rol y el resumen del sistema (panel Superroot)."
+      "Ver los permisos de cada rol, el resumen del sistema y el historial de cambios (panel Superroot)."
     );
   } else if (roles.includes("ADM")) {
     especiales.push("Dar de alta usuarios comunes y cambiarles nombre o contraseña (Empleados).");
@@ -105,6 +107,27 @@ export default function MiCuenta() {
         </dl>
       </section>
 
+      {/* SUPERROOT: el panel no está en la barra, se entra desde acá */}
+      {roles.includes("ROOT") && (
+        <section className={styles.card}>
+          <h2 className={styles.cardTitle}>
+            <ShieldCheck size={18} aria-hidden /> Panel Superroot
+          </h2>
+          <p className={styles.muted}>Usuarios, permisos e historial de cambios de todo el sistema.</p>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
+            <Link href="/admin/root#resumen" className={styles.linkBtn}>
+              <ShieldCheck size={16} aria-hidden /> Abrir panel
+            </Link>
+            <Link href="/admin/root#usuarios" className={styles.linkBtn}>
+              <Users size={16} aria-hidden /> Usuarios
+            </Link>
+            <Link href="/admin/root#historial" className={styles.linkBtn}>
+              <History size={16} aria-hidden /> Historial de cambios
+            </Link>
+          </div>
+        </section>
+      )}
+
       <section className={styles.card}>
         <h2 className={styles.cardTitle}>
           <ShieldCheck size={18} aria-hidden /> Tus roles
@@ -129,11 +152,6 @@ export default function MiCuenta() {
               <li key={t}>{t}</li>
             ))}
           </ul>
-          {roles.includes("ROOT") && (
-            <Link href="/admin/root" className={styles.linkBtn}>
-              Abrir panel Superroot <ArrowRight size={16} aria-hidden />
-            </Link>
-          )}
         </section>
       )}
 

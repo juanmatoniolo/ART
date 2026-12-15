@@ -15,23 +15,39 @@ export const ANY = "*"; // cualquier usuario activo
 export const DATA_NODES = {
   // publicCreate: la pantalla pública /Siniestro crea pacientes sin login (no puede leer ni editar)
   pacientes: { label: "Pacientes", rw: ["ADMINISTRADOR", "OS", ...CARGA], publicCreate: true },
+  // Pacientes generales: un registro por persona (clave = DNI canónico, lib/dni.js) con los datos
+  // que sirven para todas las coberturas. Ver lib/personas.js.
+  // publicCreate: /Siniestro sin login crea la persona si no existe (no puede leer ni editar).
+  personas: { label: "Pacientes generales", rw: ["ADMINISTRADOR", "OS", ...CARGA], publicCreate: true },
+  // Atenciones por cobertura (lo propio de ART, PAMI, OS o privado + personaId).
+  // Separadas por cobertura para mantener los permisos por rol. El id es la clave del registro viejo.
+  atenciones: {
+    label: "Atenciones por cobertura",
+    rw: [],
+    children: {
+      ART: { rw: ["ADMINISTRADOR", "OS", ...CARGA], publicCreate: true, indexOn: ["personaId"] },
+      PAMI: { rw: ["ADMINISTRADOR", ...CARGA], indexOn: ["personaId"] },
+      OS: { rw: ["OS", ...CARGA], r: ["ADMINISTRADOR"], indexOn: ["personaId"] },
+      PRIVADO: { rw: CARGA, r: ["ADMINISTRADOR"], indexOn: ["personaId"] },
+    },
+  },
   "historias-clinicas": { label: "Historias clínicas (piso)", rw: ["ADMINISTRADOR", ...CARGA] },
   "historias-clinica-uti": { label: "Historias clínicas (UTI)", rw: ["ADMINISTRADOR", ...CARGA] },
   counters: { label: "Numeradores de HC", rw: ["ADMINISTRADOR", ...CARGA] },
   // publicCreate: la pantalla pública /ingresos crea ingresos sin login
   "ingresos-pacientes": { label: "Ingresos de pacientes", rw: ["ADMINISTRADOR", ...CARGA], publicCreate: true },
   UTI: { label: "UTI", rw: ["UTI"] },
-  // Croquis de habitaciones y camas (Admisión). ART y UTI lo ven sin editar.
+  // Croquis de habitaciones y camas (Admisión). ART (incluye PAMI), Obras sociales y UTI lo ven sin editar.
   // Enfermería: lee todo y escribe solo camas e historial (ocupar, trasladar, egreso), no la estructura.
   habitaciones: {
     label: "Habitaciones y camas",
     rw: ADMISION,
-    r: ["ADMINISTRADOR", "UTI", "ENFERMERO"],
+    r: ["ADMINISTRADOR", "OS", "UTI", "ENFERMERO"],
     children: { camas: { rw: ["ENFERMERO"] }, historial: { rw: ["ENFERMERO"] } },
   },
   // Movimientos de camas: ingresos, egresos, traslados (piso <-> UTI), cambios de estado y de HC.
   // Nodo aparte para que el croquis en vivo no descargue todo el historial.
-  "movimientos-camas": { label: "Movimientos de camas", rw: CARGA, r: ["ADMINISTRADOR", "UTI"], indexOn: ["at"] },
+  "movimientos-camas": { label: "Movimientos de camas", rw: CARGA, r: ["ADMINISTRADOR", "OS", "UTI"], indexOn: ["at"] },
   // Pacientes privados (particulares). Clave = DNI, o "SD-..." si no tiene documento.
   // ADMINISTRADOR (ART) los lee para el selector de pacientes de CX.
   "pacientes-privados": { label: "Pacientes privados", rw: CARGA, r: ["ADMINISTRADOR"] },

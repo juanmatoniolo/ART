@@ -14,6 +14,48 @@
         ".write": "!data.exists() && newData.exists() && newData.hasChildren()"
       }
     },
+    "personas": {
+      ".read": "auth != null && root.child('usuarios').child(auth.uid).child('activo').val() === true && (root.child('usuarios').child(auth.uid).child('roles').child('ROOT').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ADM').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ADMINISTRADOR').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('OS').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('MESA_ENTRADA').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('RECEPCION').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ENFERMERO').val() === true)",
+      ".write": "auth != null && root.child('usuarios').child(auth.uid).child('activo').val() === true && (root.child('usuarios').child(auth.uid).child('roles').child('ROOT').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ADM').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ADMINISTRADOR').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('OS').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('MESA_ENTRADA').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('RECEPCION').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ENFERMERO').val() === true)",
+      "$id": {
+        ".write": "!data.exists() && newData.exists() && newData.hasChildren()"
+      }
+    },
+    "atenciones": {
+      ".read": "auth != null && root.child('usuarios').child(auth.uid).child('activo').val() === true && (root.child('usuarios').child(auth.uid).child('roles').child('ROOT').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ADM').val() === true)",
+      ".write": "auth != null && root.child('usuarios').child(auth.uid).child('activo').val() === true && (root.child('usuarios').child(auth.uid).child('roles').child('ROOT').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ADM').val() === true)",
+      "ART": {
+        ".read": "auth != null && root.child('usuarios').child(auth.uid).child('activo').val() === true && (root.child('usuarios').child(auth.uid).child('roles').child('ROOT').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ADM').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ADMINISTRADOR').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('OS').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('MESA_ENTRADA').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('RECEPCION').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ENFERMERO').val() === true)",
+        ".write": "auth != null && root.child('usuarios').child(auth.uid).child('activo').val() === true && (root.child('usuarios').child(auth.uid).child('roles').child('ROOT').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ADM').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ADMINISTRADOR').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('OS').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('MESA_ENTRADA').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('RECEPCION').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ENFERMERO').val() === true)",
+        ".indexOn": [
+          "personaId"
+        ],
+        "$id": {
+          ".write": "!data.exists() && newData.exists() && newData.hasChildren()"
+        }
+      },
+      "PAMI": {
+        ".read": "auth != null && root.child('usuarios').child(auth.uid).child('activo').val() === true && (root.child('usuarios').child(auth.uid).child('roles').child('ROOT').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ADM').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ADMINISTRADOR').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('MESA_ENTRADA').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('RECEPCION').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ENFERMERO').val() === true)",
+        ".write": "auth != null && root.child('usuarios').child(auth.uid).child('activo').val() === true && (root.child('usuarios').child(auth.uid).child('roles').child('ROOT').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ADM').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ADMINISTRADOR').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('MESA_ENTRADA').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('RECEPCION').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ENFERMERO').val() === true)",
+        ".indexOn": [
+          "personaId"
+        ]
+      },
+      "OS": {
+        ".read": "auth != null && root.child('usuarios').child(auth.uid).child('activo').val() === true && (root.child('usuarios').child(auth.uid).child('roles').child('ROOT').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ADM').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('OS').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('MESA_ENTRADA').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('RECEPCION').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ENFERMERO').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ADMINISTRADOR').val() === true)",
+        ".write": "auth != null && root.child('usuarios').child(auth.uid).child('activo').val() === true && (root.child('usuarios').child(auth.uid).child('roles').child('ROOT').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ADM').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('OS').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('MESA_ENTRADA').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('RECEPCION').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ENFERMERO').val() === true)",
+        ".indexOn": [
+          "personaId"
+        ]
+      },
+      "PRIVADO": {
+        ".read": "auth != null && root.child('usuarios').child(auth.uid).child('activo').val() === true && (root.child('usuarios').child(auth.uid).child('roles').child('ROOT').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ADM').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('MESA_ENTRADA').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('RECEPCION').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ENFERMERO').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ADMINISTRADOR').val() === true)",
+        ".write": "auth != null && root.child('usuarios').child(auth.uid).child('activo').val() === true && (root.child('usuarios').child(auth.uid).child('roles').child('ROOT').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ADM').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('MESA_ENTRADA').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('RECEPCION').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ENFERMERO').val() === true)",
+        ".indexOn": [
+          "personaId"
+        ]
+      }
+    },
     "historias-clinicas": {
       ".read": "auth != null && root.child('usuarios').child(auth.uid).child('activo').val() === true && (root.child('usuarios').child(auth.uid).child('roles').child('ROOT').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ADM').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ADMINISTRADOR').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('MESA_ENTRADA').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('RECEPCION').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ENFERMERO').val() === true)",
       ".write": "auth != null && root.child('usuarios').child(auth.uid).child('activo').val() === true && (root.child('usuarios').child(auth.uid).child('roles').child('ROOT').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ADM').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ADMINISTRADOR').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('MESA_ENTRADA').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('RECEPCION').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ENFERMERO').val() === true)"
@@ -38,7 +80,7 @@
       ".write": "auth != null && root.child('usuarios').child(auth.uid).child('activo').val() === true && (root.child('usuarios').child(auth.uid).child('roles').child('ROOT').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ADM').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('UTI').val() === true)"
     },
     "habitaciones": {
-      ".read": "auth != null && root.child('usuarios').child(auth.uid).child('activo').val() === true && (root.child('usuarios').child(auth.uid).child('roles').child('ROOT').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ADM').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('MESA_ENTRADA').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('RECEPCION').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ADMINISTRADOR').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('UTI').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ENFERMERO').val() === true)",
+      ".read": "auth != null && root.child('usuarios').child(auth.uid).child('activo').val() === true && (root.child('usuarios').child(auth.uid).child('roles').child('ROOT').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ADM').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('MESA_ENTRADA').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('RECEPCION').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ADMINISTRADOR').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('OS').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('UTI').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ENFERMERO').val() === true)",
       ".write": "auth != null && root.child('usuarios').child(auth.uid).child('activo').val() === true && (root.child('usuarios').child(auth.uid).child('roles').child('ROOT').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ADM').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('MESA_ENTRADA').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('RECEPCION').val() === true)",
       "camas": {
         ".read": "auth != null && root.child('usuarios').child(auth.uid).child('activo').val() === true && (root.child('usuarios').child(auth.uid).child('roles').child('ROOT').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ADM').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ENFERMERO').val() === true)",
@@ -50,7 +92,7 @@
       }
     },
     "movimientos-camas": {
-      ".read": "auth != null && root.child('usuarios').child(auth.uid).child('activo').val() === true && (root.child('usuarios').child(auth.uid).child('roles').child('ROOT').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ADM').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('MESA_ENTRADA').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('RECEPCION').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ENFERMERO').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ADMINISTRADOR').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('UTI').val() === true)",
+      ".read": "auth != null && root.child('usuarios').child(auth.uid).child('activo').val() === true && (root.child('usuarios').child(auth.uid).child('roles').child('ROOT').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ADM').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('MESA_ENTRADA').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('RECEPCION').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ENFERMERO').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ADMINISTRADOR').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('OS').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('UTI').val() === true)",
       ".write": "auth != null && root.child('usuarios').child(auth.uid).child('activo').val() === true && (root.child('usuarios').child(auth.uid).child('roles').child('ROOT').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ADM').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('MESA_ENTRADA').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('RECEPCION').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ENFERMERO').val() === true)",
       ".indexOn": [
         "at"
@@ -160,6 +202,17 @@
     "users": {
       ".read": "auth != null && root.child('usuarios').child(auth.uid).child('activo').val() === true && (root.child('usuarios').child(auth.uid).child('roles').child('ROOT').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ADM').val() === true)",
       ".write": "auth != null && root.child('usuarios').child(auth.uid).child('activo').val() === true && (root.child('usuarios').child(auth.uid).child('roles').child('ROOT').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ADM').val() === true)"
+    },
+    "auditoria_cambios": {
+      ".read": "auth != null && root.child('usuarios').child(auth.uid).child('activo').val() === true && root.child('usuarios').child(auth.uid).child('roles').child('ROOT').val() === true",
+      ".write": false,
+      ".indexOn": [
+        "ts",
+        "uid"
+      ],
+      "$id": {
+        ".write": "!data.exists() && newData.exists() && newData.child('ts').val() === now && ((auth != null && newData.child('uid').val() === auth.uid) || (auth == null && newData.child('uid').val() === 'anonimo'))"
+      }
     },
     "$other": {
       ".read": "auth != null && root.child('usuarios').child(auth.uid).child('activo').val() === true && (root.child('usuarios').child(auth.uid).child('roles').child('ROOT').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ADM').val() === true)",

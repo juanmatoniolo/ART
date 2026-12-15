@@ -8,6 +8,7 @@ import { Settings, LogOut, Menu, X, LayoutGrid, ChevronDown } from "lucide-react
 import { useSession } from "@/context/SessionContext";
 import { canUse, panelsFor, roleLabel } from "@/lib/roles";
 import RoleGate from "@/components/RoleGate/RoleGate";
+import CambiarRol from "@/components/CambiarRol/CambiarRol";
 import styles from "./AppShell.module.css";
 
 /**
@@ -161,20 +162,8 @@ function Shell({
         </nav>
 
         <div className={styles.headerRight}>
-          {otherPanels.length > 0 && (
-            <details className={styles.panelSwitch}>
-              <summary className={styles.iconButton} title="Cambiar de panel" aria-label="Cambiar de panel">
-                <LayoutGrid size={20} />
-              </summary>
-              <div className={styles.panelMenu}>
-                {otherPanels.map((p) => (
-                  <Link key={p.href} href={p.href} className={styles.panelLink}>
-                    {p.label}
-                  </Link>
-                ))}
-              </div>
-            </details>
-          )}
+          {/* Usuarios con varios roles: botón visible con el panel actual (ver components/CambiarRol) */}
+          <CambiarRol />
           {settingsHref && (
             <button
               className={styles.iconButton}

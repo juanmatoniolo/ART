@@ -6,7 +6,10 @@
 //  3. Los pedidos a las API routes propias (/api/...) llevan el ID token en
 //     "Authorization: Bearer ...", así todas las pantallas quedan autenticadas
 //     sin tener que pasar el token a mano.
-import { auth } from "@/lib/firebase";
+//  4. Las escrituras (PUT / PATCH / POST / DELETE) quedan en el historial de cambios (lib/auditoria.js).
+import { ref as refRaiz } from "@firebase/database";
+import { auth, db } from "@/lib/firebase";
+import { auditar, unirRutas } from "@/lib/auditoria";
 import { DB_URL } from "@/lib/config";
 import { getShared } from "@/lib/dbCache";
 
@@ -70,8 +73,19 @@ export function installDbRestAuth() {
     const u = new URL(url);
     const path = decodeURIComponent(u.pathname.replace(/^\/+/, "").replace(/\.json$/, ""));
 
+    const enviar = async () => {
+      await auth.authStateReady();
+      const user = auth.currentUser;
+      if (!user) return originalFetch(input, init);
+      const token = await user.getIdToken();
+      u.searchParams.set("auth", token);
+      if (typeof input === "string" || input instanceof URL) return originalFetch(u.toString(), init);
+      return originalFetch(new Request(u.toString(), input), init);
+    };
+
     if (method !== "GET") {
       lastWrite.set(rootOf(path), Date.now());
+      return auditarRest(method, path, init?.body, enviar);
     } else if (
       SHARED_REST.has(path) &&
       [...u.searchParams.keys()].length === 0 &&
@@ -89,13 +103,26 @@ export function installDbRestAuth() {
       }
     }
 
-    await auth.authStateReady();
-    const user = auth.currentUser;
-    if (!user) return originalFetch(input, init);
-
-    const token = await user.getIdToken();
-    u.searchParams.set("auth", token);
-    if (typeof input === "string" || input instanceof URL) return originalFetch(u.toString(), init);
-    return originalFetch(new Request(u.toString(), input), init);
+    return enviar();
   };
+}
+
+/** Escritura por REST -> historial de cambios (mismo formato que las del SDK). */
+function auditarRest(method, path, body, enviar) {
+  let valor = null;
+  try { valor = typeof body === "string" && body ? JSON.parse(body) : null; } catch { /* cuerpo que no es JSON */ }
+  const base = { raiz: refRaiz(db), ruta: path, ejecutar: enviar, exito: (res) => !!res?.ok, origen: "rest" };
+  if (method === "PATCH") {
+    const cambios = Object.entries(valor || {}).map(([k, v]) => ({ ruta: unirRutas(path, k), valor: v }));
+    return auditar({ ...base, accion: "editar", cambios });
+  }
+  if (method === "DELETE") return auditar({ ...base, accion: "borrar", cambios: [{ ruta: path, valor: null }] });
+  if (method === "POST") {
+    // La clave nueva la da el servidor en la respuesta ({ name })
+    return auditar({
+      ...base, accion: "alta", leerAntes: false, cambios: [{ ruta: unirRutas(path, "(nuevo)"), valor }],
+      rutaFinal: async (res) => { try { const j = await res.clone().json(); return j?.name ? unirRutas(path, j.name) : null; } catch { return null; } },
+    });
+  }
+  return auditar({ ...base, accion: "reemplazar", cambios: [{ ruta: path, valor }] });
 }
