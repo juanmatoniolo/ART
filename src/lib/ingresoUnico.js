@@ -5,10 +5,8 @@
 import { db } from "./firebase";
 import { ref, get, set, update, push, runTransaction } from "firebase/database";
 import { getShared } from "./dbCache";
-import { guardarPacientePami } from "./pami";
-import { guardarPacienteOS } from "./os";
 import { dniCanon, mismoDni, clavesDni } from "./dni";
-import { sincronizarSiniestroART } from "./personas";
+import { sincronizarSiniestroART, sincronizarPacienteCoberturaSilencioso, personaId } from "./personas";
 import { calcularEdad as edadDesdeFecha } from "@/lib/fechas";
 
 /** Refleja el siniestro en el paciente general (con su familiar) y la atención ART. No corta el guardado si falla. */
@@ -317,16 +315,47 @@ function personaDni(f) {
   };
 }
 
-/** Guarda (crea o actualiza) el paciente en el nodo de su cobertura. Devuelve { nodo, key }. */
+/** Quita vacíos (también dentro de objetos): al completar datos de un paciente existente nunca se borra lo que tenía. */
+function sinVacios(o) {
+  const out = {};
+  for (const [k, v] of Object.entries(o || {})) {
+    if (v && typeof v === "object" && !Array.isArray(v)) {
+      const sub = sinVacios(v);
+      if (Object.keys(sub).length) out[k] = sub;
+    } else if (v !== undefined && v !== null && String(v).trim() !== "") out[k] = v;
+  }
+  return out;
+}
+
+/** Cambios para completar un registro existente: sin vacíos, familiar campo por campo y la HC solo si no tenía. */
+function cambiosCompletar(datos, actual = {}) {
+  const { familiar, historiaClinica, ...resto } = sinVacios(datos);
+  const cambios = { ...resto };
+  for (const [k, v] of Object.entries(familiar || {})) cambios[`familiar/${k}`] = v;
+  if (historiaClinica && !String(actual.historiaClinica || "").trim()) cambios.historiaClinica = historiaClinica;
+  return cambios;
+}
+
+/**
+ * Guarda (crea o actualiza) el paciente en el nodo de su cobertura. Devuelve { nodo, key }.
+ * - f.artId: siniestro ART existente -> solo se completan los datos del trabajador (no se tocan fechas,
+ *   empleador ni el siniestro).
+ * - f.pacienteKey: registro existente de PAMI / OS / privados (sirve para los "SD-..." sin DNI).
+ * - Con DNI, PAMI / OS / privados usan el DNI como clave: si ya existe se completa.
+ * Al actualizar nunca se borran datos que el formulario trae vacíos.
+ */
 export async function guardarPaciente(f, usuario) {
   const now = Date.now();
   if (f.cobertura === "ART") {
-    const data = clean({ ...payloadART(f), updatedAt: now });
     if (f.artId) {
-      await update(ref(db, `pacientes/${f.artId}`), data);
+      const t = sinVacios(payloadART(f).trabajador);
+      const cambios = Object.fromEntries(Object.entries(t).map(([k, v]) => [`trabajador/${k}`, v]));
+      if (f.artNombre?.trim()) cambios["ART/nombre"] = up(f.artNombre);
+      await update(ref(db, `pacientes/${f.artId}`), { ...cambios, updatedAt: now });
       await reflejarART(f.artId, f, usuario);
       return { nodo: "pacientes", key: f.artId };
     }
+    const data = clean({ ...payloadART(f), updatedAt: now });
     const r = push(ref(db, "pacientes"));
     await set(r, { ...data, estado: "abierto", createdAt: now });
     await reflejarART(r.key, f, usuario);
@@ -339,27 +368,38 @@ export async function guardarPaciente(f, usuario) {
       : f.cobertura === "OS" ? { afiliado: up(f.afiliado), obraSocial: up(f.obraSocial) }
         : {};
   const path = COBERTURAS.find((c) => c.id === f.cobertura).path;
+  const key = f.pacienteKey || (tieneDni(f) ? dniKey(f.documento) : `SD-${push(ref(db, path)).key}`);
+  const snap = await get(ref(db, `${path}/${key}`));
 
-  if (tieneDni(f)) {
-    if (f.cobertura === "PAMI" || f.cobertura === "OS") {
-      const fn = f.cobertura === "PAMI" ? guardarPacientePami : guardarPacienteOS;
-      const res = await fn({ ...persona, ...extra }, { usuario, actualizar: true });
-      if (!res.success) throw new Error(res.error || "No se pudo guardar el paciente");
-      return { nodo: path, key: res.key };
-    }
-    const key = dniKey(f.documento);
-    const nodo = ref(db, `${path}/${key}`);
-    const existe = (await get(ref(db, `${path}/${key}/dni`))).exists();
-    const data = clean({ ...persona, ...extra, modifiedBy: usuario, updatedAt: now });
-    if (existe) await update(nodo, data);
-    else await set(nodo, { ...data, createdBy: usuario, createdAt: now });
-    return { nodo: path, key };
+  if (snap.exists()) {
+    const cambios = cambiosCompletar({ ...persona, ...extra }, snap.val());
+    // Un "SD-..." al que se le cargó el DNI conserva su clave: el DNI queda como dato
+    if (String(key).startsWith("SD-") && cambios.dni) delete cambios.sinDocumento;
+    await update(ref(db, `${path}/${key}`), { ...cambios, modifiedBy: usuario, updatedAt: now });
+  } else {
+    const data = clean({ ...persona, ...extra, ...(tieneDni(f) ? {} : { sinDocumento: true }), modifiedBy: usuario, createdBy: usuario, createdAt: now, updatedAt: now });
+    await set(ref(db, `${path}/${key}`), data);
   }
-
-  // Sin DNI: clave provisoria (se puede completar después)
-  const key = `SD-${push(ref(db, path)).key}`;
-  await set(ref(db, `${path}/${key}`), clean({ ...persona, ...extra, sinDocumento: true, createdBy: usuario, createdAt: now, updatedAt: now }));
+  // Paciente general (personas) + atención de esta cobertura
+  sincronizarPacienteCoberturaSilencioso(f.cobertura, key);
   return { nodo: path, key };
+}
+
+/** Siniestros ART cargados para un DNI (abiertos primero), para elegir a cuál asociar el ingreso. */
+export async function siniestrosPorDni(dni) {
+  if (dniCanon(dni).length < 6) return [];
+  const snap = await getShared("pacientes");
+  return Object.entries(snap.val() || {})
+    .filter(([, v]) => mismoDni(v?.trabajador?.dni, dni))
+    .map(([key, v]) => ({
+      key,
+      art: v.ART?.nombre || "",
+      nro: v.ART?.nroSiniestro || "",
+      estado: v.estado === "cerrado" ? "cerrado" : "abierto",
+      fecha: v.fechaIngreso?.iso || "",
+      updatedAt: Number(v.updatedAt || v.createdAt || 0),
+    }))
+    .sort((a, b) => Number(a.estado === "cerrado") - Number(b.estado === "cerrado") || b.updatedAt - a.updatedAt);
 }
 
 /** Texto de cobertura para mostrar y para el campo OS de ingresos-pacientes. */
@@ -378,22 +418,11 @@ export async function crearIngreso(f, { pacienteRef, cama, usuario }) {
   await set(
     r,
     clean({
-      OS: coberturaTexto(f),
-      cobertura: f.cobertura,
-      afiliadoPaciente: up(f.afiliado),
+      ...datosPacienteIngreso(f),
       historiaClinica: up(f.historiaClinica),
       tipoIngreso: f.tipoIngreso,
-      lugarNacimiento: up(f.lugarNacimiento),
       fechaIngreso: { dia: dia || "", mes: mes || "", anio: (anio || "").slice(-2) },
       horaIngreso: f.horaIngreso || "",
-      trabajador: {
-        apellido: up(f.apellido), nombre: up(f.nombre),
-        dni: f.tipoDoc === "DNI" ? formatIdField(f.documento) : up(f.documento),
-        tipoDoc: f.tipoDoc, nacimiento: f.nacimiento || "", edad: calcularEdad(f.nacimiento), sexo: f.sexo || "",
-        calle: up(f.calle), numero: up(f.numero), piso: up(f.piso), depto: up(f.depto),
-        localidad: up(f.localidad), provincia: up(f.provincia), cp: onlyDigits(f.cp), telefono: onlyDigits(f.telefono),
-      },
-      familiar: { nombre: up(f.famNombre), parentezco: up(f.famParentezco), telefono: onlyDigits(f.famTelefono) },
       internacion: cama
         ? { camaId: cama.id, habitacionCamaTexto: `${cama.habNombre || ""} ${cama.nombre || ""}`.trim() }
         : {},
@@ -408,6 +437,57 @@ export async function crearIngreso(f, { pacienteRef, cama, usuario }) {
     })
   );
   return r.key;
+}
+
+/** Datos del paciente que se copian en el ingreso (crear y corregir usan lo mismo). */
+function datosPacienteIngreso(f) {
+  return {
+    OS: coberturaTexto(f),
+    cobertura: f.cobertura,
+    afiliadoPaciente: up(f.afiliado),
+    lugarNacimiento: up(f.lugarNacimiento),
+    trabajador: {
+      apellido: up(f.apellido), nombre: up(f.nombre),
+      dni: f.tipoDoc === "DNI" ? formatIdField(f.documento) : up(f.documento),
+      tipoDoc: f.tipoDoc, nacimiento: f.nacimiento || "", edad: calcularEdad(f.nacimiento), sexo: f.sexo || "",
+      calle: up(f.calle), numero: up(f.numero), piso: up(f.piso), depto: up(f.depto),
+      localidad: up(f.localidad), provincia: up(f.provincia), cp: onlyDigits(f.cp), telefono: onlyDigits(f.telefono),
+    },
+    familiar: { nombre: up(f.famNombre), parentezco: up(f.famParentezco), telefono: onlyDigits(f.famTelefono) },
+  };
+}
+
+/** Corrige los datos del paciente y la cobertura en un ingreso ya creado. */
+export function actualizarIngreso(ingresoId, f, pacienteRef) {
+  if (!ingresoId) return Promise.resolve();
+  return update(ref(db, `ingresos-pacientes/${ingresoId}`), clean({ ...datosPacienteIngreso(f), pacienteRef, updatedAt: Date.now() }));
+}
+
+/**
+ * Ingreso + registro del paciente -> campos del formulario (para corregir los datos de una cama ocupada).
+ * Usa el registro de la cobertura y completa con lo que tenga el ingreso.
+ */
+export function formDesdeIngreso(ingreso, registro, cobertura, key) {
+  const t = ingreso?.trabajador || {};
+  const fam = ingreso?.familiar || {};
+  const desdeIngreso = {
+    tipoDoc: t.tipoDoc || (onlyDigits(t.dni) ? "DNI" : "SIN"),
+    documento: t.tipoDoc && t.tipoDoc !== "DNI" ? t.dni || "" : onlyDigits(t.dni),
+    apellido: t.apellido || "", nombre: t.nombre || "", sexo: t.sexo || "", nacimiento: t.nacimiento || "",
+    telefono: t.telefono || "", calle: t.calle || "", numero: t.numero || "", piso: t.piso || "", depto: t.depto || "",
+    localidad: t.localidad || "", provincia: t.provincia || "", cp: t.cp || "", lugarNacimiento: ingreso?.lugarNacimiento || "",
+    famNombre: fam.nombre || "", famParentezco: fam.parentezco || "", famTelefono: fam.telefono || "",
+    afiliado: ingreso?.afiliadoPaciente || "",
+    obraSocial: cobertura === "OS" ? ingreso?.OS || "" : "",
+    artNombre: cobertura === "ART" ? String(ingreso?.OS || "").replace(/^ART\s*/i, "") : "",
+  };
+  const desdeRegistro = registro ? formDesdeExistente({ cobertura, key, datos: registro }) : {};
+  const out = { ...desdeIngreso };
+  for (const [k, v] of Object.entries(desdeRegistro)) if (String(v ?? "").trim()) out[k] = v;
+  out.cobertura = cobertura;
+  if (cobertura === "ART") out.artId = key || "";
+  else out.pacienteKey = key || "";
+  return out;
 }
 
 /** Cierra el ingreso al dar el egreso. */
@@ -444,6 +524,7 @@ export const TIPOS_MOV = [
   { id: "traslado", label: "Traslado" },
   { id: "estado", label: "Cambio de estado" },
   { id: "hc", label: "Historia clínica" },
+  { id: "datos", label: "Datos del paciente" },
 ];
 
 /** Copia chica del paciente para el movimiento. */
@@ -475,7 +556,7 @@ export function siglaCobertura(p) {
  * Asigna a mano el número de HC: en el ingreso, en la ficha del paciente (no ART),
  * en la cama si sigue internado y deja el movimiento. Todo en una sola escritura.
  */
-export async function asignarHC({ paciente, hc, usuario, camaId = null, cama = "" }) {
+export async function asignarHC({ paciente, hc, usuario, camaId = null, cama = "", tipoHC = "PISO" }) {
   const numero = up(hc);
   if (!numero) throw new Error("Falta el número de HC");
   const now = Date.now();
@@ -489,6 +570,17 @@ export async function asignarHC({ paciente, hc, usuario, camaId = null, cama = "
     cambios[`${paciente.nodo}/${paciente.ref}/updatedAt`] = now;
   }
   if (camaId) cambios[`habitaciones/camas/${camaId}/paciente/hc`] = numero;
+  // Paciente general (si ya existe): HC de piso o de UTI según dónde está internado
+  const pid = personaId(paciente?.dni);
+  if (pid) {
+    try {
+      if ((await get(ref(db, `personas/${pid}/updatedAt`))).exists()) {
+        cambios[`personas/${pid}/${tipoHC === "UTI" ? "hcUti" : "hcPiso"}`] = numero;
+      }
+    } catch {
+      /* sin acceso: se asigna igual en el resto */
+    }
+  }
   Object.assign(
     cambios,
     movimientoCambios({ tipo: "hc", por: usuario, paciente: pacienteMov({ ...paciente, hc: numero }), camaId, cama, detalle: `HC ${numero}` })

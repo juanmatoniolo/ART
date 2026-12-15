@@ -26,6 +26,7 @@ import { notify } from "@/lib/notify";
 import { singleFlight } from "@/lib/singleFlight";
 import { cerrarIngreso, moverIngreso, siglaCobertura, pacienteMov, movimientoCambios, asignarHC } from "@/lib/ingresoUnico";
 import IngresoForm from "./IngresoForm";
+import EditarPacienteCama from "./EditarPacienteCama";
 import Movimientos from "./Movimientos";
 import EstadisticasCamas from "./EstadisticasCamas";
 import { diasCorridos, diasPorTipo, textoDias, clavePaciente, UNION_MS } from "@/lib/diasInternacion";
@@ -568,6 +569,8 @@ function CamaModal({ cama, hab, ubicacion, tipo, tipoCamaDe, camas, destinos, hi
   const ocupada = cama.estado === "ocupada";
   const [nota, setNota] = useState(cama.nota || "");
   const [asignando, setAsignando] = useState(false);
+  const [editandoDatos, setEditandoDatos] = useState(false);
+  const abierto = asignando || editandoDatos; // formulario abierto: el modal se ensancha y no se cierra al tocar afuera
   const [destino, setDestino] = useState("");
   const hist = lista(historial).sort((a, b) => (b.hasta || 0) - (a.hasta || 0));
   const p = cama.paciente;
@@ -618,7 +621,7 @@ function CamaModal({ cama, hab, ubicacion, tipo, tipoCamaDe, camas, destinos, hi
 
   const guardarHC = singleFlight("hab-hc", async () => {
     try {
-      const n = await asignarHC({ paciente: p, hc, usuario: quien, camaId: cama.id, cama: ubicacion });
+      const n = await asignarHC({ paciente: p, hc, usuario: quien, camaId: cama.id, cama: ubicacion, tipoHC: tipo });
       notify.success(`HC ${n} asignada.`);
     } catch (err) {
       notify.error("No se pudo asignar la HC: " + (err.message || err));
@@ -691,8 +694,8 @@ function CamaModal({ cama, hab, ubicacion, tipo, tipoCamaDe, camas, destinos, hi
   });
 
   return (
-    <div className={s.overlay} onClick={(ev) => ev.target === ev.currentTarget && !asignando && onClose()} role="dialog" aria-modal="true" aria-label={`Cama ${cama.nombre}`}>
-      <div className={`${s.modal} ${asignando ? s.modalWide : ""}`}>
+    <div className={s.overlay} onClick={(ev) => ev.target === ev.currentTarget && !abierto && onClose()} role="dialog" aria-modal="true" aria-label={`Cama ${cama.nombre}`}>
+      <div className={`${s.modal} ${abierto ? s.modalWide : ""}`}>
         <div className={s.modalHead}>
           <div>
             <h2 className={s.title}>{hab?.nombre ? `${hab.nombre} · ` : ""}{cama.nombre}</h2>
@@ -730,8 +733,15 @@ function CamaModal({ cama, hab, ubicacion, tipo, tipoCamaDe, camas, destinos, hi
                 {" "}({textoDias(internacion.dias.piso)} de piso · {textoDias(internacion.dias.uti)} de UTI)
               </div>
             )}
-            {puedeOcupar && (
+            {puedeOcupar && editandoDatos && (
+              <EditarPacienteCama paciente={p} camaId={cama.id} ubicacion={ubicacion} tipo={tipo} quien={quien} escribir={escribir}
+                onListo={() => setEditandoDatos(false)} onCancelar={() => setEditandoDatos(false)} />
+            )}
+            {puedeOcupar && !editandoDatos && (
               <>
+                <div className={s.row}>
+                  <button type="button" className={s.btn} onClick={() => setEditandoDatos(true)}>Editar datos / cobertura</button>
+                </div>
                 <div className={s.row}>
                   <input className={s.input} style={{ flex: "1 1 140px", width: "auto" }} value={hc} placeholder="N° de HC" aria-label="Número de historia clínica"
                     onChange={(ev) => setHc(ev.target.value)} />
@@ -784,7 +794,7 @@ function CamaModal({ cama, hab, ubicacion, tipo, tipoCamaDe, camas, destinos, hi
           </div>
         )}
 
-        {!asignando && (
+        {!abierto && (
           <>
             <div className={s.section}>
               <h3 className={s.sectionTitle}>Nota</h3>

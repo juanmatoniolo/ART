@@ -20,7 +20,7 @@ const tsDia = (iso, finDelDia) => {
   return finDelDia ? new Date(y, m - 1, d, 23, 59, 59, 999).getTime() : new Date(y, m - 1, d).getTime();
 };
 const TIPO_TXT = { PISO: "Piso", UTI: "UTI", AMBULATORIO: "Ambulatorio" };
-const COLOR = { ingreso: "#22c55e", egreso: "#ef4444", traslado: "#3b82f6", estado: "#f59e0b", hc: "#a78bfa" };
+const COLOR = { ingreso: "#22c55e", egreso: "#ef4444", traslado: "#3b82f6", estado: "#f59e0b", hc: "#a78bfa", datos: "#14b8a6" };
 
 /**
  * @param {Array} camas camas del croquis (para actualizar la HC si el paciente sigue internado)
@@ -76,7 +76,7 @@ export default function Movimientos({ camas = [], puedeOcupar = false, puedeBorr
     if (!numero || !numero.trim()) return;
     const internado = camas.find((c) => c.estado === "ocupada" && m.paciente?.ingresoId && c.paciente?.ingresoId === m.paciente.ingresoId);
     try {
-      const n = await asignarHC({ paciente: m.paciente, hc: numero, usuario: quien, camaId: internado?.id || null, cama: m.hacia || m.cama || "" });
+      const n = await asignarHC({ paciente: m.paciente, hc: numero, usuario: quien, camaId: internado?.id || null, cama: m.hacia || m.cama || "", tipoHC: m.haciaTipo || m.sectorTipo });
       notify.success(`HC ${n} asignada.`);
     } catch (e) {
       notify.error("No se pudo asignar la HC: " + (e.message || e));
