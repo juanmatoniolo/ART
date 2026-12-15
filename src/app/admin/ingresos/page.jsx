@@ -371,7 +371,7 @@ function IngresosPageInner() {
                         <div className={styles.fieldFull}>
                           <label className={styles.label}>Tipo de ingreso</label>
                           <div className={styles.chips}>
-                            {[["PISO", "PISO"], ["UTI", "UTI (Terapia)"],].map(([val, label]) => (
+                            {[["PISO", "PISO"], ["UTI", "UTI (Terapia)"], ["CX", "CX (Cirugía)"],].map(([val, label]) => (
                               <label key={val} className={cx(styles.chip, form.tipoIngreso === val && styles.chipActive, errors.tipoIngreso && styles.inputError)}>
                                 <input type="radio" name="tipoIngreso" value={val} checked={form.tipoIngreso === val} onChange={onChange("tipoIngreso")} />
                                 {label}
@@ -491,7 +491,7 @@ function IngresosPageInner() {
                           <div className={styles.field}><label className={styles.label}>Teléfono</label><input className={styles.input} value={form.familiarTelefono} onChange={onChange("familiarTelefono")} inputMode="numeric" placeholder="Ej: 3456 123456" /></div>
                         </div>
                       </Section>
-                      <Section title="🛏️ Internación" subtitle={`Ubicación en ${form.tipoIngreso === "UTI" ? "UTI (Terapia)" : "PISO"}`}>
+                      <Section title="🛏️ Internación" subtitle={form.tipoIngreso === "CX" ? "Cirugía: la cama es opcional" : `Ubicación en ${form.tipoIngreso === "UTI" ? "UTI (Terapia)" : "PISO"}`}>
                         <div className={styles.grid}>
                           <div className={styles.fieldFull}>
                             <label className={styles.label}>Cama {form.tipoIngreso === "PISO" ? "(N° + letra opcional)" : "(sólo N°)"}</label>

@@ -304,9 +304,9 @@ export async function cropToRatio(blob, ratio = 1.585) {
 
 export function validate(f) {
 	const e = {};
-	if (!f.tipoIngreso || !["PISO", "UTI"].includes(f.tipoIngreso))
-		e.tipoIngreso = "Debe seleccionar PISO o UTI";
-	if (!onlyDigits(f.camaNumero))
+	if (!f.tipoIngreso || !["PISO", "UTI", "CX"].includes(f.tipoIngreso))
+		e.tipoIngreso = "Debe seleccionar PISO, UTI o CX";
+	if (f.tipoIngreso !== "CX" && !onlyDigits(f.camaNumero))
 		e.camaNumero = "El número de cama es obligatorio";
 	const dni = onlyDigits(f.trabajadorDni);
 	if (dni && !((dni.length >= 7 && dni.length <= 9) || dni.length === 11))

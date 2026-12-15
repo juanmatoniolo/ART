@@ -137,7 +137,7 @@ export const AREAS = {
   "/uti": ["UTI"],
   "/foja": ["MEDICO"],
   "/os": ["OS"],
-  "/ingresos": ["ADMINISTRADOR", "MESA_ENTRADA", "RECEPCION"],
+  "/ingresos": ["ADMINISTRADOR", "MESA_ENTRADA", "RECEPCION", "ENFERMERO"],
   "/Siniestro": ["ADMINISTRADOR", "MESA_ENTRADA", "RECEPCION"],
   "/NomecladorNAcional": "*", // cualquier usuario activo
 };
