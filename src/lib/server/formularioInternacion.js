@@ -83,11 +83,55 @@ function prepararFormulario(doc, aplanar) {
   form.acroForm.dict.set(PDFName.of("NeedAppearances"), PDFBool.True);
 }
 
+/** Parte el texto en renglones que entren en `ancho` puntos. */
+function renglones(texto, font, size, ancho) {
+  if (!ancho) return [texto];
+  const out = [];
+  let linea = "";
+  for (const palabra of String(texto).split(/\s+/)) {
+    const prueba = linea ? `${linea} ${palabra}` : palabra;
+    if (linea && font.widthOfTextAtSize(prueba, size) > ancho) {
+      out.push(linea);
+      linea = palabra;
+    } else linea = prueba;
+  }
+  if (linea) out.push(linea);
+  return out;
+}
+
+/**
+ * Dibuja textos en lugares de la plantilla sin campo (ver textosInternacion en camposInternacion.js).
+ * `hoja` es el número de hoja de INT-UIT-FOJA.pdf; se dibuja antes de reordenar las hojas.
+ */
+async function dibujarTextos(doc, textos) {
+  if (!Array.isArray(textos) || !textos.length) return;
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  for (const t of textos) {
+    if (!t?.texto || !Number.isInteger(t.hoja) || t.hoja < 1 || t.hoja > doc.getPageCount()) continue;
+    const page = doc.getPage(t.hoja - 1);
+    const { height } = page.getSize();
+    const size = t.size || 10;
+    const lineas = renglones(t.texto, font, size, t.ancho).slice(0, 3);
+    lineas.forEach((linea, i) => {
+      // Caracteres que Helvetica (WinAnsi) no tiene se reemplazan para no cortar la generación
+      const seguro = linea.replace(/[^\x20-\x7E -ÿ]/g, "?");
+      page.drawText(seguro, {
+        x: i === 0 ? t.x : t.xSiguiente ?? t.x,
+        y: height - t.y - i * (t.renglon || size + 2),
+        size,
+        font,
+        color: rgb(0, 0, 0),
+      });
+    });
+  }
+}
+
 /** Frente: hojas `paginas` (numeradas desde 1) de INT-UIT-FOJA.pdf con los campos completos. */
-export async function generarFrente({ fields, paginas, aplanar = false }) {
+export async function generarFrente({ fields, paginas, textos = [], aplanar = false }) {
   const doc = await cargar(PLANTILLA_FRENTE);
   const lista = validarPaginas(paginas, doc.getPageCount());
   completarCampos(doc.getForm(), fields);
+  await dibujarTextos(doc, textos);
   prepararFormulario(doc, aplanar);
   armarHojas(doc, lista.map((p) => doc.getPage(p - 1)));
   return doc.save();

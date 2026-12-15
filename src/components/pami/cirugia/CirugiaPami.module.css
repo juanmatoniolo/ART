@@ -13,6 +13,11 @@
   margin-bottom: 1.25rem;
 }
 
+/* Atajo a Internaciones, a la derecha del título */
+.top > .titulo + button {
+  margin-left: auto;
+}
+
 .titulo {
   margin: 0;
   font-size: 1.35rem;

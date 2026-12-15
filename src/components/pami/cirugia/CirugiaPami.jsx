@@ -1,7 +1,9 @@
 "use client";
 // Cirugía PAMI con el mismo esquema que la solapa CX: paciente existente (PAMI o padrón general)
 // o carga de cero. Para operar hay que ser paciente: si no estaba en PAMI, al guardar se da de alta
-// (PAMI/pacientes + personas). Después se imprime el formulario único con las hojas de CX.
+// (PAMI/pacientes + personas). Después se imprime el formulario único con las hojas de CX
+// (carpeta de internación quirúrgica, con habitación si ya se sabe). Desde acá también se puede
+// cargar la internación PAMI del paciente o ir a Internaciones (PISO / UTI / CX).
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { notify } from "@/lib/notify";
@@ -24,12 +26,18 @@ import s from "./CirugiaPami.module.css";
 const hoyISO = () => normalizarFecha(new Date());
 
 const VACIO = {
-  cirugia: "", diagnostico: "", medico: "", afiliado: "", opId: "",
+  cirugia: "", diagnostico: "", medico: "", afiliado: "", opId: "", camaNumero: "", camaLetra: "",
   apellido: "", nombre: "", dni: "", hcPiso: "", hcUti: "", fechaNacimiento: "", sexo: "",
   telefono: "", domicilio: "", localidad: "", provincia: "",
   famNombre: "", famParentezco: "", famTelefono: "",
   fechaCirugia: hoyISO(), oncoplan: false,
 };
+
+/** Datos de la cirugía que se conservan al cambiar de paciente */
+const datosCirugia = (f) => ({
+  cirugia: f.cirugia, diagnostico: f.diagnostico, medico: f.medico, fechaCirugia: f.fechaCirugia,
+  camaNumero: f.camaNumero, camaLetra: f.camaLetra,
+});
 
 const usuarioActual = () => {
   const ses = (typeof getSession === "function" && getSession()) || {};
@@ -70,7 +78,7 @@ export default function CirugiaPami({ basePath = "/admin", dniInicial = "", opId
   const setV = (k, v) => setForm((f) => ({ ...f, [k]: v }));
 
   const elegirPami = (key, opId = "") => {
-    setForm((f) => ({ ...VACIO, cirugia: f.cirugia, diagnostico: f.diagnostico, medico: f.medico, fechaCirugia: f.fechaCirugia, ...desdePami(key, pacientes[key]), opId }));
+    setForm((f) => ({ ...VACIO, ...datosCirugia(f), ...desdePami(key, pacientes[key]), opId }));
     setPamiKey(key);
     setQ("");
   };
@@ -87,7 +95,7 @@ export default function CirugiaPami({ basePath = "/admin", dniInicial = "", opId
     const key = dniKey(r.dni);
     if (key && pacientes[key]) { elegirPami(key); return; }
     setForm((f) => ({
-      ...VACIO, cirugia: f.cirugia, diagnostico: f.diagnostico, medico: f.medico, fechaCirugia: f.fechaCirugia,
+      ...VACIO, ...datosCirugia(f),
       apellido: r.apellido, nombre: r.nombre, dni: r.dni, hcPiso: r.historiaClinica, hcUti: persona.hcUti || "",
       fechaNacimiento: normalizarFecha(r.fechaNacimiento), sexo: r.sexo, telefono: r.telefono,
       domicilio: r.domicilio, localidad: r.localidad, provincia: r.provincia,
@@ -99,7 +107,7 @@ export default function CirugiaPami({ basePath = "/admin", dniInicial = "", opId
 
   const limpiar = () => { setForm({ ...VACIO, fechaCirugia: hoyISO() }); setPamiKey(""); setResultado(null); setPdf({ frente: null, dorso: null, generando: false }); };
 
-  const cambiarModo = (m) => { setModo(m); if (m === "nuevo") { setPamiKey(""); setForm((f) => ({ ...VACIO, cirugia: f.cirugia, diagnostico: f.diagnostico, medico: f.medico, fechaCirugia: f.fechaCirugia })); } };
+  const cambiarModo = (m) => { setModo(m); if (m === "nuevo") { setPamiKey(""); setForm((f) => ({ ...VACIO, ...datosCirugia(f) })); } };
 
   // Si escriben un DNI que ya está en PAMI, se avisa y se ofrece usar esa ficha
   const dniExistente = !pamiKey && dniKey(form.dni).length >= 7 && pacientes[dniKey(form.dni)] ? dniKey(form.dni) : "";
@@ -122,6 +130,7 @@ export default function CirugiaPami({ basePath = "/admin", dniInicial = "", opId
     if (dniKey(form.dni).length < 7) return notify.warning("Ingresá un DNI válido.");
     if (!form.afiliado.trim()) return notify.warning("Ingresá el N° de afiliado PAMI.");
     if (!form.cirugia.trim() && !form.diagnostico.trim()) return notify.warning("Completá la cirugía a realizar o el diagnóstico.");
+    if (!form.medico.trim() && !confirm("Falta el médico cirujano: el formulario sale sin el nombre del Dr. ¿Guardar igual?")) return;
     if (dniExistente && !confirm("Ese DNI ya es paciente PAMI. Se van a actualizar sus datos con los de este formulario. ¿Continuar?")) return;
 
     setGuardando(true);
@@ -161,6 +170,7 @@ export default function CirugiaPami({ basePath = "/admin", dniInicial = "", opId
           familiarNombre: datos.familiar.nombre, familiarParentezco: datos.familiar.parentezco, familiarTelefono: datos.familiar.telefono,
           diaCirugia: fc.dia, mesCirugia: fc.mes, anioCirugia: fc.anio,
           medicoSolicitante: form.medico, diagnostico: form.diagnostico || form.cirugia, procedimiento: form.cirugia,
+          camaNumero: form.camaNumero, camaLetra: form.camaLetra,
         },
         oncoplan: !!form.oncoplan,
         usuario,
@@ -211,6 +221,9 @@ export default function CirugiaPami({ basePath = "/admin", dniInicial = "", opId
       <div className={s.top}>
         <button type="button" className={s.btnGhost} onClick={() => router.push(`${basePath}/pami`)}>← Volver</button>
         <h2 className={s.titulo}>🔪 Cirugía PAMI</h2>
+        <button type="button" className={s.btnGhost} onClick={() => router.push(`${basePath}/ingresos`)} title="Formulario general de internaciones: PISO, UTI o CX">
+          🛏️ Internaciones PISO / UTI / CX
+        </button>
       </div>
 
       <div className={cx.modeSelector}>
@@ -283,6 +296,10 @@ export default function CirugiaPami({ basePath = "/admin", dniInicial = "", opId
             </select></label>
           <div className={cx.field}><span className={cx.fieldLabel}>Fecha de cirugía</span>
             <FechaInput inputClassName={cx.input} mostrarEdad={false} value={form.fechaCirugia} onChange={(iso) => setV("fechaCirugia", iso)} /></div>
+          <label className={cx.field}><span className={cx.fieldLabel}>Habitación (opcional)</span>
+            <input className={cx.input} inputMode="numeric" value={form.camaNumero} onChange={set("camaNumero")} placeholder="Ej: 12" /></label>
+          <label className={cx.field}><span className={cx.fieldLabel}>Cama (opcional)</span>
+            <input className={cx.input} value={form.camaLetra} onChange={set("camaLetra")} placeholder="Ej: A" maxLength={2} /></label>
         </div>
       </section>
 
@@ -332,6 +349,7 @@ export default function CirugiaPami({ basePath = "/admin", dniInicial = "", opId
               {pdf.dorso && <a className={s.btnGhost} href={pdf.dorso} download={`${pdf.base}_DORSO.pdf`}>⬇️ Dorso</a>}
               {!pdf.generando && <button type="button" className={s.btnGhost} onClick={() => generarPdf()}>🖨️ Volver a generar</button>}
               <button type="button" className={s.btnGhost} onClick={() => router.push(`${basePath}/pami/pacientes/${pamiKey}`)}>📄 Ver ficha del paciente</button>
+              <button type="button" className={s.btnGhost} onClick={() => router.push(`${basePath}/pami/nuevo?pacienteKey=${pamiKey}&tipo=internacion`)} title="Internación PAMI de este paciente (PISO o UTI), con su carpeta">🛏️ Cargar internación</button>
             </div>
           </div>
         </section>

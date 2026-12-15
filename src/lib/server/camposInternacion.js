@@ -161,3 +161,33 @@ export function camposInternacion(d = {}) {
     e: "", "fecha-egreso": "", egreso: "",
   };
 }
+
+/**
+ * Textos que van en lugares de la plantilla SIN campo de formulario (se dibujan sobre la hoja).
+ * Hojas numeradas como en INT-UIT-FOJA.pdf; x/y en puntos desde ARRIBA a la izquierda (como se
+ * leen en un visor), y = línea base. Medidos sobre la plantilla el 2026-12-15:
+ *   hoja 3  (Anamnesis)        "DIAGNÓSTICO AL INGRESO:"
+ *   hoja 13 (Consentimiento X) "realizará el día ..../..../...."
+ *   hoja 14 (Foja quirúrgica)  "1. Diagnóstico preoperatorio" y "3. Procedimiento quirúrgico"
+ */
+export function textosInternacion(d = {}) {
+  const tipo = tipoNormalizado(d.tipo);
+  const diagnostico = texto(d.diagnostico);
+  const procedimiento = texto(d.procedimiento) || (tipo === "CX" ? diagnostico : "");
+  const fi = d.fechaIngreso || {};
+  const dia = dosDigitos(fi.dia);
+  const mes = dosDigitos(fi.mes);
+  const a2 = anio2(fi.anio);
+  const anio = a2 ? `20${a2}` : "";
+
+  const t = [];
+  if (diagnostico) t.push({ hoja: 3, x: 392, y: 333, texto: diagnostico, size: 10, ancho: 185, renglon: 13, xSiguiente: 250 });
+  if (tipo === "CX") {
+    if (dia) t.push({ hoja: 13, x: 120, y: 263, texto: dia, size: 10 });
+    if (mes) t.push({ hoja: 13, x: 149, y: 263, texto: mes, size: 10 });
+    if (anio) t.push({ hoja: 13, x: 180, y: 263, texto: anio, size: 10 });
+    if (diagnostico) t.push({ hoja: 14, x: 145, y: 304, texto: diagnostico, size: 10, ancho: 400, renglon: 12 });
+    if (procedimiento) t.push({ hoja: 14, x: 145, y: 370, texto: procedimiento, size: 10, ancho: 400, renglon: 12 });
+  }
+  return t;
+}

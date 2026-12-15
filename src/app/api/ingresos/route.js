@@ -5,7 +5,7 @@ import path from "path";
 import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
 import { paginasPorTipo } from "@/lib/formularioPaginas";
 import { generarFrente, generarDorso } from "@/lib/server/formularioInternacion";
-import { camposInternacion, tipoNormalizado } from "@/lib/server/camposInternacion";
+import { camposInternacion, textosInternacion, tipoNormalizado } from "@/lib/server/camposInternacion";
 
 export const runtime = "nodejs";
 
@@ -67,7 +67,9 @@ function getLugarNacimiento(payload) {
 ============================================================ */
 
 // Mismos campos que /api/cx: ver lib/server/camposInternacion.js
-function buildIngresoFields(payload) {
+// Acepta los nombres que usan las distintas pantallas (Internaciones, PAMI, Admisión) para médico,
+// diagnóstico y procedimiento.
+function datosIngreso(payload) {
 	const t = payload?.trabajador || {};
 	const int = payload?.internacion || {};
 	const tipo = tipoNormalizado(payload?.tipoIngreso);
@@ -75,7 +77,8 @@ function buildIngresoFields(payload) {
 		.map((x) => String(x ?? "").trim())
 		.filter(Boolean)
 		.join(" ");
-	return camposInternacion({
+	const gm = payload?.grupoMedico || {};
+	return {
 		tipo,
 		apellido: t.apellido,
 		nombre: t.nombre,
@@ -95,10 +98,11 @@ function buildIngresoFields(payload) {
 		camaNumero: int.camaNumero,
 		camaLetra: int.camaLetra,
 		fechaIngreso: payload?.fechaIngreso,
-		diagnostico: payload?.diagnostico,
-		medico: payload?.medicoSolicitante,
+		diagnostico: payload?.diagnostico || payload?.diagnosticoIngreso || payload?.procedimiento || payload?.cirugia,
+		procedimiento: payload?.procedimiento || payload?.cirugia,
+		medico: payload?.medicoSolicitante || payload?.medico || payload?.doctor || gm.cirujano || payload?.cirujano,
 		familiar: payload?.familiar,
-	});
+	};
 }
 
 /* ============================================================
@@ -275,14 +279,15 @@ async function postHandler(req) {
 			Array.isArray(pages) && pages.length > 0 ? pages : paginasPorTipo(payload.tipoIngreso);
 
 		// Mismos campos para frente y dorso. lugar de nacimiento: el PDF tiene el campo
-		// mal escrito "nacmiento-paciente" (ya incluido en buildIngresoFields).
-		const fields = buildIngresoFields(payload);
+		// mal escrito "nacmiento-paciente" (ya incluido en camposInternacion).
+		const datos = datosIngreso(payload);
+		const fields = camposInternacion(datos);
 
 		// Sin aplanar: el PDF conserva la tipografía y el estilo original de cada campo.
 		const outBytes =
 			cara === "dorso"
 				? await generarDorso({ fields, paginas })
-				: await generarFrente({ fields, paginas });
+				: await generarFrente({ fields, paginas, textos: textosInternacion(datos) });
 
 		const safeName = cleanFileName(fileName || "INGRESO.pdf");
 

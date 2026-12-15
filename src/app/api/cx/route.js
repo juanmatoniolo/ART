@@ -5,7 +5,7 @@ import path from "path";
 import { PDFDocument } from "pdf-lib";
 import { PAGINAS_FORMULARIO } from "@/lib/formularioPaginas";
 import { generarFrente, generarDorso } from "@/lib/server/formularioInternacion";
-import { camposInternacion } from "@/lib/server/camposInternacion";
+import { camposInternacion, textosInternacion } from "@/lib/server/camposInternacion";
 
 export const runtime = "nodejs";
 
@@ -32,10 +32,12 @@ function fechaCirugia(payload) {
 	return { dia: dia || "", mes: mes || "", anio: anio || "" };
 }
 
-function buildCxFields(payload) {
+// En la pantalla CX el campo "cx" es la cirugía a realizar; se usa como diagnóstico y procedimiento.
+function datosCx(payload) {
 	const pd = payload?.pacienteDatos || {};
 	const formulario = payload?.formulario || {};
-	return camposInternacion({
+	const cirugia = formulario.cx || formulario.tipoCirugia || payload?.tipoCirugia || payload?.procedimiento;
+	return {
 		tipo: "CX",
 		apellido: pd.apellido,
 		nombre: pd.nombre,
@@ -54,14 +56,15 @@ function buildCxFields(payload) {
 		provincia: pd.provincia,
 		telefono: pd.telefono,
 		cobertura: formulario.art || formulario.os,
-		afiliado: pd.afiliadoPaciente,
+		afiliado: pd.afiliadoPaciente || formulario["afiliado-paciente"],
 		historiaClinica: pd.historiaClinica,
 		habitacion: payload?.habitacionCama || pd?.habitacionCama,
 		fechaIngreso: fechaCirugia(payload),
-		diagnostico: formulario.cx,
-		medico: formulario["nombre-dr"] || formulario.nombreDr || formulario.medico,
+		diagnostico: cirugia || formulario.diagnostico || payload?.diagnostico,
+		procedimiento: cirugia,
+		medico: formulario["nombre-dr"] || formulario.nombreDr || formulario.medico || payload?.doctor || payload?.medico,
 		familiar: payload?.familiar || pd?.familiar,
-	});
+	};
 }
 
 /* ============================================================
@@ -79,13 +82,14 @@ async function postHandler(req) {
 			);
 		}
 
-		const fields = buildCxFields(payload);
+		const datos = datosCx(payload);
+		const fields = camposInternacion(datos);
 		const paginas = PAGINAS_FORMULARIO.CX;
 		// Sin aplanar, igual que /api/ingresos: misma tipografía y estilo en PISO, UTI y CX.
 		const outBytes =
 			type === "Dorso"
 				? await generarDorso({ fields, paginas })
-				: await generarFrente({ fields, paginas });
+				: await generarFrente({ fields, paginas, textos: textosInternacion(datos) });
 
 		const safeName = String(fileName || `CX_${type}.pdf`).replace(
 			/[^a-zA-Z0-9._-]/g,
