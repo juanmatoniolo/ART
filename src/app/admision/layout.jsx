@@ -23,7 +23,7 @@ const SOLAPAS = [
 export default function AdmisionLayout({ children }) {
   const pathname = usePathname() || "";
   return (
-    <AppShell basePath="/admision" homeHref="/admision/siniestros" navItems={[]} allowedRoles={["MESA_ENTRADA", "RECEPCION", "ADM"]} settingsHref={null}>
+    <AppShell basePath="/admision" homeHref="/admision/siniestros" navItems={[]} allowedRoles={["MESA_ENTRADA", "RECEPCION", "ADM"]} settingsHref="/admision/opciones" settingsLabel="Opciones">
       <nav className={s.solapas} aria-label="Secciones de admisión">
         {SOLAPAS.map(({ href, label, icon: Icon }) => {
           const activa = pathname.startsWith(href);

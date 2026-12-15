@@ -19,7 +19,7 @@ const SOLAPAS = [
 export default function EnfermeriaLayout({ children }) {
   const pathname = usePathname() || "";
   return (
-    <AppShell basePath="/enfermeria" navItems={[]} allowedRoles={["ENFERMERO", "ADM"]} settingsHref={null}>
+    <AppShell basePath="/enfermeria" navItems={[]} allowedRoles={["ENFERMERO", "ADM"]} settingsHref="/enfermeria/opciones" settingsLabel="Opciones">
       <nav className={s.solapas} aria-label="Secciones de enfermería">
         {SOLAPAS.map(({ href, label, icon: Icon, exacta }) => {
           const activa = exacta ? pathname === href : pathname.startsWith(href);

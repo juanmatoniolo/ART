@@ -22,6 +22,7 @@ import { db } from "@/lib/firebase";
 import { useLiveNode } from "@/lib/dbCache";
 import { useSession } from "@/context/SessionContext";
 import { canUse } from "@/lib/roles";
+import { puedeVerPaciente } from "@/lib/coberturaRol";
 import { notify } from "@/lib/notify";
 import { singleFlight } from "@/lib/singleFlight";
 import { cerrarIngreso, moverIngreso, siglaCobertura, pacienteMov, movimientoCambios, asignarHC } from "@/lib/ingresoUnico";
@@ -99,6 +100,11 @@ function cambiosDistribucion() {
   return cambios;
 }
 
+/** Copia de un paciente sin datos personales (para roles que no ven su cobertura). */
+function ocultarPaciente(p) {
+  return { oculto: true, nombre: "", desde: p.desde || null, ingresoDesde: p.ingresoDesde || null, tipoIngreso: p.tipoIngreso || null };
+}
+
 export default function Habitaciones() {
   const { usuario } = useSession();
   const roles = usuario?.roles || [];
@@ -106,6 +112,8 @@ export default function Habitaciones() {
   const puedeOcupar = canUse(roles, ["MESA_ENTRADA", "RECEPCION", "ENFERMERO"]); // pacientes en camas
   // ROOT y SUPERROOT pasan canUse() siempre: editan, ocupan y borran movimientos. ART, OS y UTI solo ven.
   const puedeEstadisticas = canUse(roles, ["MESA_ENTRADA", "RECEPCION"]); // Admisión, ROOT y SUPERROOT
+  // Movimientos trae pacientes de todas las coberturas: ART, PAMI y OS no lo ven (ver lib/permissions.js)
+  const verMovimientos = canUse(roles, ["MESA_ENTRADA", "RECEPCION", "ENFERMERO", "UTI"]);
   const [nuevoAmbulatorio, setNuevoAmbulatorio] = useState(false);
   const quien = usuario?.nombre || usuario?.email || "sistema";
 
@@ -122,16 +130,25 @@ export default function Habitaciones() {
     return () => clearInterval(t);
   }, []);
 
-  const { sectores, habsPor, camasPor, camas } = useMemo(() => {
+  // ART, PAMI y OS solo ven los pacientes de su cobertura: los demás quedan como "Ocupada"
+  // sin datos (lib/coberturaRol.js). Admisión, Enfermería, UTI, ROOT y SUPERROOT ven todo.
+  const rolesClave = roles.join(",");
+  const { sectores, habsPor, camasPor, camas, historial } = useMemo(() => {
+    const rs = rolesClave ? rolesClave.split(",") : [];
+    const visible = (p) => (!p || puedeVerPaciente(rs, p) ? p : ocultarPaciente(p));
     const sectores = lista(data?.sectores).sort(byOrden);
     const habs = lista(data?.habs).sort(byOrden);
-    const camas = lista(data?.camas).sort(byOrden);
+    const camas = lista(data?.camas).map((c) => (c.paciente ? { ...c, paciente: visible(c.paciente) } : c)).sort(byOrden);
+    const historial = {};
+    for (const [camaId, regs] of Object.entries(data?.historial || {})) {
+      historial[camaId] = Object.fromEntries(Object.entries(regs || {}).map(([k, h]) => [k, { ...h, paciente: visible(h?.paciente) }]));
+    }
     const habsPor = {};
     for (const h of habs) (habsPor[h.sectorId] ||= []).push(h);
     const camasPor = {};
     for (const c of camas) (camasPor[c.habId] ||= []).push(c);
-    return { sectores, habsPor, camasPor, camas };
-  }, [data]);
+    return { sectores, habsPor, camasPor, camas, historial };
+  }, [data, rolesClave]);
 
   // Tipo (PISO/UTI) de cada cama, para el resumen
   const tipoCama = useMemo(() => {
@@ -301,7 +318,9 @@ export default function Habitaciones() {
       <div className={s.toolbar}>
         <div className={s.seg} role="group" aria-label="Vista">
           <button type="button" aria-pressed={vista === "croquis"} onClick={() => setVista("croquis")}><LayoutGrid size={15} aria-hidden /> Croquis</button>
-          <button type="button" aria-pressed={vista === "movimientos"} onClick={() => { setVista("movimientos"); setEditando(false); }}><ArrowLeftRight size={15} aria-hidden /> Movimientos</button>
+          {verMovimientos && (
+            <button type="button" aria-pressed={vista === "movimientos"} onClick={() => { setVista("movimientos"); setEditando(false); }}><ArrowLeftRight size={15} aria-hidden /> Movimientos</button>
+          )}
           {puedeEstadisticas && (
             <button type="button" aria-pressed={vista === "estadisticas"} onClick={() => { setVista("estadisticas"); setEditando(false); }}><BarChart3 size={15} aria-hidden /> Estadísticas</button>
           )}
@@ -327,7 +346,7 @@ export default function Habitaciones() {
         </div>
       </div>
 
-      {vista === "movimientos" && <Movimientos camas={camas} puedeOcupar={puedeOcupar} puedeBorrar={canUse(roles, [])} quien={quien} />}
+      {vista === "movimientos" && verMovimientos && <Movimientos camas={camas} puedeOcupar={puedeOcupar} puedeBorrar={canUse(roles, [])} quien={quien} />}
 
       {vista === "estadisticas" && puedeEstadisticas && (
         <EstadisticasCamas
@@ -526,8 +545,8 @@ export default function Habitaciones() {
           tipoCamaDe={tipoCama}
           camas={camas}
           destinos={destinos.filter((d) => d.id !== cama.id)}
-          historial={data?.historial?.[cama.id]}
-          historialTodo={data?.historial}
+          historial={historial[cama.id]}
+          historialTodo={historial}
           ahoraMs={ahoraMs}
           puedeOcupar={puedeOcupar}
           editando={editando}
@@ -710,11 +729,13 @@ function CamaModal({ cama, hab, ubicacion, tipo, tipoCamaDe, camas, destinos, hi
         {ocupada && p && (
           <div className={`${s.card} ${s.section}`}>
             <h3 className={s.sectionTitle}>Paciente</h3>
-            <div className={s.itemName}>{p.nombre}</div>
-            <div className={s.muted}>
-              {p.dni ? `DNI ${p.dni}` : p.documento || "Sin documento"} · {p.cobertura || p.origen}
-              {p.hc ? ` · HC ${p.hc}` : ""}
-            </div>
+            <div className={s.itemName}>{p.oculto ? "Paciente de otra cobertura" : p.nombre}</div>
+            {!p.oculto && (
+              <div className={s.muted}>
+                {p.dni ? `DNI ${p.dni}` : p.documento || "Sin documento"} · {p.cobertura || p.origen}
+                {p.hc ? ` · HC ${p.hc}` : ""}
+              </div>
+            )}
             {(p.medico || p.diagnostico) && (
               <div className={s.muted}>{[p.medico && `Médico: ${p.medico}`, p.diagnostico && `Dx: ${p.diagnostico}`].filter(Boolean).join(" · ")}</div>
             )}
@@ -838,7 +859,9 @@ function CamaModal({ cama, hab, ubicacion, tipo, tipoCamaDe, camas, destinos, hi
                 <ul className={s.hist}>
                   {hist.map((h) => (
                     <li key={h.id}>
-                      <b>{h.paciente?.nombre || "-"}</b> · {h.paciente?.dni ? `DNI ${h.paciente.dni}` : h.paciente?.documento || "Sin documento"} · {h.paciente?.cobertura || h.paciente?.origen || ""}
+                      {h.paciente?.oculto ? <b>Paciente de otra cobertura</b> : (
+                        <><b>{h.paciente?.nombre || "-"}</b> · {h.paciente?.dni ? `DNI ${h.paciente.dni}` : h.paciente?.documento || "Sin documento"} · {h.paciente?.cobertura || h.paciente?.origen || ""}</>
+                      )}
                       <div className={s.muted}>
                         Entrada {fecha(h.desde)} · Salida {fecha(h.hasta)} ({textoDias(diasCorridos(h.desde, h.hasta))}) · {h.motivo === "traslado" ? `traslado a ${h.destino}` : "egreso"}: {h.egresoPor || "-"}
                       </div>

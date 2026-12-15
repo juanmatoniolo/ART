@@ -468,3 +468,30 @@
 .homeActive {
   background: rgba(111, 161, 123, 0.14);
 }
+
+/* Engranaje con texto (ej. "Opciones" en Admisión y Enfermería) */
+.labelButton {
+  width: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0 0.8rem;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.labelButtonActive {
+  background: rgba(111, 161, 123, 0.2);
+  color: #fff;
+}
+
+@media (max-width: 479px) {
+  .labelButton {
+    width: 44px;
+    padding: 0;
+    justify-content: center;
+  }
+  .labelButton span {
+    display: none;
+  }
+}

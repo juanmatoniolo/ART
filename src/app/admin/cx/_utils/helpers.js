@@ -13,16 +13,17 @@ export const DOCTORES = [
 
 /* ✅ ART actualizada */
 export const ART_LIST = [
-  "Asociart",
+  "ASOCIART",
   "COMFYE",
-  "Federacion patronal AP",
-  "Federacion patronal ART",
+  "FEDERACION PATRONAL AP",
+  "FEDERACION PATRONAL ART",
   "IAPS AP",
   "IAPS ART",
-  "La segunda ART",
-  "La segunda personas",
-  "Medicar work",
-  "Victoria seguros",
+  "LA SEGUNDA ART",
+  "LA SEGUNDA PERSONAS",
+  "MEDICAR WORK",
+  "VICTORIA SEGUROS",
+  "RECONQUISTA ART",
   "OTRA",
 ];
 

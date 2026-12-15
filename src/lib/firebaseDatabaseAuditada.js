@@ -5,29 +5,34 @@
 // No importar este archivo directamente: usar "firebase/database".
 import * as RTDB from "@firebase/database";
 import { auditar, registrarDirecto, rutaDeRef, seAudita, unirRutas } from "./auditoria";
+import { aMayusculas, aMayusculasUpdate } from "./mayusculas";
+// Además pasa a MAYÚSCULAS los datos de texto de los pacientes (lib/mayusculas.js).
 
 export * from "@firebase/database";
 
 const raizDe = (r) => r?.root;
 
-export function set(r, valor) {
+export function set(r, valorOriginal) {
   const ruta = rutaDeRef(r);
+  const valor = aMayusculas(ruta, valorOriginal);
   return auditar({
     raiz: raizDe(r), accion: valor === null ? "borrar" : "reemplazar", ruta,
     cambios: [{ ruta, valor }], ejecutar: () => RTDB.set(r, valor),
   });
 }
 
-export function setWithPriority(r, valor, prioridad) {
+export function setWithPriority(r, valorOriginal, prioridad) {
   const ruta = rutaDeRef(r);
+  const valor = aMayusculas(ruta, valorOriginal);
   return auditar({
     raiz: raizDe(r), accion: "reemplazar", ruta,
     cambios: [{ ruta, valor }], ejecutar: () => RTDB.setWithPriority(r, valor, prioridad),
   });
 }
 
-export function update(r, valores) {
+export function update(r, valoresOriginales) {
   const ruta = rutaDeRef(r);
+  const valores = aMayusculasUpdate(ruta, valoresOriginales);
   const cambios = Object.entries(valores || {}).map(([k, v]) => ({ ruta: unirRutas(ruta, k), valor: v }));
   return auditar({ raiz: raizDe(r), accion: "editar", ruta, cambios, ejecutar: () => RTDB.update(r, valores) });
 }
@@ -41,10 +46,11 @@ export function remove(r) {
 }
 
 // push(ref) sin valor solo genera la clave (no escribe). push(ref, valor) es un alta.
-export function push(r, valor) {
-  if (valor === undefined) return RTDB.push(r);
+export function push(r, valorOriginal) {
+  if (valorOriginal === undefined) return RTDB.push(r);
   const nueva = RTDB.push(r); // clave nueva, sin escribir
   const ruta = rutaDeRef(nueva);
+  const valor = aMayusculas(ruta, valorOriginal);
   const p = auditar({
     raiz: raizDe(r), accion: "alta", ruta,
     cambios: [{ ruta, valor }], leerAntes: false, ejecutar: () => RTDB.set(nueva, valor),

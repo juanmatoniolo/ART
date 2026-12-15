@@ -191,6 +191,22 @@ export default function IngresoForm({ cama = null, camasOcupadas = [], onGuardad
     }
   };
 
+  // Sugerencia al escribir apellido y nombre: usa ese paciente (DNI, HC y datos) sin perder la cobertura
+  // ni lo ya cargado del ingreso (ver components/SugerenciasPaciente).
+  const usarSugerencia = async (g) => {
+    setF((p) => ({ ...p, ...camposDesdeFicha(g, tipoHC) }));
+    setElegido((e) => ({ texto: [`${g.apellido} ${g.nombre}`.trim(), g.dni && `DNI ${g.dni}`, hcTexto(g)].filter(Boolean).join(" · "), origen: e?.origen || null }));
+    if (g.dni) previaHC(g.dni, tipoHC);
+    if (g.dni) {
+      try {
+        const r = await buscarPorDni(g.dni);
+        setDuplicados(r.length ? r : null);
+      } catch {
+        /* sin acceso */
+      }
+    }
+  };
+
   // Al escribir el DNI: trae lo que haya (padrón general e historias clínicas) y avisa si ya está cargado
   const alSalirDelDni = async () => {
     if (!tieneDni(f)) return;
@@ -345,7 +361,7 @@ export default function IngresoForm({ cama = null, camasOcupadas = [], onGuardad
               </div>
             )}
             <PacienteCampos f={f} setF={setF} errores={errores} coberturaOriginal={elegido?.origen?.cobertura || ""}
-              siniestros={siniestros} onDocumentoBlur={alSalirDelDni} onCobertura={alCambiarCobertura}>
+              siniestros={siniestros} onDocumentoBlur={alSalirDelDni} onCobertura={alCambiarCobertura} onSugerencia={usarSugerencia}>
               {aviso && <div className={s.notice}>{aviso}</div>}
               {duplicados && !elegido?.origen && (
                 <div className={s.results}>

@@ -96,7 +96,8 @@ export default function FormularioCX({
 
   /* ART select */
   const artValue = canonART ? form?.[canonART] || "" : "";
-  const artSelectValue = ART_LIST.includes(artValue) ? artValue : artValue ? "OTRA" : "";
+  const artMayus = String(artValue || "").trim().toUpperCase();
+  const artSelectValue = ART_LIST.includes(artMayus) ? artMayus : artValue ? "OTRA" : "";
   const isOtraArt = artSelectValue === "OTRA" || artValue?.toUpperCase().includes("PAMI");
 
   const handleDNIChange = (e) => {

@@ -1,4 +1,5 @@
 "use client";
+import SugerenciasPaciente from "@/components/SugerenciasPaciente/SugerenciasPaciente";
 import { getShared } from "@/lib/dbCache";
 import { singleFlight } from "@/lib/singleFlight";
 import { notify } from "@/lib/notify";
@@ -35,17 +36,17 @@ const PRESTADOR_CONST = {
 };
 
 const ART_OPTIONS = [
-  "Asociart",
+  "ASOCIART",
   "COMFYE",
-  "Federacion patronal AP",
-  "Federacion patronal ART",
+  "FEDERACION PATRONAL AP",
+  "FEDERACION PATRONAL ART",
   "IAPS AP",
   "IAPS ART",
-  "La segunda ART",
-  "La segunda personas",
-  "Medicar work",
-  "Victoria seguros",
-  "Reconquista ART",
+  "LA SEGUNDA ART",
+  "LA SEGUNDA PERSONAS",
+  "MEDICAR WORK",
+  "VICTORIA SEGUROS",
+  "RECONQUISTA ART",
 ];
 
 // --- Helpers de fecha ---
@@ -913,6 +914,18 @@ export default function SiniestroPage() {
                     )}
                     <div className={styles.grid}>
                       <div className={styles.field}>
+                        <label className={styles.label}>DNI / CUIL (primero)</label>
+                        <input
+                          className={cx(styles.input, errors.trabajadorDni && styles.inputError)}
+                          value={form.trabajadorDni}
+                          onChange={onChange("trabajadorDni")}
+                          onBlur={onBlurTrabajadorDni}
+                          inputMode="numeric"
+                          placeholder="DNI o CUIL"
+                        />
+                        {errors.trabajadorDni && <div className={styles.errorText}>{errors.trabajadorDni}</div>}
+                      </div>
+                      <div className={styles.field}>
                         <label className={styles.label}>Apellido</label>
                         <input
                           className={styles.input}
@@ -930,17 +943,10 @@ export default function SiniestroPage() {
                           placeholder="Nombre"
                         />
                       </div>
-                      <div className={styles.field}>
-                        <label className={styles.label}>DNI / CUIL</label>
-                        <input
-                          className={cx(styles.input, errors.trabajadorDni && styles.inputError)}
-                          value={form.trabajadorDni}
-                          onChange={onChange("trabajadorDni")}
-                          onBlur={onBlurTrabajadorDni}
-                          inputMode="numeric"
-                          placeholder="DNI o CUIL"
-                        />
-                        {errors.trabajadorDni && <div className={styles.errorText}>{errors.trabajadorDni}</div>}
+                      {/* Pacientes que ya existen con ese nombre (DNI y HC): para no duplicar */}
+                      <div className={styles.fieldFull}>
+                        <SugerenciasPaciente activo={autorizado && !editingId && !persona} apellido={form.trabajadorApellido} nombre={form.trabajadorNombre} dni={form.trabajadorDni}
+                          onElegir={(g) => elegirPersona({ ...(g.persona || {}), id: g.dni, dni: g.dni, apellido: g.apellido, nombre: g.nombre, hcPiso: g.hcPiso[0] || "", hcUti: g.hcUti[0] || "" })} />
                       </div>
 
                       <div className={styles.field}>

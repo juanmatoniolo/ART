@@ -9,16 +9,16 @@ import styles from './datosPaciente.module.css';
 const FIREBASE_URL = DB_URL;
 
 const ART_OPTIONS = [
-  'Asociart',
+  'ASOCIART',
   'COMFYE',
-  'Federacion patronal AP',
-  'Federacion patronal ART',
+  'FEDERACION PATRONAL AP',
+  'FEDERACION PATRONAL ART',
   'IAPS AP',
   'IAPS ART',
-  'La segunda ART',
-  'La segunda personas',
-  'Medicar work',
-  'Victoria seguros',
+  'LA SEGUNDA ART',
+  'LA SEGUNDA PERSONAS',
+  'MEDICAR WORK',
+  'VICTORIA SEGUROS',
 ];
 
 const onlyDigits = (s) => (s ?? '').replace(/\D/g, '');
@@ -136,7 +136,7 @@ export default function DatosPaciente({
       pacienteId: pac.id,
       nombreCompleto,
       dni: dniFormateado,
-      artSeguro: art.nombre || '',
+      artSeguro: (art.nombre || '').toUpperCase(),
       nroSiniestro: art.nroSiniestro || '',
     }));
 
@@ -158,7 +158,7 @@ export default function DatosPaciente({
   const seguroEsDeLista = useMemo(() => {
     const v = (paciente.artSeguro || '').trim();
     if (!v) return true;
-    return ART_OPTIONS.includes(v);
+    return ART_OPTIONS.includes(v.toUpperCase());
   }, [paciente.artSeguro]);
 
   useEffect(() => {
@@ -242,7 +242,7 @@ export default function DatosPaciente({
     onActualizarDatos();
   };
 
-  const selectValue = showCustomInput ? 'Otro' : (paciente.artSeguro || '');
+  const selectValue = showCustomInput ? 'Otro' : (paciente.artSeguro || '').toUpperCase();
 
   return (
     <section className={styles.container} aria-label="Datos del paciente">

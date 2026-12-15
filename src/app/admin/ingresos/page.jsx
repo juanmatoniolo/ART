@@ -1,4 +1,6 @@
 "use client";
+import SugerenciasPaciente from "@/components/SugerenciasPaciente/SugerenciasPaciente";
+import { camposIngresoDesdeFicha } from "@/lib/buscadorGeneral";
 import { getShared } from "@/lib/dbCache";
 import HcLookupPanel from "@/components/HcBuscador/HcLookupPanel";
 import { mismoDni, dniBuscable, dniCanon } from "@/lib/dni";
@@ -135,6 +137,8 @@ function IngresosPageInner() {
 
   const calcularProximoNumeroHC = async (tipo) => { const isUti = tipo === "UTI"; const hcPath = isUti ? HC_UTI_PATH : HC_PATH; const counterPath = isUti ? COUNTER_UTI_PATH : COUNTER_GENERAL_PATH; const [snapHC, snapCounter] = await Promise.all([getShared(hcPath), get(child(ref(db), counterPath))]); let maxReal = 0; if (snapHC.exists()) { for (const item of Object.values(snapHC.val())) { const n = parseHCNumber(item); if (Number.isFinite(n) && n > maxReal) maxReal = n; } } const counterVal = snapCounter.exists() ? Number(snapCounter.val() || 0) : 0; return Math.max(maxReal, counterVal) + 1; };
   const lookupDniInHC = async (dniDigits, tipo) => { if (!dniDigits || !dniBuscable(dniDigits)) return; const tipoNorm = tipo === "UTI" ? "UTI" : "PISO"; const cacheKey = `${tipoNorm}::${dniDigits}`; if (lastLookupDniRef.current === cacheKey) return; lastLookupDniRef.current = cacheKey; setHcLookup({ loading: true, searched: false, dni: dniDigits, tipo: tipoNorm, match: null, nextNumber: null, loadingNext: false, }); try { const hcPath = tipoNorm === "UTI" ? HC_UTI_PATH : HC_PATH; const snap = await getShared(hcPath); const matchesDni = (itemDniRaw) => mismoDni(itemDniRaw, dniDigits); let match = null; if (snap.exists()) { for (const [id, v] of Object.entries(snap.val())) { if (matchesDni(v.dni || v.documento)) { match = { id, tipo: tipoNorm, nombre_apellido: v.nombre_apellido || v.nombre || "", dni: v.dni || v.documento || "", historia_clinica: v.historia_clinica || v.historia_clinica_1 || "", }; break; } } } setHcLookup({ loading: false, searched: true, dni: dniDigits, tipo: tipoNorm, match, nextNumber: null, loadingNext: !match, }); if (!match) { try { const next = await calcularProximoNumeroHC(tipoNorm); setHcLookup((prev) => ({ ...prev, nextNumber: next, loadingNext: false, })); } catch (err) { console.error("Error calculando próximo HC:", err); setHcLookup((prev) => ({ ...prev, loadingNext: false })); } } } catch (err) { console.error("Error buscando DNI en HC:", err); setHcLookup({ loading: false, searched: true, dni: dniDigits, tipo: tipoNorm, match: null, nextNumber: null, loadingNext: false, }); } };
+  // Sugerencia por nombre (components/SugerenciasPaciente): trae DNI, HC y datos del paciente ya cargado
+  const usarFichaGeneral = (g) => { const cambios = camposIngresoDesdeFicha(g, form.tipoIngreso); setForm((p) => ({ ...p, ...cambios })); notify.info(`Se usaron los datos de ${g.apellido} ${g.nombre}${cambios.historiaClinica ? ` (HC N° ${cambios.historiaClinica})` : ""}.`); const digits = onlyDigits(cambios.trabajadorDni); if (dniBuscable(digits)) { lastLookupDniRef.current = ""; lookupDniInHC(digits, form.tipoIngreso); } };
   const onBlurTrabajadorDni = () => { const formatted = formatIdField(form.trabajadorDni); setForm((p) => ({ ...p, trabajadorDni: formatted })); const digits = onlyDigits(formatted); if (dniBuscable(digits)) lookupDniInHC(digits, form.tipoIngreso); };
   const forceLookupDni = () => { const digits = onlyDigits(form.trabajadorDni); if (!dniBuscable(digits)) { notify("Ingresá el DNI (6 a 8 dígitos) o el CUIL"); return; } lastLookupDniRef.current = ""; lookupDniInHC(digits, form.tipoIngreso); };
   const aplicarHistoriaClinica = (hc) => { if (!hc) return; const { apellido, nombre } = splitNombreCompleto(hc.nombre_apellido || ""); const hcNum = String(hc.historia_clinica || "").trim(); setForm((p) => ({ ...p, trabajadorApellido: apellido || p.trabajadorApellido, trabajadorNombre: nombre || p.trabajadorNombre, trabajadorDni: hc.dni ? formatIdField(hc.dni) : p.trabajadorDni, historiaClinica: hcNum || p.historiaClinica, })); };
@@ -403,8 +407,7 @@ function IngresosPageInner() {
                   {currentStep === 2 && (
                     <Section title="👤 Paciente" subtitle="Datos personales y cobertura">
                       <div className={styles.grid}>
-                        <div className={styles.field}><label className={styles.label}>Apellido</label><input className={styles.input} value={form.trabajadorApellido} onChange={onChange("trabajadorApellido")} placeholder="Apellido" /></div>
-                        <div className={styles.field}><label className={styles.label}>Nombre</label><input className={styles.input} value={form.trabajadorNombre} onChange={onChange("trabajadorNombre")} placeholder="Nombre" /></div>
+                        {/* Primero el DNI: al salir del campo busca la HC y si ya hay un ingreso */}
                         <div className={styles.fieldFull}>
                           <label className={styles.label}>DNI <span style={{ color: "#ef4444" }}>*</span></label>
                           <div className={styles.dniRow}>
@@ -413,6 +416,12 @@ function IngresosPageInner() {
                           </div>
                           {errors.trabajadorDni && (<div className={styles.errorText}>{errors.trabajadorDni}</div>)}
                           <AvisoIngresoDuplicado dni={form.trabajadorDni} excluirId={editingId || createdId} onAbrir={handleEditPaciente} />
+                        </div>
+                        <div className={styles.field}><label className={styles.label}>Apellido</label><input className={styles.input} value={form.trabajadorApellido} onChange={onChange("trabajadorApellido")} placeholder="Apellido" /></div>
+                        <div className={styles.field}><label className={styles.label}>Nombre</label><input className={styles.input} value={form.trabajadorNombre} onChange={onChange("trabajadorNombre")} placeholder="Nombre" /></div>
+                        <div className={styles.fieldFull}>
+                          {/* Pacientes que ya existen con ese nombre (DNI y HC): para no duplicar la HC */}
+                          <SugerenciasPaciente activo={!editingId} apellido={form.trabajadorApellido} nombre={form.trabajadorNombre} dni={form.trabajadorDni} onElegir={usarFichaGeneral} />
                         </div>
                       </div>
 

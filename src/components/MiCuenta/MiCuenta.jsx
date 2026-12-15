@@ -215,7 +215,7 @@ export default function MiCuenta() {
   );
 }
 
-function CambiarClave({ email }) {
+export function CambiarClave({ email }) {
   const [actual, setActual] = useState("");
   const [nueva, setNueva] = useState("");
   const [repetir, setRepetir] = useState("");

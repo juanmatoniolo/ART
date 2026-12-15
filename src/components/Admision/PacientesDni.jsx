@@ -15,6 +15,7 @@ import { personaId, sincronizarPacienteCoberturaSilencioso, coberturasActivas } 
 import { notify } from "@/lib/notify";
 import { singleFlight } from "@/lib/singleFlight";
 import BuscadorPersona from "./BuscadorPersona";
+import SugerenciasPaciente from "@/components/SugerenciasPaciente/SugerenciasPaciente";
 import FechaInput from "@/components/FechaInput/FechaInput";
 import s from "./admision.module.css";
 
@@ -169,13 +170,18 @@ export default function PacientesDni({ tipo }) {
             </div>
           )}
           <div className={s.grid}>
-            <label className={`${s.field} ${s.full}`}>Apellido y nombre *
-              <input className={s.input} value={form.nombreCompleto} onChange={set("nombreCompleto")} placeholder="APELLIDO Nombre" />
-            </label>
-            <label className={s.field}>DNI *
+            <label className={s.field}>DNI * (primero)
               <input className={s.input} inputMode="numeric" value={form.dni} disabled={Boolean(editKey)} onBlur={onBlurDni}
                 onChange={(e) => setForm((f) => ({ ...f, dni: e.target.value.replace(/\D/g, "").slice(0, 11) }))} />
             </label>
+            <label className={`${s.field} ${s.full}`}>Apellido y nombre *
+              <input className={s.input} value={form.nombreCompleto} onChange={set("nombreCompleto")} placeholder="APELLIDO Nombre" />
+            </label>
+            {/* Pacientes que ya existen con ese nombre (DNI y HC): para no duplicar */}
+            <div className={`${s.field} ${s.full}`}>
+              <SugerenciasPaciente activo={!editKey} apellido={form.nombreCompleto} dni={form.dni}
+                onElegir={(g) => usarPersona({ ...(g.persona || {}), id: g.dni, dni: g.dni, apellido: g.apellido, nombre: g.nombre, hcPiso: g.hcPiso[0] || "", hcUti: g.hcUti[0] || "" })} />
+            </div>
             {cfg.obraSocial && (
               <label className={s.field}>Obra social
                 <input className={s.input} value={form.obraSocial} onChange={set("obraSocial")} />

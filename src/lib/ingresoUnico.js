@@ -38,8 +38,8 @@ export const PRESTADOR = {
 
 // Mismas opciones que /Siniestro
 export const ART_OPTIONS = [
-  "Asociart", "COMFYE", "Federacion patronal AP", "Federacion patronal ART", "IAPS AP", "IAPS ART",
-  "La segunda ART", "La segunda personas", "Medicar work", "Victoria seguros", "Reconquista ART",
+  "ASOCIART", "COMFYE", "FEDERACION PATRONAL AP", "FEDERACION PATRONAL ART", "IAPS AP", "IAPS ART",
+  "LA SEGUNDA ART", "LA SEGUNDA PERSONAS", "MEDICAR WORK", "VICTORIA SEGUROS", "RECONQUISTA ART",
 ];
 
 export const COBERTURAS = [

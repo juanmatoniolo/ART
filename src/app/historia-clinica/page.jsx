@@ -5,6 +5,8 @@ import { useSession } from "@/context/SessionContext";
 import { canUse } from "@/lib/roles";
 import { singleFlight } from "@/lib/singleFlight";
 import { notify } from "@/lib/notify";
+import { mismoDni, dniCanon } from "@/lib/dni";
+import SugerenciasPaciente from "@/components/SugerenciasPaciente/SugerenciasPaciente";
 
 import { useEffect, useMemo, useState } from "react";
 import { ref, onValue, push, set, update, runTransaction } from "firebase/database";
@@ -226,6 +228,23 @@ export default function HistoriasClinicasPage() {
     return String(reserved);
   };
 
+  // Antes de crear: el DNI no puede tener ya una HC del mismo tipo (evita HC duplicadas)
+  const hcDelDni = (lista, dni) => lista.find((h) => mismoDni(h.dni, dni));
+  const avisarExistente = (h, tipo) => {
+    notify.error(`El DNI ${h.dni} ya tiene la HC ${tipo} N° ${h.historia_clinica} (${h.nombre_apellido}). No se crea otra.`);
+    setSearchField("all");
+    setSearchTerm(String(h.historia_clinica || h.dni));
+  };
+  // "Es este" en las sugerencias por nombre: muestra su HC en la tabla en lugar de crear otra
+  const verPacienteExistente = (g, tipo) => {
+    const lista = tipo === "UTI" ? g.hcUti : g.hcPiso;
+    setSearchField("all");
+    setSearchTerm(lista[0] || g.dni || `${g.apellido} ${g.nombre}`.trim());
+    if (tipo === "UTI") setFormUti({ nombre_apellido: "", dni: "" });
+    else setFormGeneral({ nombre_apellido: "", dni: "" });
+    notify.info(lista.length ? `Ya tiene la HC ${tipo === "UTI" ? "UTI" : "de piso"} N° ${lista.join(" / ")}: usá esa.` : `No tiene HC ${tipo === "UTI" ? "UTI" : "de piso"}: cargá su DNI (${g.dni || "sin DNI"}) y creala.`);
+  };
+
   const handleCreateGeneral = async (e) => {
     e.preventDefault();
     if (!isLogged) return;
@@ -234,6 +253,8 @@ export default function HistoriasClinicasPage() {
       notify("Nombre y DNI son obligatorios");
       return;
     }
+    const yaGeneral = hcDelDni(historiasGeneral, formGeneral.dni);
+    if (yaGeneral) return avisarExistente(yaGeneral, "de piso");
 
     setSubmitting(true);
 
@@ -246,7 +267,7 @@ export default function HistoriasClinicasPage() {
 
       await set(newRef, {
         nombre_apellido: formGeneral.nombre_apellido.trim(),
-        dni: formGeneral.dni.trim(),
+        dni: dniCanon(formGeneral.dni) || formGeneral.dni.trim(),
         historia_clinica: newNumber,
         alertas: [],
         createdBy: currentUser.user,
@@ -274,6 +295,8 @@ export default function HistoriasClinicasPage() {
       notify("Nombre y DNI son obligatorios");
       return;
     }
+    const yaUti = hcDelDni(historiasUti, formUti.dni);
+    if (yaUti) return avisarExistente(yaUti, "UTI");
 
     setSubmitting(true);
 
@@ -286,7 +309,7 @@ export default function HistoriasClinicasPage() {
 
       await set(newRef, {
         nombre: formUti.nombre_apellido.trim(),
-        documento: formUti.dni.trim(),
+        documento: dniCanon(formUti.dni) || formUti.dni.trim(),
         historia_clinica_1: newNumber,
         alertas: [],
         createdBy: currentUser.user,
@@ -457,22 +480,7 @@ export default function HistoriasClinicasPage() {
             <form onSubmit={singleFlight("app/historia-clinica/page:handleCreateGeneral", handleCreateGeneral)} className={styles.formGrid}>
               <input
                 type="text"
-                placeholder="Nombre y apellido"
-                value={formGeneral.nombre_apellido}
-                onChange={(e) =>
-                  setFormGeneral((prev) => ({
-                    ...prev,
-                    nombre_apellido: e.target.value,
-                  }))
-                }
-                className={styles.formInput}
-                disabled={submitting}
-                required
-              />
-
-              <input
-                type="text"
-                placeholder="DNI"
+                placeholder="DNI (primero)"
                 value={formGeneral.dni}
                 onChange={(e) =>
                   setFormGeneral((prev) => ({
@@ -482,6 +490,21 @@ export default function HistoriasClinicasPage() {
                 }
                 className={`${styles.formInput} ${styles.centerInput}`}
                 inputMode="numeric"
+                disabled={submitting}
+                required
+              />
+
+              <input
+                type="text"
+                placeholder="Nombre y apellido"
+                value={formGeneral.nombre_apellido}
+                onChange={(e) =>
+                  setFormGeneral((prev) => ({
+                    ...prev,
+                    nombre_apellido: e.target.value,
+                  }))
+                }
+                className={styles.formInput}
                 disabled={submitting}
                 required
               />
@@ -502,6 +525,14 @@ export default function HistoriasClinicasPage() {
                 {submitting ? "Guardando..." : `Agregar HC ${nextGeneralNumber}`}
               </button>
             </form>
+            {/* Antes de crear: avisa si el DNI ya tiene HC y muestra pacientes con el mismo nombre */}
+            {formGeneral.dni.length >= 6 && hcDelDni(historiasGeneral, formGeneral.dni) && (
+              <div className={styles.hcExiste} role="alert">
+                Este DNI ya tiene la HC N° {hcDelDni(historiasGeneral, formGeneral.dni).historia_clinica} ({hcDelDni(historiasGeneral, formGeneral.dni).nombre_apellido}). No hace falta crear otra.
+              </div>
+            )}
+            <SugerenciasPaciente apellido={formGeneral.nombre_apellido} dni={formGeneral.dni} onElegir={(g) => verPacienteExistente(g, "PISO")}
+              texto="Ya hay pacientes con ese nombre. Si es uno de estos, tocá &quot;Es este&quot; para ver su HC en lugar de crear otra:" />
           </div>
         )}
 
@@ -510,6 +541,22 @@ export default function HistoriasClinicasPage() {
             <h2 className={styles.formTitle}>Nueva historia clínica UTI</h2>
 
             <form onSubmit={singleFlight("app/historia-clinica/page:handleCreateUti", handleCreateUti)} className={styles.formGrid}>
+              <input
+                type="text"
+                placeholder="DNI (primero)"
+                value={formUti.dni}
+                onChange={(e) =>
+                  setFormUti((prev) => ({
+                    ...prev,
+                    dni: e.target.value.replace(/\D/g, ""),
+                  }))
+                }
+                className={`${styles.formInput} ${styles.centerInput}`}
+                inputMode="numeric"
+                disabled={submitting}
+                required
+              />
+
               <input
                 type="text"
                 placeholder="Nombre y apellido"
@@ -521,22 +568,6 @@ export default function HistoriasClinicasPage() {
                   }))
                 }
                 className={styles.formInput}
-                disabled={submitting}
-                required
-              />
-
-              <input
-                type="text"
-                placeholder="DNI"
-                value={formUti.dni}
-                onChange={(e) =>
-                  setFormUti((prev) => ({
-                    ...prev,
-                    dni: e.target.value.replace(/\D/g, ""),
-                  }))
-                }
-                className={`${styles.formInput} ${styles.centerInput}`}
-                inputMode="numeric"
                 disabled={submitting}
                 required
               />
@@ -557,6 +588,14 @@ export default function HistoriasClinicasPage() {
                 {submitting ? "Guardando..." : `Agregar HC UTI ${nextUtiNumber}`}
               </button>
             </form>
+            {/* Antes de crear: avisa si el DNI ya tiene HC y muestra pacientes con el mismo nombre */}
+            {formUti.dni.length >= 6 && hcDelDni(historiasUti, formUti.dni) && (
+              <div className={styles.hcExiste} role="alert">
+                Este DNI ya tiene la HC N° {hcDelDni(historiasUti, formUti.dni).historia_clinica} ({hcDelDni(historiasUti, formUti.dni).nombre_apellido}). No hace falta crear otra.
+              </div>
+            )}
+            <SugerenciasPaciente apellido={formUti.nombre_apellido} dni={formUti.dni} onElegir={(g) => verPacienteExistente(g, "UTI")}
+              texto="Ya hay pacientes con ese nombre. Si es uno de estos, tocá &quot;Es este&quot; para ver su HC en lugar de crear otra:" />
           </div>
         )}
 

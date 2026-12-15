@@ -5,6 +5,7 @@ import { useSession } from "@/context/SessionContext";
 import { canUse } from "@/lib/roles";
 import { singleFlight } from "@/lib/singleFlight";
 import { notify } from "@/lib/notify";
+import { mismoDni } from "@/lib/dni";
 
 import { useEffect, useMemo, useState } from "react";
 import { ref, onValue, push, set, update, runTransaction } from "firebase/database";
@@ -180,6 +181,12 @@ export default function HistoriasClinicasPage() {
       notify("Nombre y DNI son obligatorios");
       return;
     }
+    // El DNI no puede tener ya una HC de piso (evita duplicadas)
+    const yaTiene = historiasGeneral.find((h) => mismoDni(h.dni || h.documento, formGeneral.dni));
+    if (yaTiene) {
+      notify.error(`El DNI ${formGeneral.dni} ya tiene la HC de piso N° ${yaTiene.historia_clinica || yaTiene.historia_clinica_1} (${yaTiene.nombre_apellido || yaTiene.nombre}). No se crea otra.`);
+      return;
+    }
     setSubmitting(true);
     try {
       let newNumber = await getNextHistoryNumber(COUNTER_GENERAL_PATH);
@@ -212,6 +219,12 @@ export default function HistoriasClinicasPage() {
     if (!isLogged) return;
     if (!formUti.nombre_apellido.trim() || !formUti.dni.trim()) {
       notify("Nombre y DNI son obligatorios");
+      return;
+    }
+    // El DNI no puede tener ya una HC UTI (evita duplicadas)
+    const yaTiene = historiasUti.find((h) => mismoDni(h.dni || h.documento, formUti.dni));
+    if (yaTiene) {
+      notify.error(`El DNI ${formUti.dni} ya tiene la HC UTI N° ${yaTiene.historia_clinica || yaTiene.historia_clinica_1} (${yaTiene.nombre_apellido || yaTiene.nombre}). No se crea otra.`);
       return;
     }
     setSubmitting(true);

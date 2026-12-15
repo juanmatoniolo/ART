@@ -1,4 +1,5 @@
 "use client";
+import { aMayusculasUpdate } from "@/lib/mayusculas";
 import { onSharedValue } from "@/lib/dbCache";
 import { singleFlight } from "@/lib/singleFlight";
 import { notify } from "@/lib/notify";
@@ -621,7 +622,7 @@ export default function PacientesPage() {
       await fetch(`${FIREBASE_URL}/pacientes/${principalId}.json`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(nuevoData),
+        body: JSON.stringify(aMayusculasUpdate(`pacientes/${principalId}`, nuevoData)),
       });
       await Promise.all(secundarios.map((sec) => fetch(`${FIREBASE_URL}/pacientes/${sec.id}.json`, { method: "DELETE" })));
       // Las atenciones de los fusionados no se borran: quedan marcadas como eliminadas

@@ -22,6 +22,7 @@ import styles from "./AppShell.module.css";
  * @param {Function} [canAccess]  (usuario) => boolean. Si se pasa, reemplaza a allowedRoles.
  * @param {string}   [homeHref]   Destino de "Inicio" (por defecto basePath).
  * @param {string|null} [settingsHref] Ruta de configuración; null la oculta.
+ * @param {string}   [settingsLabel] Texto junto al engranaje (ej. "Opciones"); sin texto es solo el ícono.
  */
 export default function AppShell({ allowedRoles = "*", canAccess, ...props }) {
   return (
@@ -36,6 +37,7 @@ function Shell({
   navItems,
   homeHref = basePath,
   settingsHref = `${basePath}/configuracion`,
+  settingsLabel,
   children,
 }) {
   const router = useRouter();
@@ -166,12 +168,13 @@ function Shell({
           <CambiarRol />
           {settingsHref && (
             <button
-              className={styles.iconButton}
+              className={`${styles.iconButton} ${settingsLabel ? styles.labelButton : ""} ${pathname === settingsHref ? styles.labelButtonActive : ""}`}
               onClick={() => router.push(settingsHref)}
-              title="Mi cuenta y configuración"
-              aria-label="Mi cuenta y configuración"
+              title={settingsLabel ? `${settingsLabel}: cómo funciona cada solapa y cambiar la contraseña` : "Mi cuenta y configuración"}
+              aria-label={settingsLabel || "Mi cuenta y configuración"}
             >
               <Settings size={20} />
+              {settingsLabel && <span>{settingsLabel}</span>}
             </button>
           )}
           <button
@@ -238,7 +241,7 @@ function Shell({
           {settingsHref && (
             <Link href={settingsHref} className={styles.mobileNavLink}>
               <Settings size={20} aria-hidden />
-              <span>Configuración</span>
+              <span>{settingsLabel || "Configuración"}</span>
             </Link>
           )}
           <button className={styles.mobileNavLink} onClick={cerrarSesion}>

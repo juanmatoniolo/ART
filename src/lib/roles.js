@@ -34,9 +34,19 @@ export const ROLES = [
     id: "ADMINISTRADOR",
     label: "ART",
     legacy: "ADMINISTRADOR",
-    desc: "Ingresos, PAMI, CX, comunicador ART, pacientes e historias clínicas.",
+    desc: "Pacientes ART: siniestros, ingresos, CX, comunicador ART e historias clínicas.",
     panel: "Panel ART",
     home: "/administrador",
+  },
+  {
+    // Rol aparte desde 2026-12-15 (antes PAMI lo manejaba el rol ART). Usa las pantallas PAMI
+    // del panel /administrador; el layout le muestra y le deja abrir solo lo de PAMI.
+    id: "PAMI",
+    label: "PAMI",
+    legacy: "PAMI",
+    desc: "Pacientes PAMI: fichas, OP, internaciones, cirugías, oncoplan y presupuestos.",
+    panel: "PAMI",
+    home: "/administrador/pami",
   },
   {
     id: "FARMACIA",
@@ -83,7 +93,7 @@ export const ROLES = [
     id: "MESA_ENTRADA",
     label: "Mesa de entrada",
     legacy: "MESA_ENTRADA",
-    desc: "Admisión: siniestros ART, ingresos, pacientes PAMI y OS, y habitaciones.",
+    desc: "Admisión: ve y carga pacientes de todas las coberturas (ART, PAMI, OS y privados), internaciones y habitaciones.",
     panel: "Admisión",
     home: "/admision/siniestros",
   },
@@ -129,15 +139,15 @@ export function rolesFromMap(map) {
 // Áreas de la app y qué roles pueden entrar. SUPERROOT (ROOT) y ROOT (ADM) entran a todas.
 export const AREAS = {
   "/admin": ["ADM"],
-  "/administrador": ["ADMINISTRADOR"],
+  "/administrador": ["ADMINISTRADOR", "PAMI"],
   "/farmacia": ["FARMACIA"],
-  "/historia-clinica": ["RECEPCION", "ADMINISTRADOR"],
+  "/historia-clinica": ["RECEPCION", "ADMINISTRADOR", "PAMI"],
   "/admision": ["MESA_ENTRADA", "RECEPCION"],
   "/enfermeria": ["ENFERMERO"],
   "/uti": ["UTI"],
   "/foja": ["MEDICO"],
   "/os": ["OS"],
-  "/ingresos": ["ADMINISTRADOR", "MESA_ENTRADA", "RECEPCION", "ENFERMERO"],
+  "/ingresos": ["ADMINISTRADOR", "PAMI", "MESA_ENTRADA", "RECEPCION", "ENFERMERO"],
   "/Siniestro": ["ADMINISTRADOR", "MESA_ENTRADA", "RECEPCION"],
   "/NomecladorNAcional": "*", // cualquier usuario activo
 };

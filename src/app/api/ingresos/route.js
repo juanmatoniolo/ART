@@ -3,9 +3,9 @@ import { NextResponse } from "next/server";
 import fs from "fs/promises";
 import path from "path";
 import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
-import { paginasPorTipo, formatoHC } from "@/lib/formularioPaginas";
-import { calcularEdad, normalizarFecha } from "@/lib/fechas";
+import { paginasPorTipo } from "@/lib/formularioPaginas";
 import { generarFrente, generarDorso } from "@/lib/server/formularioInternacion";
+import { camposInternacion, tipoNormalizado } from "@/lib/server/camposInternacion";
 
 export const runtime = "nodejs";
 
@@ -32,48 +32,6 @@ function cleanText(value) {
 	if (v === "-" || v.toLowerCase() === "n/a") return "";
 
 	return v.toUpperCase();
-}
-
-function pad2(value) {
-	return String(value ?? "").padStart(2, "0");
-}
-
-function normalizeYear2(value) {
-	const d = String(value ?? "").replace(/\D/g, "");
-
-	if (!d) return "";
-
-	if (d.length >= 4) {
-		return d.slice(-2);
-	}
-
-	return d.padStart(2, "0").slice(-2);
-}
-
-function normalizeMonthDay(value) {
-	const d = String(value ?? "").replace(/\D/g, "");
-
-	if (!d) return "";
-
-	return d.slice(-2).padStart(2, "0");
-}
-
-function splitDateISO(iso) {
-	if (!iso) {
-		return {
-			dia: "",
-			mes: "",
-			anio: "",
-		};
-	}
-
-	const [yyyy, mm, dd] = String(iso).split("-");
-
-	return {
-		dia: dd ? pad2(dd) : "",
-		mes: mm ? pad2(mm) : "",
-		anio: yyyy || "",
-	};
 }
 
 /* ============================================================
@@ -108,373 +66,39 @@ function getLugarNacimiento(payload) {
    BUILD FIELDS
 ============================================================ */
 
+// Mismos campos que /api/cx: ver lib/server/camposInternacion.js
 function buildIngresoFields(payload) {
 	const t = payload?.trabajador || {};
-	const fam = payload?.familiar || {};
 	const int = payload?.internacion || {};
-	const fi = payload?.fechaIngreso || {};
-
-	// La fecha puede venir como AAAA-MM-DD, DD/MM/AAAA, etc.
-	const nac = splitDateISO(normalizarFecha(t.nacimiento));
-
-	const ingDia = normalizeMonthDay(fi.dia);
-	const ingMes = normalizeMonthDay(fi.mes);
-	const ingAnio = normalizeYear2(fi.anio);
-
-	const apellidoPaciente = cleanText(t.apellido);
-	const nombrePaciente = cleanText(t.nombre);
-
-	const nombreCompleto = `${apellidoPaciente} ${nombrePaciente}`.trim();
-
-	// Si la pantalla no manda la edad, se calcula con la fecha de nacimiento
-	const edadNum = String(t.edad ?? "").replace(/\D/g, "") || calcularEdad(t.nacimiento);
-	const edad = edadNum ? `${edadNum} AÑOS` : "";
-
-	const domicilio = [
-		cleanText(t.calle),
-		cleanText(t.numero),
-		t.piso ? `PISO ${cleanText(t.piso)}` : "",
-		t.depto ? `DPTO ${cleanText(t.depto)}` : "",
-	]
+	const tipo = tipoNormalizado(payload?.tipoIngreso);
+	const domicilio = [t.calle, t.numero, t.piso ? `PISO ${t.piso}` : "", t.depto ? `DPTO ${t.depto}` : ""]
+		.map((x) => String(x ?? "").trim())
 		.filter(Boolean)
-		.join(" ")
-		.trim();
-
-	const ingresoFecha = [ingDia, ingMes, ingAnio].filter(Boolean).join("/");
-
-	const nacimientoFecha = [nac.dia, nac.mes, nac.anio]
-		.filter(Boolean)
-		.join("/");
-
-	const os = cleanText(payload?.OS);
-	const afiliado = cleanText(payload?.afiliadoPaciente);
-	const dni = cleanText(t.dni);
-	const diagnostico = cleanText(payload?.diagnostico);
-	const medicoSolicitante = cleanText(payload?.medicoSolicitante);
-	const historiaClinica = formatoHC(cleanText(payload?.historiaClinica));
-
-	/*
-	 * ESTE ES EL VALOR QUE VA AL PDF.
-	 */
-	const lugarNacimiento = getLugarNacimiento(payload);
-
-	console.log("[INGRESOS-PDF] LUGAR DE NACIMIENTO:", lugarNacimiento);
-
-	/* ========================================================
-	   HABITACIÓN / CAMA
-	======================================================== */
-
-	const esUTI = payload?.tipoIngreso === "UTI";
-
-	let habitacionCamaTexto = "";
-
-	if (esUTI) {
-		const cama = cleanText(int.camaNumero);
-
-		habitacionCamaTexto = cama ? `CAMA: ${cama}` : "";
-	} else {
-		const hab = cleanText(int.habitacionCama);
-
-		habitacionCamaTexto = hab ? `HAB.: ${hab}` : "";
-	}
-
-	const esMasculino = t.sexo === "M";
-	const esFemenino = t.sexo === "F";
-
-	const parentescoVal = cleanText(fam.parentezco);
-
-	return {
-		/* ======================================================
-		   HISTORIA CLÍNICA
-		====================================================== */
-
-		"hc-paciente": historiaClinica,
-		hc: historiaClinica,
-		"hc-n": historiaClinica,
-		"hc-no": historiaClinica,
-		"historia-clinica": historiaClinica,
-		"nro-hc": historiaClinica,
-
-		/* ======================================================
-		   OBRA SOCIAL
-		====================================================== */
-
-		os,
-		"o-s": os,
-		"o.s": os,
-		"obra-social": os,
-		"o-social": os,
-		obrasocial: os,
-		mutual: os,
-		"mutual-paciente": os,
-		art: os,
-		"a-r-t": os,
-		art_os: os,
-
-		/* ======================================================
-		   AFILIADO
-		====================================================== */
-
-		"afiliado-paciente": afiliado,
-		"afiliado-no": afiliado,
-		afiliado,
-		"nro-afiliado": afiliado,
-		"n-afiliado": afiliado,
-
-		/* ======================================================
-		   PACIENTE
-		====================================================== */
-
-		"apellido-paciente": apellidoPaciente,
-
-		"paciente-apellido": apellidoPaciente,
-
-		apellido: apellidoPaciente,
-
-		"nombre-paciente": nombrePaciente,
-
-		"paciente-nombre": nombrePaciente,
-
-		nombre: nombrePaciente,
-
-		"nombres-paciente": nombreCompleto,
-
-		"paciente-nombre-completo": nombreCompleto,
-
-		"nombre-completo": nombreCompleto,
-
-		"apellido-nombre": nombreCompleto,
-
-		nombres: nombreCompleto,
-
-		/* ======================================================
-		   SEXO
-		====================================================== */
-
-		"masculino-paciente": esMasculino,
-
-		"femenino-paciente": esFemenino,
-
-		masculino: esMasculino,
-
-		femenino: esFemenino,
-
-		"sexo-m": esMasculino,
-
-		"sexo-f": esFemenino,
-
-		"paciente-sexo": cleanText(t.sexo),
-
-		sexo: cleanText(t.sexo),
-
-		/* ======================================================
-		   DNI
-		====================================================== */
-
-		"dni-paciente": dni,
-		dni,
-		documento: dni,
-		"paciente-dni": dni,
-		"nro-documento": dni,
-		"n-documento": dni,
-
-		/* ======================================================
-		   FECHA NACIMIENTO
-		====================================================== */
-
-		dia: nac.dia,
-		mes: nac.mes,
-		año: nac.anio,
-		anio: nac.anio,
-
-		"fecha-nacimiento": nacimientoFecha,
-
-		"paciente-nacimiento": nacimientoFecha,
-
-		"paciente-dia": nac.dia,
-
-		"paciente-mes": nac.mes,
-
-		"paciente-anio": nac.anio,
-
-		"paciente-año": nac.anio,
-
-		/* ======================================================
-		   LUGAR DE NACIMIENTO
-
-		   ⚠️ IMPORTANTE:
-		   El PDF tiene el campo mal escrito como
-		   "nacmiento-paciente" (sin la primera "i").
-		   Ese es el nombre EXACTO que hay que usar.
-		====================================================== */
-
-		"nacmiento-paciente": lugarNacimiento,
-
-		/* Los demás quedan por compatibilidad, pero NO existen
-		   en este template. Si algún día corregís el PDF,
-		   ya están listos. */
-
-		"nacimiento-paciente": lugarNacimiento,
-
-		"lugar-nacimiento": lugarNacimiento,
-
-		nacimientoPaciente: lugarNacimiento,
-
-		lugarNacimiento: lugarNacimiento,
-
-		/* ======================================================
-		   FECHA INGRESO
-		====================================================== */
-
-		"dia-int": ingDia,
-		"mes-int": ingMes,
-		"año-int": ingAnio,
-		"anio-int": ingAnio,
-
-		"dia-ingreso": ingDia,
-		"mes-ingreso": ingMes,
-		"año-ingreso": ingAnio,
-		"anio-ingreso": ingAnio,
-
-		ingreso: ingresoFecha,
-		"fecha-ingreso": ingresoFecha,
-
-		/* ======================================================
-		   EDAD
-		====================================================== */
-
-		edad,
-		"edad-paciente": edad,
-		"paciente-edad": edad,
-		"edad-anios": edad,
-		"edad-años": edad,
-
-		/* ======================================================
-		   LOCALIDAD
-		====================================================== */
-
-		"localidad-paciente": cleanText(t.localidad),
-
-		localidad: cleanText(t.localidad),
-
-		"paciente-localidad": cleanText(t.localidad),
-
-		/* ======================================================
-		   PROVINCIA
-		====================================================== */
-
-		"provincia-paciente": cleanText(t.provincia),
-
-		provincia: cleanText(t.provincia),
-
-		"paciente-provincia": cleanText(t.provincia),
-
-		/* ======================================================
-		   DOMICILIO
-		====================================================== */
-
-		"domicilio-paciente": domicilio,
-
+		.join(" ");
+	return camposInternacion({
+		tipo,
+		apellido: t.apellido,
+		nombre: t.nombre,
+		dni: t.dni,
+		sexo: t.sexo,
+		nacimiento: t.nacimiento,
+		edad: t.edad,
+		lugarNacimiento: getLugarNacimiento(payload),
 		domicilio,
-		"paciente-domicilio": domicilio,
-
-		"domicilio-habitual": domicilio,
-
-		"domicilio-habitual-paciente": domicilio,
-
-		/* ======================================================
-		   TELÉFONO
-		====================================================== */
-
-		"telefono-paciente": cleanText(t.telefono),
-
-		telefono: cleanText(t.telefono),
-
-		"paciente-telefono": cleanText(t.telefono),
-
-		celular: cleanText(t.telefono),
-
-		/* ======================================================
-		   FAMILIAR
-		====================================================== */
-
-		"familiar-nombre": cleanText(fam.nombre),
-
-		"nombre-familiar": cleanText(fam.nombre),
-
-		familiar: cleanText(fam.nombre),
-
-		"familiar-telefono": cleanText(fam.telefono),
-
-		"telefono-familiar": cleanText(fam.telefono),
-
-		"familiar-parenteszco": parentescoVal,
-
-		"familiar-parentezco": parentescoVal,
-
-		"familiar-parentesco": parentescoVal,
-
-		parenteszco: parentescoVal,
-
-		parentezco: parentescoVal,
-
-		parentesco: parentescoVal,
-
-		"parentezco-familiar": parentescoVal,
-
-		"parentesco-familiar": parentescoVal,
-
-		/* ======================================================
-		   INTERNACIÓN
-		====================================================== */
-
-		servicio: cleanText(payload?.tipoIngreso),
-
-		"tipo-ingreso": cleanText(payload?.tipoIngreso),
-
-		"habitacion-cama": habitacionCamaTexto,
-
-		habitacion: habitacionCamaTexto,
-
-		cama: habitacionCamaTexto,
-
-		"cama-numero": cleanText(int.camaNumero),
-
-		"cama-letra": cleanText(int.camaLetra),
-
-		/* ======================================================
-		   DIAGNÓSTICO
-		====================================================== */
-
-		cx: diagnostico,
-		"cx-0": diagnostico,
-		diagnostico,
-		"diagnostico-ingreso": diagnostico,
-
-		"diagnostico-al-ingreso": diagnostico,
-
-		/* ======================================================
-		   MÉDICO
-		====================================================== */
-
-		"nombre-dr": medicoSolicitante,
-
-		"medico-solicitante": medicoSolicitante,
-
-		medico: medicoSolicitante,
-
-		"medico-cabecera": medicoSolicitante,
-
-		"medico-de-cabecera": medicoSolicitante,
-
-		/* ======================================================
-		   EGRESO
-		====================================================== */
-
-		e: "",
-		"fecha-egreso": "",
-		egreso: "",
-	};
+		localidad: t.localidad,
+		provincia: t.provincia,
+		telefono: t.telefono,
+		cobertura: payload?.OS,
+		afiliado: payload?.afiliadoPaciente,
+		historiaClinica: payload?.historiaClinica,
+		habitacion: tipo === "UTI" ? int.camaNumero : int.habitacionCama,
+		camaNumero: int.camaNumero,
+		camaLetra: int.camaLetra,
+		fechaIngreso: payload?.fechaIngreso,
+		diagnostico: payload?.diagnostico,
+		medico: payload?.medicoSolicitante,
+		familiar: payload?.familiar,
+	});
 }
 
 /* ============================================================

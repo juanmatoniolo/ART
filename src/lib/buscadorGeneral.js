@@ -4,6 +4,7 @@
 // puede cerrarse o cambiar).
 import { getShared } from "./dbCache";
 import { dniCanon, onlyDigits } from "./dni";
+import { normalizarFecha, partesFecha } from "./fechas";
 
 const sinTildes = (s) => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().trim();
 const dniValido = (c) => c.length >= 6 && c.length <= 9 && !/^(\d)\1+$/.test(c);
@@ -148,4 +149,29 @@ export function camposDesdeFicha(g, tipoHC = "PISO") {
     historiaClinica: hc || "",
   };
   return Object.fromEntries(Object.entries(datos).filter(([, v]) => String(v ?? "").trim()));
+}
+
+/**
+ * Ficha general -> cambios para el formulario de Internaciones (app/ingresos y sus copias de admin y
+ * administrador: campos trabajador*, familiar*, historiaClinica). Solo pisa lo que la ficha trae.
+ * `tipoIngreso` (PISO | UTI | CX) elige la HC: UTI usa la de UTI, el resto la de piso.
+ */
+export function camposIngresoDesdeFicha(g, tipoIngreso = "PISO") {
+  const c = camposDesdeFicha(g, tipoIngreso === "UTI" ? "UTI" : "PISO");
+  const nac = partesFecha(c.nacimiento);
+  const doc = onlyDigits(c.documento);
+  const dni = doc.length === 11 ? `${doc.slice(0, 2)}-${doc.slice(2, 10)}-${doc.slice(10)}`
+    : doc ? doc.replace(/\B(?=(\d{3})+(?!\d))/g, ".") : "";
+  const m = {
+    trabajadorApellido: c.apellido, trabajadorNombre: c.nombre, trabajadorDni: dni, trabajadorSexo: c.sexo,
+    trabajadorNacimiento: c.nacimiento ? normalizarFecha(c.nacimiento) : "",
+    trabajadorNacimientoDia: c.nacimiento ? nac.dia : "", trabajadorNacimientoMes: c.nacimiento ? nac.mes : "",
+    trabajadorNacimientoAnio: c.nacimiento ? nac.anio : "",
+    trabajadorTelefono: c.telefono, trabajadorCalle: c.calle, trabajadorNumero: c.numero, trabajadorPiso: c.piso,
+    trabajadorDepto: c.depto, trabajadorLocalidad: c.localidad, trabajadorProvincia: c.provincia, trabajadorCP: c.cp,
+    trabajadorLugarNacimiento: c.lugarNacimiento,
+    familiarNombre: c.famNombre, familiarParentezco: c.famParentezco, familiarTelefono: c.famTelefono,
+    historiaClinica: c.historiaClinica,
+  };
+  return Object.fromEntries(Object.entries(m).filter(([, v]) => String(v ?? "").trim()));
 }

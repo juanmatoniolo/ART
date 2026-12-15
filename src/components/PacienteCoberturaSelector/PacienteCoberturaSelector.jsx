@@ -11,6 +11,8 @@
 import { useState } from "react";
 import { buscarEnCobertura, siglaCobertura } from "@/lib/ingresoUnico";
 import { notify } from "@/lib/notify";
+import { useSession } from "@/context/SessionContext";
+import { coberturasPermitidas } from "@/lib/coberturaRol";
 import st from "./selector.module.css";
 
 const FUENTES = [
@@ -71,6 +73,10 @@ function normalizar(r) {
 }
 
 export default function PacienteCoberturaSelector({ onSelect, selectedPacienteId, inicial = "ART" }) {
+  // Cada rol ve solo sus coberturas (ART solo ART; ROOT y SUPERROOT todas): lib/coberturaRol.js
+  const { usuario } = useSession();
+  const permitidas = coberturasPermitidas(usuario?.roles || []);
+  const fuentes = FUENTES.filter((f) => permitidas.includes(f.id));
   const [fuente, setFuente] = useState("");
   const [q, setQ] = useState("");
   const [resultados, setResultados] = useState(null);
@@ -98,7 +104,7 @@ export default function PacienteCoberturaSelector({ onSelect, selectedPacienteId
   };
 
   // Primera apertura: carga la cobertura inicial al tocar cualquier botón o buscar
-  const actual = fuente || inicial;
+  const actual = fuente || (permitidas.includes(inicial) ? inicial : fuentes[0]?.id || inicial);
 
   const buscar = (e) => {
     e?.preventDefault();
@@ -110,7 +116,7 @@ export default function PacienteCoberturaSelector({ onSelect, selectedPacienteId
   return (
     <div className={st.wrap}>
       <div className={st.tabs}>
-        {FUENTES.map((f) => (
+        {fuentes.map((f) => (
           <button key={f.id} type="button" className={`${st.tab} ${actual === f.id && fuente ? st.tabActiva : ""}`} onClick={() => elegirFuente(f.id)}>
             {f.label}
           </button>
@@ -118,7 +124,7 @@ export default function PacienteCoberturaSelector({ onSelect, selectedPacienteId
       </div>
       <form className={st.row} onSubmit={buscar}>
         <input className={st.input} value={q} onChange={(e) => setQ(e.target.value)}
-          placeholder={`Apellido, nombre, DNI o CUIL en ${FUENTES.find((f) => f.id === actual).label}`} />
+          placeholder={`Apellido, nombre, DNI o CUIL en ${(FUENTES.find((f) => f.id === actual) || FUENTES[0]).label}`} />
         <button type="submit" className={st.tab} disabled={buscando}>{buscando ? "Buscando..." : "Buscar"}</button>
       </form>
       {!fuente && !resultados && <div className={st.muted}>Elegí la cobertura para ver los últimos 30 pacientes cargados, o buscá.</div>}

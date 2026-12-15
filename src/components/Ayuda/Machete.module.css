@@ -1,0 +1,83 @@
+.wrap {
+  max-width: 1000px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  color: var(--cu-slate-200);
+  font-family: var(--font-sans), var(--font-sans-fallback);
+}
+
+.title {
+  margin: 0;
+  font-size: 1.5rem;
+  color: var(--cu-slate-50);
+}
+
+.sub,
+.muted {
+  margin: 0.25rem 0 0;
+  color: var(--cu-slate-400);
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+.card {
+  padding: 1rem;
+  border-radius: var(--cu-radius-lg);
+  background: var(--cu-slate-800);
+  border: 1px solid var(--cu-slate-700);
+  min-width: 0;
+}
+
+.cardTitle {
+  margin: 0;
+  font-size: 1rem;
+  color: var(--cu-slate-50);
+}
+
+.item {
+  margin-top: 0.6rem;
+  border: 1px solid var(--cu-slate-700);
+  border-radius: var(--cu-radius-md, 10px);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.item summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.7rem 0.9rem;
+  font-weight: 700;
+  color: var(--cu-slate-50);
+}
+
+.item summary::-webkit-details-marker {
+  display: none;
+}
+
+.chev {
+  transition: transform 0.15s;
+}
+
+.item[open] .chev {
+  transform: rotate(180deg);
+}
+
+.que {
+  margin: 0 0.9rem 0.4rem;
+  color: var(--cu-slate-300);
+}
+
+.pasos {
+  margin: 0.4rem 0 0.8rem;
+  padding: 0 0.9rem 0 2.2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}

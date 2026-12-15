@@ -2,6 +2,7 @@
 // Campos del paciente compartidos por el formulario de ingreso (IngresoForm) y la corrección
 // de datos de una cama ocupada (EditarPacienteCama): documento, nombre, cobertura (se puede
 // cambiar si se cargó mal) y los datos que pide la CX, siempre a la vista.
+import SugerenciasPaciente from "@/components/SugerenciasPaciente/SugerenciasPaciente";
 import { ART_OPTIONS, COBERTURAS, onlyDigits } from "@/lib/ingresoUnico";
 import FechaInput from "@/components/FechaInput/FechaInput";
 import s from "./admision.module.css";
@@ -29,7 +30,7 @@ const COB_LABEL = Object.fromEntries(COBERTURAS.map((c) => [c.id, c.label]));
  * @param onDocumentoBlur  al salir del DNI (buscar datos y duplicados)
  * @param onCobertura    al cambiar la cobertura (opcional)
  */
-export default function PacienteCampos({ f, setF, errores = {}, coberturaOriginal = "", siniestros = null, onDocumentoBlur, onCobertura, children }) {
+export default function PacienteCampos({ f, setF, errores = {}, coberturaOriginal = "", siniestros = null, onDocumentoBlur, onCobertura, onSugerencia, children }) {
   const set = (k) => (e) => setF((p) => ({ ...p, [k]: e.target.value }));
   const setVal = (k, v) => setF((p) => ({ ...p, [k]: v }));
   const campo = (k, label, { full, ...props } = {}) => (
@@ -71,6 +72,8 @@ export default function PacienteCampos({ f, setF, errores = {}, coberturaOrigina
         {campo("nombre", "Nombre *")}
       </div>
       {f.tipoDoc === "SIN" && <div className={s.muted}>Se guarda con una clave provisoria. El documento se puede completar después.</div>}
+      {/* Pacientes que ya existen con ese nombre (DNI y HC) para no duplicar */}
+      {onSugerencia && <SugerenciasPaciente apellido={f.apellido} nombre={f.nombre} dni={f.documento} onElegir={onSugerencia} />}
 
       {children}
 

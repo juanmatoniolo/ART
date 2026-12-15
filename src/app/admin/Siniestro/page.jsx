@@ -63,17 +63,17 @@ const initialForm = {
 
 // Definir las opciones de ART ordenadas alfabéticamente
 const ART_OPTIONS = [
-    "Asociart",
+    "ASOCIART",
     "COMFYE",
-    "Federacion patronal AP",
-    "Federacion patronal ART",
+    "FEDERACION PATRONAL AP",
+    "FEDERACION PATRONAL ART",
     "IAPS AP",
     "IAPS ART",
-    "La segunda ART",
-    "La segunda personas",
-    "Medicar work",
-    "Victoria seguros",
-    "Reconquista ART"
+    "LA SEGUNDA ART",
+    "LA SEGUNDA PERSONAS",
+    "MEDICAR WORK",
+    "VICTORIA SEGUROS",
+    "RECONQUISTA ART"
 ];
 function onlyDigits(s) {
     return (s ?? "").toString().replace(/\D/g, "");
