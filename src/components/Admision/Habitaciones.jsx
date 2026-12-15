@@ -5,15 +5,19 @@
 // Ocupar una cama abre el formulario único (IngresoForm): guarda paciente + ingreso.
 //   sectores/{id}:  { nombre, tipo: "PISO" | "UTI", orden }
 //   habs/{id}:      { sectorId, nombre, orden, oxigeno }
-//   camas/{id}:     { habId, nombre, orden, estado, nota, paciente?: {...}, updatedAt, updatedBy }
+//   camas/{id}:     { habId, nombre, orden, estado, nota, oxigeno?, respirador?, paciente?: {...}, updatedAt, updatedBy }
+//   (oxigeno/respirador por cama: en UTI no todas las camas tienen; el O₂ de la habitación vale para todas sus camas)
 //   historial/{camaId}/{id}: { paciente, desde, hasta, egresoPor }
+// paciente.desde = ingreso a ESA cama; paciente.ingresoDesde = inicio de la internación (se conserva en los
+// traslados). En las camas se muestran días corridos (cambios de fecha, mínimo 1) con hora de entrada
+// y salida; en una internación con traslados se separan días de piso y de UTI (lib/diasInternacion).
 // Cada ingreso, egreso, traslado, cambio de estado o de HC deja además un registro en
 // `movimientos-camas` (nodo aparte, ver Movimientos.jsx), en la misma escritura.
 // El paciente se guarda copiado en la cama (nombre, DNI, cobertura) para que
 // quien solo ve el croquis no necesite leer los nodos de pacientes.
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ref, push, update } from "firebase/database";
-import { ChevronDown, X, BedSingle } from "lucide-react";
+import { ChevronDown, ChevronUp, X, BedSingle, Wind, Minimize2, Maximize2, LayoutGrid, ArrowLeftRight, BarChart3, Pencil, Check, UserPlus } from "lucide-react";
 import { db } from "@/lib/firebase";
 import { useLiveNode } from "@/lib/dbCache";
 import { useSession } from "@/context/SessionContext";
@@ -23,6 +27,8 @@ import { singleFlight } from "@/lib/singleFlight";
 import { cerrarIngreso, moverIngreso, siglaCobertura, pacienteMov, movimientoCambios, asignarHC } from "@/lib/ingresoUnico";
 import IngresoForm from "./IngresoForm";
 import Movimientos from "./Movimientos";
+import EstadisticasCamas from "./EstadisticasCamas";
+import { diasCorridos, diasPorTipo, textoDias, clavePaciente, UNION_MS } from "@/lib/diasInternacion";
 import s from "./admision.module.css";
 
 const ROOT = "habitaciones";
@@ -39,6 +45,17 @@ const estadoDe = (id) => ESTADOS.find((e) => e.id === id) || ESTADOS[0];
 const byOrden = (a, b) => (a.orden ?? 0) - (b.orden ?? 0) || String(a.nombre).localeCompare(String(b.nombre), "es", { numeric: true });
 const lista = (obj) => Object.entries(obj || {}).map(([id, v]) => ({ id, ...v }));
 const fecha = (ts) => (ts ? new Date(ts).toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short" }) : "-");
+// Corta para las tarjetas: "14/12 13:44"
+const fechaCorta = (ts) => (ts ? new Date(ts).toLocaleString("es-AR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }).replace(",", "") : "-");
+// Habitaciones de piso minimizadas (por navegador)
+const MIN_KEY = "habitaciones-minimizadas";
+const leerMinimizadas = () => {
+  try {
+    return new Set(JSON.parse(window.localStorage.getItem(MIN_KEY) || "[]"));
+  } catch {
+    return new Set();
+  }
+};
 const norm = (t) => String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 // Hora actual (fuera del componente: solo se llama desde manejadores de eventos)
 const ahora = () => Date.now();
@@ -87,6 +104,7 @@ export default function Habitaciones() {
   const puedeEditar = canUse(roles, ["MESA_ENTRADA", "RECEPCION"]); // estructura del croquis
   const puedeOcupar = canUse(roles, ["MESA_ENTRADA", "RECEPCION", "ENFERMERO"]); // pacientes en camas
   // ROOT y SUPERROOT pasan canUse() siempre: editan, ocupan y borran movimientos. ART, OS y UTI solo ven.
+  const puedeEstadisticas = canUse(roles, ["MESA_ENTRADA", "RECEPCION"]); // Admisión, ROOT y SUPERROOT
   const [nuevoAmbulatorio, setNuevoAmbulatorio] = useState(false);
   const quien = usuario?.nombre || usuario?.email || "sistema";
 
@@ -95,7 +113,13 @@ export default function Habitaciones() {
   const [editando, setEditando] = useState(false);
   const [camaAbierta, setCamaAbierta] = useState(null);
   const [nuevoSector, setNuevoSector] = useState({ nombre: "", tipo: "PISO" });
-  const [vista, setVista] = useState("croquis"); // croquis | movimientos
+  const [vista, setVista] = useState("croquis"); // croquis | movimientos | estadisticas
+  // Hora actual para contar los días de internación (se actualiza cada minuto)
+  const [ahoraMs, setAhoraMs] = useState(ahora);
+  useEffect(() => {
+    const t = setInterval(() => setAhoraMs(Date.now()), 60_000);
+    return () => clearInterval(t);
+  }, []);
 
   const { sectores, habsPor, camasPor, camas } = useMemo(() => {
     const sectores = lista(data?.sectores).sort(byOrden);
@@ -115,9 +139,10 @@ export default function Habitaciones() {
     return (c) => hab[c.habId] || "PISO";
   }, [sectores, data]);
 
+  // O₂: por habitación (todas sus camas) o por cama
   const habOxigeno = useMemo(() => {
     const ox = Object.fromEntries(lista(data?.habs).map((h) => [h.id, h.oxigeno === true]));
-    return (c) => ox[c.habId] === true;
+    return (c) => ox[c.habId] === true || c.oxigeno === true;
   }, [data]);
 
   const resumen = useMemo(() => {
@@ -129,6 +154,8 @@ export default function Habitaciones() {
         libres: cs.filter((c) => (c.estado || "libre") === "libre").length,
         ocupadas: cs.filter((c) => c.estado === "ocupada").length,
         libresO2: cs.filter((c) => (c.estado || "libre") === "libre" && habOxigeno(c)).length,
+        respiradores: cs.filter((c) => c.respirador === true).length,
+        libresResp: cs.filter((c) => (c.estado || "libre") === "libre" && c.respirador === true).length,
       };
     }
     return r;
@@ -151,6 +178,22 @@ export default function Habitaciones() {
 
   // Cama recién ocupada: se marca unos segundos en el croquis
   const [resaltada, setResaltada] = useState(null);
+  // Se monta solo en el navegador (detrás de RoleGate), así que puede leer localStorage al iniciar
+  const [minimizadas, setMinimizadas] = useState(() => (typeof window === "undefined" ? new Set() : leerMinimizadas()));
+  const guardarMin = (set) => {
+    setMinimizadas(set);
+    try { window.localStorage.setItem(MIN_KEY, JSON.stringify([...set])); } catch { /* sin almacenamiento */ }
+  };
+  const alternarMin = (id) => {
+    const n = new Set(minimizadas);
+    if (n.has(id)) n.delete(id); else n.add(id);
+    guardarMin(n);
+  };
+  const minimizarSector = (hs, min) => {
+    const n = new Set(minimizadas);
+    for (const h of hs) { if (min) n.add(h.id); else n.delete(h.id); }
+    guardarMin(n);
+  };
   const marcarCama = (id) => {
     setResaltada(id);
     requestAnimationFrame(() => document.querySelector(`[data-cama="${id}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" }));
@@ -238,7 +281,9 @@ export default function Habitaciones() {
     .filter((c) => ["libre", "reservada", undefined].includes(c.estado))
     .map((c) => {
       const h = habDe(c);
-      return { id: c.id, nombre: c.nombre, habNombre: h?.nombre || "", tipo: tipoCama(c), label: `${secPorId[h?.sectorId]?.nombre || ""} · ${h?.nombre || ""} · ${c.nombre}${c.estado === "reservada" ? " (reservada)" : ""}` };
+      const sec = secPorId[h?.sectorId];
+      return { id: c.id, nombre: c.nombre, habNombre: h?.nombre || "", tipo: tipoCama(c), sector: sec?.nombre || "", sectorOrden: sec?.orden ?? 0,
+        corto: `${h?.nombre || ""} · ${c.nombre}${c.estado === "reservada" ? " (reservada)" : ""}`, label: `${secPorId[h?.sectorId]?.nombre || ""} · ${h?.nombre || ""} · ${c.nombre}${c.estado === "reservada" ? " (reservada)" : ""}` };
     });
 
   return (
@@ -250,26 +295,49 @@ export default function Habitaciones() {
             Croquis y disponibilidad de camas de piso y UTI.{!puedeOcupar && " Solo lectura."}
           </p>
         </div>
-        <div className={s.row}>
-          <button type="button" className={`${s.btn} ${vista === "croquis" ? s.btnActive : ""}`} onClick={() => setVista("croquis")}>Croquis</button>
-          <button type="button" className={`${s.btn} ${vista === "movimientos" ? s.btnActive : ""}`} onClick={() => setVista("movimientos")}>Movimientos</button>
-          {vista === "croquis" && ["TODOS", "PISO", "UTI"].map((f) => (
-            <button key={f} type="button" className={`${s.btn} ${filtro === f ? s.btnActive : ""}`} onClick={() => setFiltro(f)}>
-              {f === "TODOS" ? "Todas" : f === "PISO" ? "Piso" : "UTI"}
-            </button>
-          ))}
-          {puedeOcupar && (
-            <button type="button" className={`${s.btn} ${s.btnPrimary}`} onClick={() => setNuevoAmbulatorio(true)}>+ Paciente sin cama</button>
+      </div>
+
+      <div className={s.toolbar}>
+        <div className={s.seg} role="group" aria-label="Vista">
+          <button type="button" aria-pressed={vista === "croquis"} onClick={() => setVista("croquis")}><LayoutGrid size={15} aria-hidden /> Croquis</button>
+          <button type="button" aria-pressed={vista === "movimientos"} onClick={() => { setVista("movimientos"); setEditando(false); }}><ArrowLeftRight size={15} aria-hidden /> Movimientos</button>
+          {puedeEstadisticas && (
+            <button type="button" aria-pressed={vista === "estadisticas"} onClick={() => { setVista("estadisticas"); setEditando(false); }}><BarChart3 size={15} aria-hidden /> Estadísticas</button>
           )}
+        </div>
+        {vista === "croquis" && (
+          <div className={`${s.seg} ${s.segSutil}`} role="group" aria-label="Tipo de cama">
+            {["TODOS", "PISO", "UTI"].map((f) => (
+              <button key={f} type="button" aria-pressed={filtro === f} onClick={() => setFiltro(f)}>
+                {f === "TODOS" ? "Todas" : f === "PISO" ? "Piso" : "UTI"}
+              </button>
+            ))}
+          </div>
+        )}
+        <div className={s.toolbarAcciones}>
           {puedeEditar && vista === "croquis" && (
-            <button type="button" className={`${s.btn} ${editando ? s.btnPrimary : ""}`} onClick={() => setEditando((v) => !v)}>
-              {editando ? "Terminar edición" : "Editar croquis"}
+            <button type="button" className={`${s.btn} ${editando ? s.btnActive : ""}`} aria-pressed={editando} onClick={() => setEditando((v) => !v)}>
+              {editando ? <><Check size={15} aria-hidden /> Terminar edición</> : <><Pencil size={15} aria-hidden /> Editar croquis</>}
             </button>
+          )}
+          {puedeOcupar && (
+            <button type="button" className={`${s.btn} ${s.btnPrimary}`} onClick={() => setNuevoAmbulatorio(true)}><UserPlus size={15} aria-hidden /> Paciente sin cama</button>
           )}
         </div>
       </div>
 
       {vista === "movimientos" && <Movimientos camas={camas} puedeOcupar={puedeOcupar} puedeBorrar={canUse(roles, [])} quien={quien} />}
+
+      {vista === "estadisticas" && puedeEstadisticas && (
+        <EstadisticasCamas
+          data={data}
+          camas={camas}
+          tipoCama={tipoCama}
+          ahora={ahoraMs}
+          ubicacionDe={(id) => { const c = camas.find((x) => x.id === id); return c ? ubicacion(c) : ""; }}
+          habNombreDe={(id) => lista(data?.habs).find((h) => h.id === id)?.nombre || ""}
+        />
+      )}
 
       {vista === "croquis" && (<>
       <div className={s.stats}>
@@ -277,7 +345,10 @@ export default function Habitaciones() {
           <div key={t} className={s.stat}>
             <div className={s.statLabel}>{t === "PISO" ? "Camas de piso" : "Camas UTI"}</div>
             <div className={s.statValue}>{resumen[t].libres} / {resumen[t].total}</div>
-            <div className={s.muted}>libres · {resumen[t].ocupadas} ocupadas{t === "PISO" && ` · ${resumen[t].libresO2} libres con O₂`}</div>
+            <div className={s.muted}>
+              libres · {resumen[t].ocupadas} ocupadas · {resumen[t].libresO2} libres con O₂
+              {resumen[t].respiradores > 0 && ` · ${resumen[t].libresResp} de ${resumen[t].respiradores} con respirador libres`}
+            </div>
           </div>
         ))}
       </div>
@@ -286,7 +357,8 @@ export default function Habitaciones() {
         {ESTADOS.map((e) => (
           <span key={e.id} className={s.legendItem}><span className={s.dot} style={{ background: e.color }} />{e.label}</span>
         ))}
-        <span className={s.legendItem}><span className={s.o2}>O₂</span> Habitación con oxígeno</span>
+        <span className={s.legendItem}><span className={s.o2}>O₂</span> Oxígeno (habitación o cama)</span>
+        <span className={s.legendItem}><span className={s.resp}><Wind size={11} aria-hidden /> Resp.</span> Respirador</span>
       </div>
 
       {editando && (
@@ -351,15 +423,32 @@ export default function Habitaciones() {
                 </div>
               )}
               {hs.length === 0 && <div className={s.muted}>Sin habitaciones.</div>}
-              <div className={s.rooms}>
-                {hs.map((h) => (
-                  <div key={h.id} className={s.room}>
+              {sec.tipo !== "UTI" && hs.length > 0 && !editando && (
+                <div className={s.row}>
+                  {hs.every((h) => minimizadas.has(h.id)) ? (
+                    <button type="button" className={`${s.btn} ${s.btnSm}`} onClick={() => minimizarSector(hs, false)}><Maximize2 size={13} aria-hidden /> Expandir todas</button>
+                  ) : (
+                    <button type="button" className={`${s.btn} ${s.btnSm}`} onClick={() => minimizarSector(hs, true)}><Minimize2 size={13} aria-hidden /> Minimizar todas</button>
+                  )}
+                </div>
+              )}
+              <div className={sec.tipo === "UTI" ? s.rooms : s.roomsPiso}>
+                {hs.map((h) => {
+                  const camasH = camasPor[h.id] || [];
+                  const min = sec.tipo !== "UTI" && !editando && minimizadas.has(h.id);
+                  return (
+                  <div key={h.id} className={`${s.room} ${min ? s.roomMin : ""}`} style={{ "--n": Math.max(1, camasH.length) }}>
                     <div className={s.roomHead}>
                       <span className={s.roomName}>
                         {h.nombre}
                         {h.oxigeno && <span className={s.o2} title="Con oxígeno">O₂</span>}
-                        <span className={s.muted}> · {(camasPor[h.id] || []).length === 1 ? "individual" : `${(camasPor[h.id] || []).length} camas`}</span>
+                        <span className={s.muted}> · {camasH.length === 1 ? "individual" : `${camasH.length} camas`}</span>
                       </span>
+                      {sec.tipo !== "UTI" && !editando && (
+                        <button type="button" className={s.btnIcon} aria-expanded={!min} aria-label={min ? `Expandir ${h.nombre}` : `Minimizar ${h.nombre}`} onClick={() => alternarMin(h.id)}>
+                          {min ? <ChevronDown size={16} aria-hidden /> : <ChevronUp size={16} aria-hidden />}
+                        </button>
+                      )}
                       {editando && (
                         <span className={s.row}>
                           <button type="button" className={`${s.btn} ${s.btnSm}`} onClick={() => escribir({ [`habs/${h.id}/oxigeno`]: !h.oxigeno })}>
@@ -371,25 +460,54 @@ export default function Habitaciones() {
                         </span>
                       )}
                     </div>
+                    {min && (
+                      <div className={s.bedsMin}>
+                        {camasH.map((c) => {
+                          const e = estadoDe(c.estado);
+                          return (
+                            <button key={c.id} type="button" data-cama={c.id} className={s.bedChip} style={{ "--estado": e.color }} onClick={() => setCamaAbierta(c.id)}
+                              title={`${c.nombre}: ${e.label}${c.paciente?.nombre ? ` · ${c.paciente.nombre}` : ""}`}>
+                              <span className={s.dot} style={{ background: e.color }} aria-hidden />
+                              <b>{c.nombre}</b>
+                              <span className={s.bedChipPac}>{c.estado === "ocupada" && c.paciente?.nombre ? c.paciente.nombre : e.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                    {!min && (
                     <div className={s.beds}>
-                      {(camasPor[h.id] || []).map((c) => {
+                      {camasH.map((c) => {
                         const e = estadoDe(c.estado);
                         return (
                           <button key={c.id} type="button" data-cama={c.id} className={`${s.bed} ${resaltada === c.id ? s.bedFlash : ""}`} style={{ "--estado": e.color }} onClick={() => setCamaAbierta(c.id)}>
                             <span className={s.bedName}><BedSingle size={18} aria-hidden className={s.bedIcon} /> {c.nombre}</span>
                             <span className={s.bedEstado}>{e.label}</span>
+                            {(c.oxigeno || c.respirador) && (
+                              <span className={s.equipos}>
+                                {c.oxigeno && !h.oxigeno && <span className={s.o2} title="Cama con oxígeno">O₂</span>}
+                                {c.respirador && <span className={s.resp} title="Cama con respirador"><Wind size={11} aria-hidden /> Resp.</span>}
+                              </span>
+                            )}
                             {c.paciente?.nombre && (
                               <span className={s.bedPac}>
                                 {siglaCobertura(c.paciente) && <span className={s.cobTag} data-cob={siglaCobertura(c.paciente)}>{siglaCobertura(c.paciente)}</span>} {c.paciente.nombre}
                               </span>
                             )}
+                            {c.estado === "ocupada" && c.paciente?.desde && (
+                              <span className={s.bedDias} title="Días corridos en esta cama y hora de entrada">
+                                {textoDias(diasCorridos(c.paciente.desde, ahoraMs))} · desde {fechaCorta(c.paciente.desde)}
+                              </span>
+                            )}
                           </button>
                         );
                       })}
-                      {(camasPor[h.id] || []).length === 0 && <span className={s.muted}>Sin camas.</span>}
+                      {camasH.length === 0 && <span className={s.muted}>Sin camas.</span>}
                     </div>
+                    )}
                   </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           </details>
@@ -404,9 +522,12 @@ export default function Habitaciones() {
           hab={habDe(cama)}
           ubicacion={ubicacion(cama)}
           tipo={tipoCama(cama)}
+          tipoCamaDe={tipoCama}
           camas={camas}
           destinos={destinos.filter((d) => d.id !== cama.id)}
           historial={data?.historial?.[cama.id]}
+          historialTodo={data?.historial}
+          ahoraMs={ahoraMs}
           puedeOcupar={puedeOcupar}
           editando={editando}
           quien={quien}
@@ -442,7 +563,7 @@ export default function Habitaciones() {
 
 /* ---------- Detalle de una cama ---------- */
 
-function CamaModal({ cama, hab, ubicacion, tipo, camas, destinos, historial, puedeOcupar, editando, quien, escribir, onRenombrar, onBorrar, onClose, onOcupada }) {
+function CamaModal({ cama, hab, ubicacion, tipo, tipoCamaDe, camas, destinos, historial, historialTodo, ahoraMs, puedeOcupar, editando, quien, escribir, onRenombrar, onBorrar, onClose, onOcupada }) {
   const e = estadoDe(cama.estado);
   const ocupada = cama.estado === "ocupada";
   const [nota, setNota] = useState(cama.nota || "");
@@ -450,7 +571,42 @@ function CamaModal({ cama, hab, ubicacion, tipo, camas, destinos, historial, pue
   const [destino, setDestino] = useState("");
   const hist = lista(historial).sort((a, b) => (b.hasta || 0) - (a.hasta || 0));
   const p = cama.paciente;
+  // Internación completa del paciente actual (camas anteriores si vino trasladado): días de piso y UTI
+  const internacion = useMemo(() => {
+    if (!p?.desde || !p.trasladoDesde) return null;
+    const k = clavePaciente(p);
+    const tipoDe = (id) => {
+      const c = camas.find((x) => x.id === id);
+      return c ? tipoCamaDe(c) : "PISO";
+    };
+    const previas = [];
+    for (const [camaId, regs] of Object.entries(historialTodo || {})) {
+      for (const h of lista(regs)) {
+        if (h.desde && h.hasta && clavePaciente(h.paciente) === k && h.hasta <= p.desde + UNION_MS) previas.push({ tipo: tipoDe(camaId), desde: h.desde, hasta: h.hasta });
+      }
+    }
+    // Se toman hacia atrás solo las estadías seguidas (sin cortes de más de 10 minutos)
+    previas.sort((a, b) => b.hasta - a.hasta);
+    const cadena = [{ tipo, desde: p.desde, hasta: ahoraMs }];
+    for (const e of previas) {
+      if (cadena[0].desde - e.hasta > UNION_MS) break;
+      cadena.unshift(e);
+    }
+    return { estadias: cadena, dias: diasPorTipo(cadena) };
+  }, [p, historialTodo, camas, tipoCamaDe, tipo, ahoraMs]);
   const [hc, setHc] = useState(p?.hc || "");
+  // Destinos del traslado: todas las camas de UTI juntas y después las de piso por sector
+  // (si el paciente está en piso, UTI va primero; si está en UTI, piso primero)
+  const gruposDestino = useMemo(() => {
+    const grupos = new Map();
+    for (const d of destinos) {
+      const label = d.tipo === "UTI" ? "UTI (terapia intensiva)" : `Piso · ${d.sector || "Sin sector"}`;
+      if (!grupos.has(label)) grupos.set(label, { label, tipo: d.tipo, orden: d.sectorOrden ?? 0, camas: [] });
+      grupos.get(label).camas.push(d);
+    }
+    const primero = tipo === "UTI" ? "PISO" : "UTI";
+    return [...grupos.values()].sort((a, b) => (a.tipo === primero ? 0 : 1) - (b.tipo === primero ? 0 : 1) || a.orden - b.orden);
+  }, [destinos, tipo]);
   const base = { camaId: cama.id, cama: ubicacion, sectorTipo: tipo };
 
   const cambiarEstado = (estado) =>
@@ -514,7 +670,7 @@ function CamaModal({ cama, hab, ubicacion, tipo, camas, destinos, historial, pue
     await escribir(
       {
         [`historial/${cama.id}/${hid}`]: { paciente: p, desde: p?.desde || null, hasta: ahora(), egresoPor: quien, motivo: "traslado", destino: d.label },
-        [`camas/${d.id}/paciente`]: { ...p, desde: ahora(), ingresoPor: quien, trasladoDesde: `${hab?.nombre || ""} ${cama.nombre}`.trim(), tipoIngreso: d.tipo },
+        [`camas/${d.id}/paciente`]: { ...p, ingresoDesde: p?.ingresoDesde || p?.desde || ahora(), desde: ahora(), ingresoPor: quien, trasladoDesde: `${hab?.nombre || ""} ${cama.nombre}`.trim(), tipoIngreso: d.tipo },
         [`camas/${d.id}/estado`]: "ocupada",
         [`camas/${d.id}/updatedAt`]: ahora(),
         [`camas/${d.id}/updatedBy`]: quien,
@@ -541,7 +697,8 @@ function CamaModal({ cama, hab, ubicacion, tipo, camas, destinos, historial, pue
           <div>
             <h2 className={s.title}>{hab?.nombre ? `${hab.nombre} · ` : ""}{cama.nombre}</h2>
             <span className={s.bedEstado} style={{ "--estado": e.color }}>{e.label}</span>
-            {hab?.oxigeno && <span className={s.o2}>O₂</span>}
+            {(hab?.oxigeno || cama.oxigeno) && <span className={s.o2}>O₂</span>}
+            {cama.respirador && <span className={s.resp}><Wind size={11} aria-hidden /> Respirador</span>}
             {cama.updatedAt && <div className={s.muted}>Último cambio: {fecha(cama.updatedAt)} ({cama.updatedBy || "-"})</div>}
           </div>
           <button type="button" className={s.btn} onClick={onClose} aria-label="Cerrar"><X size={16} /></button>
@@ -558,9 +715,21 @@ function CamaModal({ cama, hab, ubicacion, tipo, camas, destinos, historial, pue
             {(p.medico || p.diagnostico) && (
               <div className={s.muted}>{[p.medico && `Médico: ${p.medico}`, p.diagnostico && `Dx: ${p.diagnostico}`].filter(Boolean).join(" · ")}</div>
             )}
-            <div className={s.muted}>
-              Desde {fecha(p.desde)} ({p.ingresoPor || "-"}){p.trasladoDesde ? ` · trasladado desde ${p.trasladoDesde}` : ""}
-            </div>
+            {p.desde && (
+              <div className={s.diasBox}>
+                <span className={s.diasNum}>{textoDias(diasCorridos(p.desde, ahoraMs))}</span>
+                <span className={s.muted}>
+                  en esta cama · Entrada {fecha(p.desde)} ({p.ingresoPor || "-"}) · Salida: sigue internado
+                  {p.trasladoDesde ? ` · trasladado desde ${p.trasladoDesde}` : ""}
+                </span>
+              </div>
+            )}
+            {internacion && internacion.estadias.length > 1 && (
+              <div className={s.muted}>
+                Internación desde {fecha(internacion.estadias[0].desde)}: <b>{textoDias(internacion.dias.total)}</b> corridos
+                {" "}({textoDias(internacion.dias.piso)} de piso · {textoDias(internacion.dias.uti)} de UTI)
+              </div>
+            )}
             {puedeOcupar && (
               <>
                 <div className={s.row}>
@@ -573,7 +742,11 @@ function CamaModal({ cama, hab, ubicacion, tipo, camas, destinos, historial, pue
                 <div className={s.row}>
                   <select className={s.select} style={{ flex: "1 1 220px", width: "auto" }} value={destino} onChange={(ev) => setDestino(ev.target.value)} aria-label="Cama de destino">
                     <option value="">Trasladar a...</option>
-                    {destinos.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
+                    {gruposDestino.map((g) => (
+                      <optgroup key={g.label} label={g.label}>
+                        {[...g.camas].sort((a, b) => a.corto.localeCompare(b.corto, "es", { numeric: true })).map((d) => <option key={d.id} value={d.id}>{d.corto}</option>)}
+                      </optgroup>
+                    ))}
                   </select>
                   <button type="button" className={s.btn} onClick={trasladar} disabled={!destino}>Trasladar</button>
                   <button type="button" className={`${s.btn} ${s.btnDanger}`} onClick={egreso}>Dar egreso</button>
@@ -628,6 +801,20 @@ function CamaModal({ cama, hab, ubicacion, tipo, camas, destinos, historial, pue
 
             {editando && (
               <div className={s.row}>
+                <button type="button" className={`${s.btn} ${cama.oxigeno ? s.btnActive : ""}`} disabled={hab?.oxigeno}
+                  title={hab?.oxigeno ? "La habitación entera tiene O₂" : undefined}
+                  onClick={() => escribir({ [`camas/${cama.id}/oxigeno`]: cama.oxigeno ? null : true }, cama.oxigeno ? "O₂ quitado." : "Cama con O₂.")}>
+                  {cama.oxigeno ? "Quitar O₂" : "Con O₂"}
+                </button>
+                <button type="button" className={`${s.btn} ${cama.respirador ? s.btnActive : ""}`}
+                  onClick={() => escribir({ [`camas/${cama.id}/respirador`]: cama.respirador ? null : true }, cama.respirador ? "Respirador quitado." : "Cama con respirador.")}>
+                  {cama.respirador ? "Quitar respirador" : "Con respirador"}
+                </button>
+              </div>
+            )}
+
+            {editando && (
+              <div className={s.row}>
                 <button type="button" className={s.btn} onClick={onRenombrar}>Renombrar cama</button>
                 <button type="button" className={`${s.btn} ${s.btnDanger}`} onClick={() => { onBorrar(); onClose(); }}>Eliminar cama</button>
               </div>
@@ -643,7 +830,7 @@ function CamaModal({ cama, hab, ubicacion, tipo, camas, destinos, historial, pue
                     <li key={h.id}>
                       <b>{h.paciente?.nombre || "-"}</b> · {h.paciente?.dni ? `DNI ${h.paciente.dni}` : h.paciente?.documento || "Sin documento"} · {h.paciente?.cobertura || h.paciente?.origen || ""}
                       <div className={s.muted}>
-                        {fecha(h.desde)} a {fecha(h.hasta)} · {h.motivo === "traslado" ? `traslado a ${h.destino}` : "egreso"}: {h.egresoPor || "-"}
+                        Entrada {fecha(h.desde)} · Salida {fecha(h.hasta)} ({textoDias(diasCorridos(h.desde, h.hasta))}) · {h.motivo === "traslado" ? `traslado a ${h.destino}` : "egreso"}: {h.egresoPor || "-"}
                       </div>
                     </li>
                   ))}

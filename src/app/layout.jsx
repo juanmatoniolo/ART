@@ -5,6 +5,7 @@ import Toaster from '@/components/Toaster/Toaster';
 import ImpersonationBar from '@/components/ImpersonationBar/ImpersonationBar';
 import SuperRootBar from '@/components/SuperRootBar/SuperRootBar';
 import DoubleSubmitGuard from '@/components/DoubleSubmitGuard';
+import TablasResponsivas from '@/components/TablasResponsivas';
 
 // 👇 Fuente principal — sans-serif moderna, excelente legibilidad
 const inter = Inter({
@@ -103,6 +104,7 @@ export default function RootLayout({ children }) {
         </SessionProvider>
         <Toaster />
         <DoubleSubmitGuard />
+        <TablasResponsivas />
       </body>
     </html>
   );

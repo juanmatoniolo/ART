@@ -1,0 +1,83 @@
+/* Estadísticas de internación (Habitaciones > Estadísticas) */
+.wrap {
+  --serie: #338ced; /* una sola serie: azul de la paleta de gráficos (tema oscuro) */
+  --pista: color-mix(in srgb, var(--cu-slate-700) 55%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+/* Filtros en una fila, arriba de los gráficos (control segmentado .seg de admision.module.css) */
+.filtros { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+
+/* Indicadores */
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 10px; }
+.kpi {
+  background: var(--cu-slate-850);
+  border: 1px solid var(--cu-slate-700);
+  border-radius: var(--cu-radius-md);
+  padding: 12px 14px;
+  min-width: 0;
+}
+.kpiLabel { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--cu-slate-400); }
+.kpiValor { font-size: 1.7rem; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.2; margin-top: 2px; }
+.kpiNota { font-size: 0.75rem; color: var(--cu-slate-400); }
+
+/* Paneles */
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 14px; }
+.grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 14px; }
+.panel {
+  background: var(--cu-slate-850);
+  border: 1px solid var(--cu-slate-700);
+  border-radius: var(--cu-radius-md);
+  padding: 14px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.panelTitulo { margin: 0; font-size: 0.95rem; font-weight: 800; text-wrap: balance; }
+.panelNota { margin: -4px 0 4px; font-size: 0.75rem; color: var(--cu-slate-400); }
+
+/* Barras horizontales */
+/* Columnas compartidas (subgrid): todas las pistas empiezan y terminan en el mismo lugar */
+.barras { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 14rem) minmax(0, 1fr) auto; row-gap: 6px; }
+.barra {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: center;
+  gap: 10px;
+  padding: 3px 4px;
+  border-radius: 6px;
+  font-size: 0.8rem;
+}
+.barra:hover { background: var(--cu-slate-800); }
+.barraLabel { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--cu-slate-200); }
+.barraPista { height: 10px; border-radius: 4px; background: var(--pista); overflow: hidden; }
+.barraFill { display: block; height: 100%; min-width: 3px; background: var(--serie); border-radius: 0 4px 4px 0; }
+.barraValor { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--cu-slate-100); white-space: nowrap; }
+.barraDet { font-weight: 500; color: var(--cu-slate-400); }
+@supports not (grid-template-columns: subgrid) { .barra { grid-template-columns: minmax(0, 14rem) minmax(0, 1fr) 9rem; } }
+@container (max-width: 380px) { .barras { grid-template-columns: minmax(0, 1fr) auto; } .barraPista { grid-column: 1 / -1; grid-row: 2; } }
+.panel { container-type: inline-size; }
+
+/* Columnas por mes */
+.cols { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 6px; align-items: end; height: 190px; padding-top: 4px; }
+.col { display: flex; flex-direction: column; align-items: stretch; gap: 4px; height: 100%; min-width: 0; border-radius: 6px; }
+.col:hover .colFill { filter: brightness(1.2); }
+.colValor { text-align: center; font-size: 0.75rem; font-weight: 700; font-variant-numeric: tabular-nums; min-height: 1em; color: var(--cu-slate-200); }
+.colPista { flex: 1; display: flex; align-items: flex-end; border-bottom: 1px solid var(--cu-slate-600); }
+.colFill { display: block; width: 100%; max-width: 44px; margin: 0 auto; background: var(--serie); border-radius: 4px 4px 0 0; }
+.colMes { text-align: center; font-size: 0.72rem; color: var(--cu-slate-400); }
+
+/* Tablas */
+.tablaDet > summary { cursor: pointer; font-size: 0.78rem; color: var(--cu-slate-400); width: fit-content; }
+.tablaDet[open] > summary { margin-bottom: 8px; }
+.tabla { display: table; width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+.tabla th { text-align: left; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.03em; color: var(--cu-slate-400); font-weight: 700; padding: 6px 8px; border-bottom: 1px solid var(--cu-slate-700); }
+.tabla td { padding: 7px 8px; border-bottom: 1px solid color-mix(in srgb, var(--cu-slate-700) 60%, transparent); vertical-align: top; }
+.tabla td:not(:first-child), .tabla th:not(:first-child) { font-variant-numeric: tabular-nums; }
+.num { text-align: right; font-weight: 800; }
+.enCurso { font-size: 0.72rem; font-weight: 700; color: #fca5a5; }

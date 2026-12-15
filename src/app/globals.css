@@ -446,6 +446,75 @@ body {
   }
 }
 
+/* ============================================================ */
+/*  Tablas automáticas (components/TablasResponsivas)            */
+/*  Toda tabla de 3 o más columnas sin diseño propio queda con   */
+/*  data-rt-auto y data-label en cada celda. En pantallas        */
+/*  angostas cada fila pasa a ser una tarjeta: sin scroll        */
+/*  horizontal y sin anchos mínimos. Excluir: data-no-stack.     */
+/* ============================================================ */
+/* Tablets: sin anchos mínimos forzados (las columnas se achican y el texto se corta en renglones) */
+@media screen and (max-width: 1200px) {
+  table[data-rt-auto] { min-width: 0 !important; }
+  table[data-rt-auto] > thead, table[data-rt-auto] > tbody { min-width: 0 !important; }
+}
+@media screen and (max-width: 700px) {
+  table[data-rt-auto],
+  table[data-rt-auto] > tbody,
+  table[data-rt-auto] > tbody > tr,
+  table[data-rt-auto] > tbody > tr > td,
+  table[data-rt-auto] > tfoot,
+  table[data-rt-auto] > tfoot > tr,
+  table[data-rt-auto] > tfoot > tr > td {
+    display: block !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    white-space: normal !important;
+  }
+  table[data-rt-auto] { table-layout: auto !important; overflow: visible !important; }
+  table[data-rt-auto] > thead { display: none !important; }
+  table[data-rt-auto] > tbody > tr,
+  table[data-rt-auto] > tfoot > tr {
+    display: flex !important;
+    flex-direction: column;
+    gap: 2px;
+    padding: 0.55rem 0.75rem;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.25);
+  }
+  table[data-rt-auto] > tbody > tr > td,
+  table[data-rt-auto] > tfoot > tr > td {
+    display: flex !important;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.25rem 0.75rem;
+    padding: 0.25rem 0 !important;
+    border: none !important;
+    text-align: right !important;
+    overflow-wrap: anywhere;
+    position: static !important;
+  }
+  table[data-rt-auto] > tbody > tr > td::before,
+  table[data-rt-auto] > tfoot > tr > td::before {
+    content: attr(data-label);
+    flex-shrink: 0;
+    max-width: 45%;
+    text-align: left;
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    opacity: 0.65;
+  }
+  table[data-rt-auto] > tbody > tr > td:not([data-label])::before,
+  table[data-rt-auto] > tbody > tr > td[data-label=""]::before { content: none; }
+  table[data-rt-auto] > tbody > tr > td:not([data-label]),
+  table[data-rt-auto] > tbody > tr > td[colspan] { justify-content: flex-start; text-align: left !important; }
+  /* El contenedor ya no necesita scroll lateral */
+  :has(> table[data-rt-auto]) { overflow-x: visible !important; max-width: 100%; }
+}
+
 /* Acción en curso (singleFlight): evita repetir el envío */
 [data-busy="true"] {
   opacity: 0.6;

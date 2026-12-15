@@ -323,7 +323,7 @@
 /* ── Estadísticas ───────────────────────────── */
 .statsRow {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
     gap: 1rem;
 }
 .statCard {
@@ -690,7 +690,7 @@
 /* ── Exportar ────────────────────────────────── */
 .exportGrid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
     gap: 1rem;
     margin: 1.25rem 0;
 }
@@ -958,7 +958,7 @@
 /* ── Reparto ──────────────────────────────────── */
 .availGrid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 160px), 1fr));
     gap: .5rem;
 }
 .availItem {
@@ -2297,7 +2297,8 @@
   background: white;
   padding: 2rem;
   border-radius: 12px;
-  min-width: 400px;
+  min-width: min(400px, 100%);
+  max-width: calc(100vw / var(--app-zoom, 1) - 24px);
 }
 .modalContent form {
   display: flex;

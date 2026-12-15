@@ -122,7 +122,7 @@ function TabClaves({ claves, onSave, onDelete }) {
                         marginBottom: "1rem",
                         display: "grid",
                         gap: "0.5rem",
-                        gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+                        gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))",
                     }}
                 >
                     <input
@@ -315,7 +315,7 @@ function TabPacientes({ pacientesDb, ops, onAbrirPaciente, onEliminarPaciente, o
 
                             {isExpanded && (
                                 <div style={{ padding: "1.25rem", background: "var(--surface-2)", border: "1px solid var(--accent-border)", borderRadius: "8px", marginLeft: "1rem", marginRight: "1rem", display: "flex", flexDirection: "column", gap: "1rem" }}>
-                                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "1rem" }}>
+                                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: "1rem" }}>
                                         <div style={{ background: "var(--surface)", padding: "0.75rem", borderRadius: "6px", border: "1px solid var(--border)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                                             <div style={{ minWidth: 0 }}>
                                                 <div style={{ fontSize: "0.7rem", color: "var(--muted)", fontWeight: 700 }}>NOMBRE</div>

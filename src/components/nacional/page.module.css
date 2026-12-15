@@ -119,7 +119,7 @@
 
 .chips {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
   gap: 0.65rem;
   width: 100%;
 }
@@ -481,13 +481,13 @@
 @media (min-width: 640px) {
   .headerTop { flex-direction: row; align-items: center; justify-content: space-between; }
   .switchButton { width: auto; white-space: nowrap; }
-  .chips { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+  .chips { grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); }
   .mobileList { grid-template-columns: repeat(2, 1fr); }
 }
 
 @media (min-width: 1024px) {
   .header { padding: 1.25rem; }
-  .chips { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+  .chips { grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); }
   .mobileList { grid-template-columns: repeat(3, 1fr); }
 }
 

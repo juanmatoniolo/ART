@@ -21,6 +21,55 @@
 
 .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 
+/* Barra de Habitaciones: vista (segmentado) · filtro (segmentado) · acciones a la derecha */
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  border-radius: var(--cu-radius-md);
+  background: var(--cu-slate-850);
+  border: 1px solid var(--cu-slate-700);
+}
+.toolbarAcciones { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+.seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  padding: 3px;
+  gap: 2px;
+  border-radius: 10px;
+  background: var(--cu-slate-900);
+  border: 1px solid var(--cu-slate-700);
+}
+.seg button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  background: transparent;
+  color: var(--cu-slate-300);
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 600;
+  padding: 7px 12px;
+  border-radius: 7px;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color 0.15s, color 0.15s;
+}
+.seg button:hover { color: var(--cu-slate-100); background: var(--cu-slate-800); }
+.seg button[aria-pressed="true"] { background: var(--cu-brand-700); color: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / 0.35); }
+.seg button:focus-visible, .btn:focus-visible { outline: 2px solid var(--cu-brand-400); outline-offset: 1px; }
+.segSutil button[aria-pressed="true"] { background: var(--cu-slate-700); }
+.segDiv { width: 1px; align-self: stretch; background: var(--cu-slate-700); margin: 2px 2px; }
+@media (max-width: 640px) { .toolbarAcciones { margin-left: 0; width: 100%; } .toolbarAcciones > * { flex: 1 1 auto; justify-content: center; } }
+
+/* Días de internación en la tarjeta de la cama */
+.bedDias { font-size: 0.7rem; font-weight: 700; color: var(--cu-slate-300); font-variant-numeric: tabular-nums; }
+.diasBox { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 8px 10px; border-radius: var(--cu-radius-sm); background: var(--cu-slate-900); border: 1px solid var(--cu-slate-700); }
+.diasNum { font-size: 1.3rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+
 .btn {
   display: inline-flex;
   align-items: center;
@@ -78,7 +127,7 @@
 }
 
 /* ---------- Resumen ---------- */
-.stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); gap: 10px; }
+.stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 10px; }
 .stat { background: var(--cu-slate-850); border: 1px solid var(--cu-slate-700); border-radius: var(--cu-radius-md); padding: 10px 12px; }
 .statLabel { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--cu-slate-400); }
 .statValue { font-size: 1.4rem; font-weight: 800; }
@@ -107,11 +156,37 @@
 .badgePiso { color: #86efac; }
 .sectorBody { padding: 0 14px 14px; display: flex; flex-direction: column; gap: 10px; }
 
-.rooms { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 10px; }
+/* Cada habitación pide ancho según sus camas (--n) y crece hasta llenar la fila: en pantallas
+   grandes una UTI de 5 camas queda en una sola fila en vez de una columna angosta. */
+.rooms { display: flex; flex-wrap: wrap; gap: 10px; }
+/* Tope de crecimiento: una habitación sola en la última fila no se estira a todo el ancho
+   (salvo que sea la única del sector, como la UTI). */
+.rooms > .room { flex: var(--n, 1) 1 calc(var(--n, 1) * 128px + 20px); max-width: min(100%, calc(var(--n, 1) * 200px + 30px)); }
+.rooms > .room:only-child { max-width: 100%; }
 .room { background: var(--cu-slate-850); border: 1px solid var(--cu-slate-700); border-radius: var(--cu-radius-md); padding: 10px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .roomHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
 .roomName { font-weight: 700; }
-.beds { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* Piso: 3 habitaciones por fila (tarjetas grandes), 2 en tablet, 1 en celular. Se pueden minimizar. */
+.roomsPiso { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: start; }
+@media (max-width: 1100px) { .roomsPiso { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 700px) { .roomsPiso { grid-template-columns: minmax(0, 1fr); } }
+.roomsPiso .room { padding: 12px; gap: 10px; }
+.roomsPiso .roomName { font-size: 1.02rem; }
+.roomsPiso .beds { grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 10px; }
+.roomsPiso .bed { min-height: 92px; padding: 10px 12px; }
+.roomsPiso .bedName { font-size: 0.95rem; }
+.roomsPiso .bedPac { font-size: 0.86rem; }
+.roomsPiso .bedDias { font-size: 0.76rem; }
+.roomMin { padding: 8px 12px !important; gap: 6px !important; }
+.btnIcon { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--cu-slate-700); background: var(--cu-slate-800); color: var(--cu-slate-300); cursor: pointer; }
+.btnIcon:hover { color: #fff; border-color: var(--cu-brand-400); }
+.btnIcon:focus-visible { outline: 2px solid var(--cu-brand-400); outline-offset: 1px; }
+.bedsMin { display: flex; flex-wrap: wrap; gap: 6px; }
+.bedChip { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; padding: 4px 10px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--estado) 55%, transparent); background: color-mix(in srgb, var(--estado) 12%, transparent); color: var(--cu-slate-100); font: inherit; font-size: 0.78rem; cursor: pointer; }
+.bedChip:hover { filter: brightness(1.2); }
+.bedChipPac { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--cu-slate-300); }
+.beds { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 118px), 1fr)); gap: 8px; }
 
 .bed {
   flex: 1 1 96px;
@@ -243,6 +318,21 @@
   vertical-align: middle;
 }
 .bedName { display: inline-flex; align-items: center; gap: 6px; }
+.equipos { display: flex; flex-wrap: wrap; gap: 4px; }
+.equipos .o2 { margin-left: 0; }
+.resp {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 800;
+  color: #c4b5fd;
+  border: 1px solid #a78bfa;
+  background: rgba(167, 139, 250, 0.14);
+  vertical-align: middle;
+}
 .bedIcon { color: var(--estado); flex-shrink: 0; }
 
 /* ---------- Formulario único de ingreso ---------- */

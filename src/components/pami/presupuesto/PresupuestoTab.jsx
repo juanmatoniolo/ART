@@ -352,7 +352,7 @@ export default function PresupuestoTab({ items, pacientesDb = [], initialPacient
                 </label>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))", gap: "0.5rem", alignItems: "end", marginBottom: "1.5rem" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 130px), 1fr))", gap: "0.5rem", alignItems: "end", marginBottom: "1.5rem" }}>
                 <label className={styles.field} style={{ position: "relative", gridColumn: "1 / -1", marginBottom: "0.5rem" }}>
                     <span>Buscar en Nomencladores (Código o Palabra)</span>
                     <input className={styles.input} value={busquedaCodigo} onChange={e => setBusquedaCodigo(e.target.value)} placeholder={formCodigo.esCX ? "Ej: 10.91.01 (Unimedical)..." : "Ej: 65.00.01, 'Consulta'..."} />

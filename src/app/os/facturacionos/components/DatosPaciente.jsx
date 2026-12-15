@@ -438,7 +438,7 @@ export default function DatosPaciente({
                   padding: 0,
                   margin: 0,
                   display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))',
+                  gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 220px), 1fr))',
                   gap: '0.4rem 1rem',
                   fontSize: '0.85rem',
                 }}

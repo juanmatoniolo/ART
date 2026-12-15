@@ -142,7 +142,7 @@ export default function Paso1Paciente({ estado, actualizar }) {
                         <button type="button" className={styles.btnSecundario} onClick={deseleccionar} style={{ padding: "4px 12px", fontSize: "0.8rem", minHeight: "32px" }}>Cambiar Paciente</button>
                     </div>
 
-                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "1rem" }}>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: "1rem" }}>
                         {/* BLOQUE NOMBRE */}
                         <div style={{ background: "var(--surface)", padding: "0.85rem", borderRadius: "8px", border: "1px solid var(--border)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                             <div>

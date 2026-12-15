@@ -50,11 +50,15 @@ const BODY = `<div style="font-family:Arial,Helvetica,sans-serif;max-width:520px
   <p style="font-size:12px;color:#9ca3af;text-align:center;margin:14px 0 0">Clínica de la Unión S.A. · Chajarí, Entre Ríos</p>
 </div>`;
 
+// Firebase Auth (sin Identity Platform) NO permite cambiar el texto del correo de contraseña
+// (EMAIL_TEMPLATE_UPDATE_NOT_ALLOWED, para evitar spam): solo remitente, asunto, idioma y enlace.
+// El texto sale en español por defaultLocale "es". BODY queda por si el proyecto pasa a
+// Identity Platform o SMTP propio: correr con --con-cuerpo.
+const CON_CUERPO = process.argv.includes("--con-cuerpo");
 const TEMPLATE = {
   senderDisplayName: "Clínica de la Unión",
   subject: "Cambiá tu contraseña · Clínica de la Unión",
-  body: BODY,
-  bodyFormat: "HTML",
+  ...(CON_CUERPO ? { body: BODY, bodyFormat: "HTML" } : {}),
 };
 
 const res = await fetch(API, { headers });
@@ -74,7 +78,7 @@ console.log("\nCambios propuestos:");
 console.log("  URL de acción ->", ACTION_URL);
 console.log("  Remitente     ->", TEMPLATE.senderDisplayName);
 console.log("  Asunto        ->", TEMPLATE.subject);
-console.log("  Cuerpo        -> HTML en español con botón \"Cambiar mi contraseña\"");
+console.log("  Cuerpo        ->", CON_CUERPO ? "HTML propio en español" : "el de Firebase, en español (idioma por defecto: es)");
 
 const dominio = new URL(BASE).hostname;
 if (!(cfg.authorizedDomains || []).includes(dominio)) {
@@ -90,29 +94,32 @@ fs.mkdirSync(new URL("../.migracion/", import.meta.url), { recursive: true });
 const backup = new URL(`../.migracion/auth-config-backup-${Date.now()}.json`, import.meta.url);
 fs.writeFileSync(backup, JSON.stringify(cfg, null, 2));
 
-const patch = {
-  notification: {
-    defaultLocale: "es",
-    sendEmail: { callbackUri: ACTION_URL, resetPasswordTemplate: TEMPLATE },
-  },
-  authorizedDomains: [...new Set([...(cfg.authorizedDomains || []), dominio])],
-};
-const mask = [
-  "notification.defaultLocale",
-  "notification.sendEmail.callbackUri",
-  "notification.sendEmail.resetPasswordTemplate.senderDisplayName",
-  "notification.sendEmail.resetPasswordTemplate.subject",
-  "notification.sendEmail.resetPasswordTemplate.body",
-  "notification.sendEmail.resetPasswordTemplate.bodyFormat",
-  "authorizedDomains",
-].join(",");
-const up = await fetch(`${API}?updateMask=${encodeURIComponent(mask)}`, { method: "PATCH", headers, body: JSON.stringify(patch) });
-const out = await up.json();
-if (!up.ok) {
-  console.error("\nNo se pudo aplicar:", up.status, JSON.stringify(out).slice(0, 800));
-  console.error("Backup de la configuración anterior:", backup.pathname.split("/").pop());
-  process.exit(1);
+// Se aplica campo por campo: en un proyecto sin Identity Platform la API rechaza la plantilla y la
+// URL de acción (EMAIL_TEMPLATE_UPDATE_NOT_ALLOWED); esas se cambian a mano en la consola.
+const campos = [
+  ["authorizedDomains", { authorizedDomains: [...new Set([...(cfg.authorizedDomains || []), dominio])] }],
+  ["notification.defaultLocale", { notification: { defaultLocale: "es" } }],
+  ["notification.sendEmail.callbackUri", { notification: { sendEmail: { callbackUri: ACTION_URL } } }],
+  [
+    ["senderDisplayName", "subject", ...(CON_CUERPO ? ["body", "bodyFormat"] : [])].map((k) => `notification.sendEmail.resetPasswordTemplate.${k}`).join(","),
+    { notification: { sendEmail: { resetPasswordTemplate: TEMPLATE } } },
+  ],
+];
+const manual = [];
+for (const [mask, body] of campos) {
+  const r = await fetch(`${API}?updateMask=${encodeURIComponent(mask)}`, { method: "PATCH", headers, body: JSON.stringify(body) });
+  const j = await r.json();
+  const nombre = mask.includes("resetPasswordTemplate") ? "plantilla (remitente y asunto)" : mask;
+  if (r.ok) console.log("  OK     ", nombre);
+  else {
+    console.log("  NO     ", nombre, "-", j.error?.message || r.status);
+    manual.push(mask);
+  }
 }
-console.log("\nAplicado. Backup de la configuración anterior en .migracion/", backup.pathname.split("/").pop());
-console.log("URL de acción:", out.notification?.sendEmail?.callbackUri);
-console.log("Asunto:", out.notification?.sendEmail?.resetPasswordTemplate?.subject);
+console.log("\nBackup de la configuración anterior en .migracion/", backup.pathname.split("/").pop());
+if (manual.length) {
+  console.log("\nHacer a mano en la consola de Firebase (Authentication > Templates > Password reset > lápiz):");
+  if (manual.some((m) => m.includes("callbackUri"))) console.log("  - Customize action URL =", ACTION_URL);
+  if (manual.some((m) => m.includes("resetPasswordTemplate"))) console.log(`  - Sender name = "${TEMPLATE.senderDisplayName}"  /  Subject = "${TEMPLATE.subject}"`);
+  console.log("  - Y en Project settings > General > Public-facing name = \"Clínica de la Unión\" (reemplaza \"clinica-datos\").");
+}
