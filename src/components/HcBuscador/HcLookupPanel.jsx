@@ -3,6 +3,9 @@
 // hcLookup: { loading, searched, dni, match: { historia_clinica, nombre_apellido, dni } | null, nextNumber, loadingNext }
 // Si encuentra la HC y el campo está vacío, la aplica sola (onAplicarHC; desactivable con autoAplicar=false,
 // lo usa Ingresos porque su "aplicar" también reemplaza apellido, nombre y DNI); si no, ofrece crearla.
+// Seguridad (2026-12-15): si el DNI no tiene HC no se muestra ningún número (antes mostraba "el próximo
+// número", que se confundía con una HC asignada). Si en el formulario hay escrita una HC que no es la del
+// DNI, se avisa en rojo.
 import { useEffect, useRef } from "react";
 import st from "./hcLookup.module.css";
 
@@ -24,8 +27,21 @@ export default function HcLookupPanel({ hcLookup, hcActual, onAplicarHC, onCrear
 
   if (hcLookup.loading) return <div className={`${st.box} ${st.info}`} style={style}>Buscando historia clínica {tipoTxt}…</div>;
 
+  const escrita = String(hcActual || "").replace(/\D/g, "").replace(/^0+/, "");
+
   if (match) {
-    const aplicada = String(hcActual || "").replace(/\D/g, "") === String(match.historia_clinica).replace(/\D/g, "");
+    const correcta = String(match.historia_clinica).replace(/\D/g, "").replace(/^0+/, "");
+    const aplicada = escrita === correcta;
+    if (escrita && !aplicada) {
+      return (
+        <div className={`${st.box} ${st.error}`} style={style}>
+          <span>
+            ⚠️ La HC escrita (<b>{hcActual}</b>) <b>no es la de este DNI</b>. La HC {tipoTxt} de {match.nombre_apellido || "este paciente"} es la <b>N° {match.historia_clinica}</b>.
+          </span>
+          <button type="button" className={st.btn} onClick={() => onAplicarHC?.(match)}>Usar la N° {match.historia_clinica}</button>
+        </div>
+      );
+    }
     return (
       <div className={`${st.box} ${st.ok}`} style={style}>
         <span>
@@ -39,12 +55,19 @@ export default function HcLookupPanel({ hcLookup, hcActual, onAplicarHC, onCrear
     );
   }
 
+  if (escrita) {
+    return (
+      <div className={`${st.box} ${st.error}`} style={style}>
+        <span>
+          ⚠️ El DNI {hcLookup.dni} <b>no tiene HC {tipoTxt}</b>, pero en el formulario hay escrita la <b>N° {hcActual}</b>. Borrala salvo que sea una HC vieja en papel de este mismo paciente.
+        </span>
+      </div>
+    );
+  }
+
   return (
     <div className={`${st.box} ${st.warn}`} style={style}>
-      <span>
-        No hay HC {tipoTxt} para el DNI {hcLookup.dni}.
-        {hcLookup.loadingNext ? " Calculando el próximo número…" : hcLookup.nextNumber ? ` El próximo número es ${hcLookup.nextNumber}.` : ""}
-      </span>
+      <span>Este DNI todavía no tiene HC {tipoTxt}. Si hace falta, tocá “Crear HC”.</span>
       <button type="button" className={st.btn} onClick={onCrearHC} disabled={creatingHc}>
         {creatingHc ? "Creando…" : "Crear HC"}
       </button>

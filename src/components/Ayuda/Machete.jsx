@@ -47,7 +47,10 @@ const INTERNACIONES = {
   pasos: [
     "Abre en \"Buscar Pacientes\": ahí están las internaciones cargadas, con botones para imprimir frente, dorso y la documentación.",
     "\"Nuevo / Editar\": elegí el tipo (PISO, UTI o CX), cargá los datos del paciente, la cama (en CX es opcional), médico y diagnóstico.",
-    "Escribí primero el DNI: busca la historia clínica (si tiene, la usa; si no, ofrece crearla) y avisa si ya tiene una internación cargada.",
+    "Escribí primero el DNI: busca la historia clínica (si tiene, la muestra en verde con \"Usar esta HC\"; si no tiene, no muestra ningún número y ofrece \"Crear HC\").",
+    "Si en el campo HC queda escrito un número que no es de ese DNI, aparece un aviso en rojo. No se puede guardar una internación con la HC de otro paciente.",
+    "Si el DNI ya tiene una internación abierta, aparece un aviso naranja: no cargues otra. Con \"Ver y corregir ese ingreso\" abrís la que ya existe y la modificás.",
+    "Las internaciones no se eliminan desde Admisión ni Enfermería (solo el administrador), y los estados de los pacientes (abierto / cerrado) no se cambian desde acá.",
     "Al escribir apellido y nombre aparecen los pacientes ya cargados con su DNI y HC: si es uno de ellos, tocá \"Es este\".",
     "Documentación: sacá foto o subí DNI, carnet y órdenes. Se agregan al final de la carpeta.",
     "La carpeta trae las hojas de cada tipo: PISO (internación completa), UTI (hojas de terapia) o CX (con consentimiento y foja quirúrgica).",

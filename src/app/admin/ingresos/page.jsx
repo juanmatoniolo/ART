@@ -5,6 +5,7 @@ import { getShared } from "@/lib/dbCache";
 import HcLookupPanel from "@/components/HcBuscador/HcLookupPanel";
 import { mismoDni, dniBuscable, dniCanon } from "@/lib/dni";
 import { notify } from "@/lib/notify";
+import { verificarHC } from "@/lib/hcValida";
 
 import { useEffect, useMemo, useRef, useState, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -146,7 +147,27 @@ function IngresosPageInner() {
 
   const resetForm = () => { setForm(initialForm); setErrors({}); setCreatedId(null); setPdfError(null); if (pdfUrl) URL.revokeObjectURL(pdfUrl); setPdfUrl(null); setPdfFileName(null); setUltimoDorso(null); setEditingId(null); setCurrentEstado(null); setCurrentStep(1); lastLookupDniRef.current = ""; setHcLookup({ loading: false, searched: false, dni: "", tipo: "PISO", match: null, nextNumber: null, loadingNext: false, }); setCreatingHc(null); setDocs([]); setShowValidationWarn(false); localStorage.removeItem(STORAGE_KEY); };
 
-  const handleEditPaciente = (paciente) => { const t = paciente.trabajador || {}; const fi = paciente.fechaIngreso || {}; const int = paciente.internacion || {}; const fam = paciente.familiar || {}; const nac = splitNacimientoISO(t.nacimiento); setForm({ tipoIngreso: paciente.tipoIngreso || "PISO", trabajadorApellido: t.apellido || "", trabajadorNombre: t.nombre || "", trabajadorDni: t.dni || "", trabajadorNacimiento: t.nacimiento || "", trabajadorNacimientoDia: nac.dia, trabajadorNacimientoMes: nac.mes, trabajadorNacimientoAnio: nac.anio, trabajadorLugarNacimiento: paciente["nacimiento-paciente"] || paciente.nacimientoPaciente || paciente.lugarNacimiento || t.lugarNacimiento || "", trabajadorSexo: t.sexo || "", trabajadorCalle: t.calle || "", trabajadorNumero: t.numero || "", trabajadorPiso: t.piso || "", trabajadorDepto: t.depto || "", trabajadorLocalidad: t.localidad || "", trabajadorProvincia: t.provincia || "", trabajadorCP: t.cp || "", trabajadorTelefono: t.telefono || "", trabajadorEdad: t.edad || "", diaIngreso: fi.dia || defaultDay, mesIngreso: fi.mes || defaultMonth, anioIngreso: normalizeYear2(fi.anio) || defaultYearShort, OS: paciente.OS || "", afiliadoPaciente: paciente.afiliadoPaciente || "", historiaClinica: paciente.historiaClinica || "", familiarNombre: fam.nombre || "", familiarParentezco: fam.parentezco || "", familiarTelefono: fam.telefono || "", camaNumero: int.camaNumero || "", camaLetra: int.camaLetra || "", medicoSolicitante: paciente.medicoSolicitante || "", diagnostico: paciente.diagnostico || "", }); const docsExistentes = Array.isArray(paciente.documentacion) ? paciente.documentacion : []; setDocs(docsExistentes); setEditingId(paciente.id); setCurrentEstado(paciente.estado || "abierto"); setActiveTab("nuevo"); setCurrentStep(1); setCreatedId(null); setPdfError(null); setPdfUrl(null); setPdfFileName(null); setShowValidationWarn(false); lastLookupDniRef.current = ""; setHcLookup({ loading: false, searched: false, dni: "", tipo: "PISO", match: null, nextNumber: null, loadingNext: false, }); window.scrollTo({ top: 0, behavior: "smooth" }); };
+  // Al abrir un ingreso guardado: la HC escrita en el ingreso se controla contra Historias clínicas.
+  // Si es de otro paciente o no existe, se quita del formulario (pasó con un ingreso que tenía la HC de otro).
+  const revisarHcCargada = async (paciente) => {
+    const dni = paciente?.trabajador?.dni || "";
+    const hc = String(paciente?.historiaClinica || "").trim();
+    const tipo = paciente?.tipoIngreso === "UTI" ? "UTI" : "PISO";
+    const digits = onlyDigits(dni);
+    if (dniBuscable(digits)) lookupDniInHC(digits, paciente?.tipoIngreso || "PISO");
+    if (!hc) return;
+    const r = await verificarHC(hc, dni, tipo);
+    if (r.estado === "otro" || r.estado === "noExiste") {
+      setForm((p) => (String(p.historiaClinica || "").trim() === hc ? { ...p, historiaClinica: "" } : p));
+      notify.warning(r.estado === "otro"
+        ? `La HC N° ${hc} que tenía este ingreso es de OTRO paciente${r.nombre ? ` (${r.nombre})` : ""}. Se quitó del formulario: revisá la HC antes de guardar.`
+        : `La HC N° ${hc} que tenía este ingreso no existe en Historias clínicas. Se quitó del formulario.`);
+    } else if (r.estado === "sinDni") {
+      notify.info(`La HC N° ${hc} no tiene DNI cargado en Historias clínicas: confirmá que sea de este paciente.`);
+    }
+  };
+
+  const handleEditPaciente = (paciente) => { const t = paciente.trabajador || {}; const fi = paciente.fechaIngreso || {}; const int = paciente.internacion || {}; const fam = paciente.familiar || {}; const nac = splitNacimientoISO(t.nacimiento); setForm({ tipoIngreso: paciente.tipoIngreso || "PISO", trabajadorApellido: t.apellido || "", trabajadorNombre: t.nombre || "", trabajadorDni: t.dni || "", trabajadorNacimiento: t.nacimiento || "", trabajadorNacimientoDia: nac.dia, trabajadorNacimientoMes: nac.mes, trabajadorNacimientoAnio: nac.anio, trabajadorLugarNacimiento: paciente["nacimiento-paciente"] || paciente.nacimientoPaciente || paciente.lugarNacimiento || t.lugarNacimiento || "", trabajadorSexo: t.sexo || "", trabajadorCalle: t.calle || "", trabajadorNumero: t.numero || "", trabajadorPiso: t.piso || "", trabajadorDepto: t.depto || "", trabajadorLocalidad: t.localidad || "", trabajadorProvincia: t.provincia || "", trabajadorCP: t.cp || "", trabajadorTelefono: t.telefono || "", trabajadorEdad: t.edad || "", diaIngreso: fi.dia || defaultDay, mesIngreso: fi.mes || defaultMonth, anioIngreso: normalizeYear2(fi.anio) || defaultYearShort, OS: paciente.OS || "", afiliadoPaciente: paciente.afiliadoPaciente || "", historiaClinica: paciente.historiaClinica || "", familiarNombre: fam.nombre || "", familiarParentezco: fam.parentezco || "", familiarTelefono: fam.telefono || "", camaNumero: int.camaNumero || "", camaLetra: int.camaLetra || "", medicoSolicitante: paciente.medicoSolicitante || "", diagnostico: paciente.diagnostico || "", }); const docsExistentes = Array.isArray(paciente.documentacion) ? paciente.documentacion : []; setDocs(docsExistentes); setEditingId(paciente.id); setCurrentEstado(paciente.estado || "abierto"); setActiveTab("nuevo"); setCurrentStep(1); setCreatedId(null); setPdfError(null); setPdfUrl(null); setPdfFileName(null); setShowValidationWarn(false); lastLookupDniRef.current = ""; setHcLookup({ loading: false, searched: false, dni: "", tipo: "PISO", match: null, nextNumber: null, loadingNext: false, }); window.scrollTo({ top: 0, behavior: "smooth" }); revisarHcCargada(paciente); };
 
   const handleDeletePaciente = async (paciente) => { const t = paciente.trabajador || {}; const nombre = `${t.apellido || ""} ${t.nombre || ""}`.trim() || "este ingreso"; const hc = paciente.historiaClinica ? ` (HC ${paciente.historiaClinica})` : ""; const docsPaciente = Array.isArray(paciente.documentacion) ? paciente.documentacion : []; const folderPath = buildPatientFolderPath({ trabajadorApellido: t.apellido || "", trabajadorNombre: t.nombre || "", trabajadorDni: t.dni || "", OS: paciente.OS || "", afiliadoPaciente: paciente.afiliadoPaciente || "", }); const docsMsg = docsPaciente.length ? `\n\n📦 Los ${docsPaciente.length} archivo(s) NO se borran: se mueven a "clinica/_archivados/…" por si los necesitás después.` : `\n\n📦 Si existiera una carpeta con documentación, se mueve a "clinica/_archivados/…" (no se borra).`; const ok = window.confirm(`¿Eliminar el ingreso de "${nombre}"${hc}?\n\nSe elimina de la base de datos.${docsMsg}\n\n¿Confirmás?`); if (!ok) return; setDeletingId(paciente.id); try { try { const result = await archivePatientFolder(folderPath, "ELIMINADO"); console.log("[delete-paciente] Carpeta archivada:", result); } catch (archiveErr) { console.warn("[delete-paciente] No se pudo archivar (puede no existir):", archiveErr?.message || archiveErr,); } await remove(ref(db, `${DB_NODE}/${paciente.id}`)); if (editingId === paciente.id) resetForm(); if (docsModalPaciente?.id === paciente.id) setDocsModalPaciente(null); setPacientes((prev) => prev.filter((x) => x.id !== paciente.id)); } catch (err) { console.error("Error eliminando ingreso:", err); notify("No se pudo eliminar el ingreso. Revisá la consola."); } finally { setDeletingId(null); } };
 
@@ -193,6 +214,18 @@ function IngresosPageInner() {
       const lista = Object.values(v).map((msg) => `• ${msg}`).join("\n");
       const ok = window.confirm(`⚠️ Faltan completar algunos datos:\n\n${lista}\n\n¿Querés guardar igual?`);
       if (!ok) { setShouldFocusError(true); submittingRef.current = false; return; }
+    }
+
+    // La HC escrita tiene que ser de este paciente: si es de otro DNI no se guarda (lib/hcValida.js)
+    if (String(form.historiaClinica || "").trim()) {
+      const r = await verificarHC(form.historiaClinica, form.trabajadorDni, form.tipoIngreso === "UTI" ? "UTI" : "PISO");
+      if (r.estado === "otro") {
+        notify.error(`La HC N° ${form.historiaClinica} es de OTRO paciente${r.nombre ? ` (${r.nombre})` : ""}. Corregila o dejala vacía antes de guardar.`); submittingRef.current = false;
+        return;
+      }
+      if (r.estado === "noExiste" && !window.confirm(`La HC N° ${form.historiaClinica} no existe en Historias clínicas.\n\nGuardala solo si es una HC vieja en papel de este mismo paciente. ¿Guardar igual?`)) { submittingRef.current = false;
+        return;
+      }
     }
 
     setSaving(true);

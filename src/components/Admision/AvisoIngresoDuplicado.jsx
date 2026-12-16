@@ -1,7 +1,9 @@
 "use client";
 
 // Aviso al cargar un ingreso: si el DNI ya tiene ingresos en `ingresos-pacientes`, lo dice
-// (abierto = probablemente duplicado; cerrados = solo informativo) y ofrece abrir el existente.
+// (abierto = probablemente duplicado; cerrados = solo informativo) y ofrece abrir el existente para
+// corregirlo en lugar de cargar otro. No muestra la HC escrita en el ingreso (puede estar mal; la HC
+// válida la muestra el panel de HC, que la busca por DNI en Historias clínicas).
 // Lee el nodo una vez y lo guarda 1 minuto en memoria (dbCache), así no se baja en cada tecla.
 // Solo se monta con sesión (sin login las pantallas de carga no leen la base).
 import { useEffect, useState } from "react";
@@ -73,13 +75,23 @@ export default function AvisoIngresoDuplicado({ dni, excluirId = null, onAbrir }
           {nombreDe(principal)}
           {fechaIng(principal.fechaIngreso) ? ` · ingresó el ${fechaIng(principal.fechaIngreso)}` : ""}
           {principal.tipoIngreso ? ` · ${principal.tipoIngreso}` : ""}
-          {principal.historiaClinica ? ` · HC ${principal.historiaClinica}` : ""}
         </span>
-        {hayAbierto && <span className={styles.sub}>Revisá antes de guardar para no duplicarlo.</span>}
+        {hayAbierto && <span className={styles.sub}>No cargues otro: si hay que corregir algo, abrí ese ingreso y modificalo.</span>}
       </div>
       {onAbrir && (
-        <button type="button" className={styles.boton} onClick={() => onAbrir(principal)}>
-          Abrir ese ingreso
+        <button
+          type="button"
+          className={styles.boton}
+          title="Carga en el formulario el ingreso que ya existe para corregir sus datos (no crea uno nuevo)"
+          onClick={() => {
+            const ok = window.confirm(
+              `Se va a abrir el ingreso ya cargado de ${nombreDe(principal)} para corregir sus datos.\n\n` +
+                "Lo que escribiste en este formulario se reemplaza por los datos de ese ingreso y NO se crea uno nuevo.\n\n¿Continuar?",
+            );
+            if (ok) onAbrir(principal);
+          }}
+        >
+          Ver y corregir ese ingreso
         </button>
       )}
     </div>
