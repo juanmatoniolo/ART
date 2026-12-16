@@ -358,3 +358,50 @@
 .cxFaltan { font-size: 0.75rem; font-weight: 700; color: #fcd34d; }
 .cxOk { font-size: 0.75rem; font-weight: 700; color: #86efac; }
 .cxBox [data-falta] { border-color: rgba(252, 211, 77, 0.6); }
+
+/* ---------- Celulares (pantallas chicas) ---------- */
+@media (max-width: 640px) {
+  .wrap { padding: 10px 8px; gap: 12px; }
+  .title { font-size: 1.15rem; }
+
+  /* Barra: cada grupo ocupa todo el ancho y sus botones se reparten parejo */
+  .toolbar { padding: 6px; gap: 8px; }
+  .seg { display: flex; width: 100%; }
+  .seg button { flex: 1 1 auto; justify-content: center; padding: 9px 8px; }
+
+  /* Resumen: piso y UTI lado a lado */
+  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .stat { padding: 8px 10px; }
+  .statValue { font-size: 1.2rem; }
+  .stat .muted { font-size: 0.72rem; }
+  .legend { gap: 6px 10px; font-size: 0.72rem; }
+
+  /* Croquis */
+  .sector > summary { padding: 10px; gap: 6px 8px; }
+  .sectorName { font-size: 0.98rem; }
+  .sectorBody { padding: 0 8px 10px; gap: 8px; }
+  .rooms > .room { flex: 1 1 100%; max-width: 100%; }
+  .room, .roomsPiso .room { padding: 10px; gap: 8px; }
+  /* Dos camas por fila aunque la pantalla sea angosta */
+  .beds, .roomsPiso .beds { grid-template-columns: repeat(auto-fill, minmax(min(100%, 132px), 1fr)); gap: 8px; }
+  .bed, .roomsPiso .bed { min-height: 78px; padding: 8px 9px; }
+  .roomsPiso .bedName { font-size: 0.9rem; }
+  .roomsPiso .bedPac { font-size: 0.8rem; }
+
+  /* Botones cómodos para el dedo */
+  .btnIcon { width: 38px; height: 38px; }
+  .btnSm { padding: 7px 10px; font-size: 0.8rem; }
+  .bedChip { padding: 6px 10px; }
+
+  /* Modales a pantalla casi completa */
+  .overlay { padding: 8px 6px; }
+  .modal { padding: 12px; gap: 12px; border-radius: var(--cu-radius-md); }
+  .modalHead .title { font-size: 1.05rem; }
+  .input, .select { font-size: 16px; } /* evita el zoom automático de iOS */
+}
+
+/* Celulares muy angostos (menos de 360px): resumen en una columna */
+@media (max-width: 359px) {
+  .stats { grid-template-columns: minmax(0, 1fr); }
+  .beds, .roomsPiso .beds { grid-template-columns: minmax(0, 1fr); }
+}

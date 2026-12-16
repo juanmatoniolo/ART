@@ -1,10 +1,10 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
 import { db } from "@/lib/firebase";
 import { ref, onValue, off, update, remove } from "firebase/database";
-import { getSession, isAuthenticated, hasRole } from "@/utils/session";
+import { useSession } from "@/context/SessionContext";
+import { esDelUsuario } from "@/lib/fojaDueno";
 import Header from "@/components/Header/HeaderSiPublico";
 import styles from "./medicos.module.css";
 import PlantillasProcedimientoModal from "./PlantillasProcedimientoModal";
@@ -918,7 +918,6 @@ function EditModal({ registro, onClose, onSaved }) {
 
 // ─── Página principal ────────────────────────────────────────
 export default function MedicosPage() {
-  const router = useRouter();
   const [registros, setRegistros] = useState([]);
   const [filteredRegistros, setFilteredRegistros] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -928,7 +927,6 @@ export default function MedicosPage() {
   const [editingRegistro, setEditingRegistro] = useState(null);
   const [deletingRegistro, setDeletingRegistro] = useState(null);
   const [errorMsg, setErrorMsg] = useState("");
-  const [userRole, setUserRole] = useState(null);
   const [toast, setToast] = useState("");
 
   const showToast = (msg) => {
@@ -936,30 +934,17 @@ export default function MedicosPage() {
     setTimeout(() => setToast(""), 2800);
   };
 
-  // Auth
-  useEffect(() => {
-    const checkAuth = async () => {
-      try {
-        const authed = await isAuthenticated();
-        if (!authed) { router.push("/login"); return; }
-        const session = getSession();
-        if (!hasRole(session, "MEDICO", "ADM", "ROOT")) {
-          setErrorMsg("Acceso denegado. Solo médicos pueden ver esta página.");
-          setTimeout(() => router.push("/"), 2000);
-          return;
-        }
-        setUserRole(session.TipoEmpleado);
-      } catch (error) {
-        setErrorMsg("Error al verificar autenticación");
-        router.push("/login");
-      }
-    };
-    checkAuth();
-  }, [router]);
+  // Sesión: el layout (RoleGate) ya exige rol MEDICO, ADM o ROOT.
+  // ROOT y ADM ven las fojas de todos los médicos; cada médico, solo las suyas.
+  const { status, usuario } = useSession();
+  const uid = status === "active" ? usuario?.uid : null;
+  const verTodo = Boolean(usuario?.roles?.some((r) => r === "ROOT" || r === "ADM"));
+  const nombreUsuario = usuario?.nombre || "";
 
   // Firebase
   useEffect(() => {
-    if (userRole !== "MEDICO") return;
+    if (!uid) return;
+    const yo = { uid, nombre: nombreUsuario };
     const fojaRef = ref(db, "fojaqx");
     const unsubscribe = onValue(fojaRef, (snapshot) => {
       const data = snapshot.val();
@@ -1009,7 +994,8 @@ export default function MedicosPage() {
           ...nestedRecords,
           ...oldTemplates,
           ...templates,
-        ].sort((a, b) => {
+        ].filter((item) => verTodo || esDelUsuario(item, yo, item.cirujano))
+          .sort((a, b) => {
           const dateA = new Date(
             a.updatedAt || a.timestamp || a.createdAt || 0,
           ).getTime();
@@ -1032,7 +1018,7 @@ export default function MedicosPage() {
       setLoading(false);
     });
     return () => off(fojaRef);
-  }, [userRole]);
+  }, [uid, verTodo, nombreUsuario]);
 
   // Filtros
   useEffect(() => {
@@ -1085,7 +1071,7 @@ export default function MedicosPage() {
       <div className={styles.page}>
         <div className={styles.loadingWrap}>
           <div className={styles.loadingSpinner} />
-          <span>Cargando historias clínicas…</span>
+          <span>Cargando fojas…</span>
         </div>
       </div>
     </>
@@ -1112,8 +1098,12 @@ export default function MedicosPage() {
           <header className={styles.header}>
             <div className={styles.headerAccent} />
             <span className={styles.headerTag}>Clínica de la Unión S.A.</span>
-            <h1 className={styles.headerTitle}>Fojas Quirúrgicas</h1>
-            <p className={styles.headerSub}>Panel de gestión para médicos · {registros.length} registros totales</p>
+            <h1 className={styles.headerTitle}>{verTodo ? "Fojas Quirúrgicas" : "Mis fojas quirúrgicas"}</h1>
+            <p className={styles.headerSub}>
+              {verTodo
+                ? `Fojas de todos los médicos · ${registros.length} registros`
+                : `${nombreUsuario || "Tu usuario"} · solo las fojas y plantillas que hiciste vos · ${registros.length} registros`}
+            </p>
           </header>
 
           {/* Stats */}
@@ -1178,7 +1168,9 @@ export default function MedicosPage() {
               <p className={styles.emptyHint}>
                 {searchTerm || hasActiveFilters
                   ? "Probá con otros términos o quitá los filtros."
-                  : "No hay fojas cargadas aún."}
+                  : verTodo
+                    ? "No hay fojas cargadas aún."
+                    : "Todavía no hay fojas tuyas. Las que hagas desde \"Nueva foja quirúrgica\" quedan guardadas acá."}
               </p>
             </div>
           ) : (

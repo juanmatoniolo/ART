@@ -118,8 +118,12 @@ const FOJA = {
 
 const MIS_FOJAS = {
   titulo: "Mis fojas y plantillas",
-  que: "Fojas ya cargadas y plantillas por procedimiento.",
-  pasos: ["Buscá por paciente, cirujano o anestesista y abrí una foja para corregirla o volver a imprimirla.", "Desde acá también se crean y editan las plantillas."],
+  que: "Todas las fojas quirúrgicas que hiciste vos y tus plantillas. Cada médico ve solo las suyas; quedan guardadas siempre.",
+  pasos: [
+    "Buscá por paciente, cirujano o anestesista y abrí una foja para corregirla o volver a imprimirla.",
+    "Las fojas anteriores a diciembre de 2026 aparecen si el cirujano coincide con tu nombre de usuario. Si falta alguna, pedile al administrador que revise tu nombre en Usuarios.",
+    "Desde acá también se crean y editan las plantillas.",
+  ],
 };
 
 const PANELES = {

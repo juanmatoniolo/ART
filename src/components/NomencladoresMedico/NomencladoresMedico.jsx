@@ -239,11 +239,11 @@ export default function NomencladoresMedico() {
               {resultado.length === 0 ? (
                 <p className={styles.estado}>Sin resultados. Probá con otra palabra o con el código.</p>
               ) : (
-                <div className={`${styles.tablaWrap} rt-wrap`}>
-                  <table className={`${styles.tabla} rt-stack`}>
+                <div className={styles.tablaWrap}>
+                  <table className={styles.tabla} data-no-stack>
                     <thead>
                       <tr>
-                        <th>Código</th>
+                        <th className={styles.thCodigo}>Código</th>
                         <th>Descripción</th>
                         {nom.columnas.map((c) => (
                           <th key={c.key} className={styles.numCol}>
@@ -255,17 +255,25 @@ export default function NomencladoresMedico() {
                     <tbody>
                       {visibles.map((f, i) => (
                         <tr key={`${f.codigo}-${i}`}>
-                          <td data-label="Código" className={styles.codigo}>
-                            {f.codigo || "-"}
+                          <td className={styles.codigo}>
+                            {f.codigo
+                              ? f.codigo.split(/\s*\+\s*/).map((c, j) => (
+                                  <span key={j} className={styles.codigoParte}>
+                                    {j > 0 && "+ "}
+                                    {c}
+                                  </span>
+                                ))
+                              : "-"}
                           </td>
-                          <td className="rt-title">
+                          <td className={styles.descCol}>
                             <span className={styles.desc}>{f.descripcion}</span>
                             {f.grupo && <span className={styles.grupo}>{f.grupo}</span>}
                             {f.detalle && <span className={styles.grupo}>{f.detalle}</span>}
                           </td>
                           {nom.columnas.map((c) => (
-                            <td key={c.key} data-label={c.label} className={styles.numCol}>
-                              {f[c.key]}
+                            <td key={c.key} className={styles.numCol}>
+                              <span className={styles.numLabel}>{c.label}</span>
+                              <span className={styles.numValor}>{f[c.key]}</span>
                             </td>
                           ))}
                         </tr>

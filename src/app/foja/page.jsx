@@ -8,6 +8,8 @@ import { ref, push, onValue } from "firebase/database";
 import Header from "@/components/Header/HeaderSiPublico";
 import Link from "next/link";
 import { useAreaAccess, MODO_CARGA_TEXTO } from "@/components/RoleGate/useAreaAccess";
+import { useSession } from "@/context/SessionContext";
+import { creadoPorDe, esDelUsuario } from "@/lib/fojaDueno";
 import styles from "./fojaqx.module.css";
 
 /* ───────────────────────────── Constantes ───────────────────────────── */
@@ -120,7 +122,13 @@ export default function Foja() {
     const [pdfFileName, setPdfFileName] = useState(null);
     const pdfUrlRef = useRef(null);
 
-    const [templates, setTemplates] = useState([]);
+    const [plantillasTodas, setTemplates] = useState([]);
+    // Cada médico guarda quién hizo la foja y ve solo sus plantillas (ROOT y ADM ven todas).
+    const { usuario } = useSession();
+    const verTodo = Boolean(usuario?.roles?.some((r) => r === "ROOT" || r === "ADM"));
+    const templates = verTodo
+        ? plantillasTodas
+        : plantillasTodas.filter((t) => esDelUsuario(t, usuario, t.cirujano || t.templateData?.cirujano));
     const [selectedTemplateId, setSelectedTemplateId] = useState("");
     const [templateName, setTemplateName] = useState("");
     const [savingTemplate, setSavingTemplate] = useState(false);
@@ -279,8 +287,10 @@ export default function Foja() {
 
         try {
             const fojaRef = ref(db, "fojaqx");
+            const creadoPor = autorizado ? creadoPorDe(usuario) : null;
             const snap = await push(fojaRef, {
                 ...buildPayload(form),
+                ...(creadoPor ? { creadoPor } : {}),
                 timestamp: new Date().toISOString(),
             });
             setSavedKey(snap.key);
@@ -328,6 +338,7 @@ export default function Foja() {
                 templateData,
                 cirujano: getCirujanoCompleto(form),
                 ...templateData,
+                ...(creadoPorDe(usuario) ? { creadoPor: creadoPorDe(usuario) } : {}),
                 timestamp: Date.now(),
             });
             setTemplateName("");
