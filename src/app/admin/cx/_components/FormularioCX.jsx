@@ -263,8 +263,7 @@ export default function FormularioCX({
             hcLookup={hcLookup}
             hcActual={canonHCPaciente ? form?.[canonHCPaciente] ?? form?.__hcExtra : form?.__hcExtra}
             onAplicarHC={onAplicarHC}
-            onCrearHC={onCrearHC}
-            creatingHc={creatingHc}
+            sinCrear
           />
         )}
 

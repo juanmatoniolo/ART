@@ -471,6 +471,7 @@ function IngresosPageInner() {
                         hcActual={form.historiaClinica}
                         onAplicarHC={aplicarHistoriaClinica}
                         onCrearHC={crearHistoriaClinica}
+                        sinCrear={form.tipoIngreso === "CX"}
                         creatingHc={creatingHc !== null || hcLookup.loadingNext}
                         style={{ margin: "12px 0 0" }}
                         autoAplicar={false}

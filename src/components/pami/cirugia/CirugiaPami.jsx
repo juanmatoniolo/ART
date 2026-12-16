@@ -80,24 +80,11 @@ export default function CirugiaPami({ basePath = "/admin", dniInicial = "", opId
   const setV = (k, v) => setForm((f) => ({ ...f, [k]: v }));
 
   // Historia clínica por DNI (piso y UTI): se busca mientras se escribe y, si el campo está vacío,
-  // se completa sola. Si no tiene, se puede crear (pedido 2026-12-16).
+  // se completa sola. En cirugías NO se crea HC (pedido 2026-12-16): solo se usan las existentes.
   const hcPiso = useHcPorDni(form.dni, "PISO");
   const hcUti = useHcPorDni(form.dni, "UTI");
-  // En CX la HC es la de piso: la de UTI solo se muestra si ya existe o si escribieron un número
+  // La HC de UTI solo se muestra si ya existe o si escribieron un número (en CX la HC es la de piso)
   const hcUtiLookup = hcUti.hcLookup && (hcUti.hcLookup.match || String(form.hcUti || "").trim()) ? hcUti.hcLookup : null;
-  const crearHcDe = async (tipo) => {
-    if (!String(form.apellido || "").trim()) return notify.warning("Completá el apellido antes de crear la HC.");
-    const h = tipo === "UTI" ? hcUti : hcPiso;
-    try {
-      const numero = await h.crear({ apellido: form.apellido, nombre: form.nombre, usuario: usuarioActual() });
-      if (numero) {
-        setV(tipo === "UTI" ? "hcUti" : "hcPiso", numero);
-        notify.success(`HC ${tipo === "UTI" ? "UTI " : ""}N° ${numero} creada.`);
-      }
-    } catch (e) {
-      notify.error(`No se pudo crear la HC: ${e?.message || e}`);
-    }
-  };
 
   const elegirPami = (key, opId = "") => {
     setForm((f) => ({ ...VACIO, ...datosCirugia(f), ...desdePami(key, pacientes[key]), opId }));
@@ -341,16 +328,14 @@ export default function CirugiaPami({ basePath = "/admin", dniInicial = "", opId
                 hcActual={form.hcPiso}
                 tipo="PISO"
                 onAplicarHC={(m) => setV("hcPiso", m.historia_clinica)}
-                onCrearHC={singleFlight("pami/cirugia:crearHcPiso", () => crearHcDe("PISO"))}
-                creatingHc={hcPiso.creando}
+                sinCrear
               />
               <HcLookupPanel
                 hcLookup={hcUtiLookup}
                 hcActual={form.hcUti}
                 tipo="UTI"
                 onAplicarHC={(m) => setV("hcUti", m.historia_clinica)}
-                onCrearHC={singleFlight("pami/cirugia:crearHcUti", () => crearHcDe("UTI"))}
-                creatingHc={hcUti.creando}
+                sinCrear
                 style={{ marginTop: 6 }}
               />
             </div>

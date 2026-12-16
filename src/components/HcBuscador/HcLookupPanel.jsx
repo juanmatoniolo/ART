@@ -9,7 +9,9 @@
 import { useEffect, useRef } from "react";
 import st from "./hcLookup.module.css";
 
-export default function HcLookupPanel({ hcLookup, hcActual, onAplicarHC, onCrearHC, creatingHc, tipo, style, autoAplicar = true }) {
+// sinCrear (cirugías, pedido 2026-12-16): no se ofrece "Crear HC". En CX solo se usan HC existentes:
+// si el paciente falta o no se opera, un número nuevo quedaría asignado sin uso.
+export default function HcLookupPanel({ hcLookup, hcActual, onAplicarHC, onCrearHC, creatingHc, tipo, style, autoAplicar = true, sinCrear = false }) {
   const tipoTxt = (tipo || hcLookup?.tipo) === "UTI" ? "UTI" : "de piso";
   const aplicadaRef = useRef("");
   const match = hcLookup?.match;
@@ -60,6 +62,18 @@ export default function HcLookupPanel({ hcLookup, hcActual, onAplicarHC, onCrear
       <div className={`${st.box} ${st.error}`} style={style}>
         <span>
           ⚠️ El DNI {hcLookup.dni} <b>no tiene HC {tipoTxt}</b>, pero en el formulario hay escrita la <b>N° {hcActual}</b>. Borrala salvo que sea una HC vieja en papel de este mismo paciente.
+        </span>
+      </div>
+    );
+  }
+
+  if (sinCrear) {
+    return (
+      <div className={`${st.box} ${st.warn}`} style={style}>
+        <span>
+          Este DNI <b>no tiene HC {tipoTxt}</b>. En las cirugías <b>no se asigna un número nuevo</b>: solo se usan HC que ya existen,
+          porque si el paciente falta o no se opera quedaría un número asignado sin uso. La HC se asigna cuando se interna.
+          Si tiene una HC vieja en papel, escribila a mano.
         </span>
       </div>
     );
