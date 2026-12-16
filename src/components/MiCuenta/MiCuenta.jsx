@@ -31,6 +31,7 @@ const AREA_INFO = {
   "/farmacia": { label: "Farmacia", href: "/farmacia" },
   "/historia-clinica": { label: "Historias clínicas", href: "/historia-clinica" },
   "/uti": { label: "UTI", href: "/uti/admin" },
+  "/medico": { label: "Médicos", href: "/medico" },
   "/foja": { label: "Fojas quirúrgicas", href: "/foja/medicos" },
   "/os": { label: "Obras sociales", href: "/os" },
   "/ingresos": { label: "Ingresos", href: "/ingresos" },

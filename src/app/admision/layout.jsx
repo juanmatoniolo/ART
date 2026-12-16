@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import AppShell from "@/components/AppShell/AppShell";
-import { HardHat, HeartPulse, Building2, BedDouble, UserRound, FileText, FolderOpen } from "lucide-react";
+import { HardHat, HeartPulse, Building2, BedDouble, UserRound, FileText, FolderOpen, MessageCircle } from "lucide-react";
 import s from "@/components/Admision/admision.module.css";
 
 // Panel de Admisión: roles MESA_ENTRADA y RECEPCION. ROOT y ADM también entran.
@@ -18,6 +18,7 @@ const SOLAPAS = [
   { href: "/admision/privados", label: "Pacientes privados", icon: UserRound },
   { href: "/admision/ingresos", label: "Internaciones", icon: FolderOpen },
   { href: "/admision/habitaciones", label: "Habitaciones", icon: BedDouble },
+  { href: "/admision/comunicador", label: "Comunicador", icon: MessageCircle },
 ];
 
 export default function AdmisionLayout({ children }) {

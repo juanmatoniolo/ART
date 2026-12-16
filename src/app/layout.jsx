@@ -6,6 +6,7 @@ import ImpersonationBar from '@/components/ImpersonationBar/ImpersonationBar';
 import SuperRootBar from '@/components/SuperRootBar/SuperRootBar';
 import DoubleSubmitGuard from '@/components/DoubleSubmitGuard';
 import TablasResponsivas from '@/components/TablasResponsivas';
+import InactividadGuard from '@/components/InactividadGuard/InactividadGuard';
 
 // 👇 Fuente principal — sans-serif moderna, excelente legibilidad
 const inter = Inter({
@@ -101,6 +102,7 @@ export default function RootLayout({ children }) {
           <SuperRootBar />
           {children}
           <ImpersonationBar />
+          <InactividadGuard />
         </SessionProvider>
         <Toaster />
         <DoubleSubmitGuard />

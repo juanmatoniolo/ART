@@ -40,6 +40,7 @@ const AREA_INFO = {
   "/farmacia": { label: "Farmacia", desc: "Stock, movimientos, precios, reparto" },
   "/historia-clinica": { label: "Historias clínicas", desc: "Alta y búsqueda de HC" },
   "/uti": { label: "UTI", desc: "Terapia intensiva", href: "/uti/admin" },
+  "/medico": { label: "Médicos", desc: "Camas (solo ver), nomencladores y fojas quirúrgicas", href: "/medico" },
   "/foja": { label: "Fojas quirúrgicas", desc: "Fojas y plantillas", href: "/foja/medicos" },
   "/os": { label: "Obras sociales", desc: "Convenios, facturación y nomencladores de obras sociales" },
   "/ingresos": { label: "Ingresos", desc: "Ingreso de pacientes" },

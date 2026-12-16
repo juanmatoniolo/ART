@@ -43,12 +43,12 @@ export const DATA_NODES = {
   // publicCreate: la pantalla pública /ingresos crea ingresos sin login
   "ingresos-pacientes": { label: "Ingresos de pacientes", rw: [...CLINICOS, ...CARGA], publicCreate: true },
   UTI: { label: "UTI", rw: ["UTI"] },
-  // Croquis de habitaciones y camas (Admisión). ART (incluye PAMI), Obras sociales y UTI lo ven sin editar.
+  // Croquis de habitaciones y camas (Admisión). ART, PAMI, Obras sociales, UTI y Médicos lo ven sin editar.
   // Enfermería: lee todo y escribe solo camas e historial (ocupar, trasladar, egreso), no la estructura.
   habitaciones: {
     label: "Habitaciones y camas",
     rw: ADMISION,
-    r: [...CLINICOS, "OS", "UTI", "ENFERMERO"],
+    r: [...CLINICOS, "OS", "UTI", "ENFERMERO", "MEDICO"],
     children: { camas: { rw: ["ENFERMERO"] }, historial: { rw: ["ENFERMERO"] } },
   },
   // Movimientos de camas: ingresos, egresos, traslados (piso <-> UTI), cambios de estado y de HC.
@@ -82,7 +82,18 @@ export const DATA_NODES = {
   movimientos: { label: "Movimientos de farmacia", rw: FARMACIA },
   auditoria_movimientos: { label: "Auditoría de farmacia", rw: FARMACIA },
   listas_precios: { label: "Listas de precios", rw: FARMACIA },
-  WHATSAPP: { label: "WhatsApp", rw: [] },
+  // Plantillas del Comunicador (components/Comunicador), una por cobertura: cada rol edita las suyas
+  // y Admisión (ve todos los pacientes) usa y crea las de todas. El resto de WHATSAPP: solo ROOT/ADM.
+  WHATSAPP: {
+    label: "WhatsApp",
+    rw: [],
+    children: {
+      mensajes: { rw: ["ADMINISTRADOR", ...ADMISION] },
+      mensajesPAMI: { rw: ["PAMI", ...ADMISION] },
+      mensajesOS: { rw: ["OS", ...ADMISION] },
+      mensajesPRIVADO: { rw: ADMISION },
+    },
+  },
   rp: { label: "Recetas (RP)", rw: [] },
   snippets: { label: "Snippets", rw: [] },
   users: { label: "Usuarios (sistema viejo)", rw: [] },

@@ -77,9 +77,10 @@ export const ROLES = [
     id: "MEDICO",
     label: "Médico",
     legacy: "MEDICO",
-    desc: "Fojas quirúrgicas y plantillas.",
-    panel: "Fojas quirúrgicas",
-    home: "/foja/medicos",
+    // Panel Médicos (2026-12-16): camas (solo lectura), nomencladores y fojas quirúrgicas.
+    desc: "Ve las camas (sin editar), consulta nomencladores y hace fojas quirúrgicas.",
+    panel: "Médicos",
+    home: "/medico",
   },
   {
     id: "OS",
@@ -146,6 +147,7 @@ export const AREAS = {
   "/enfermeria": ["ENFERMERO"],
   "/uti": ["UTI"],
   "/foja": ["MEDICO"],
+  "/medico": ["MEDICO"],
   "/os": ["OS"],
   "/ingresos": ["ADMINISTRADOR", "PAMI", "MESA_ENTRADA", "RECEPCION", "ENFERMERO"],
   "/Siniestro": ["ADMINISTRADOR", "MESA_ENTRADA", "RECEPCION"],
@@ -175,7 +177,7 @@ export const TODOS_LOS_PANELES = [
   { href: "/enfermeria", label: "Enfermería" },
   { href: "/historia-clinica", label: "Historias clínicas" },
   { href: "/uti/admin", label: "UTI", match: "/uti" },
-  { href: "/foja/medicos", label: "Fojas (Médicos)", match: "/foja" },
+  { href: "/medico", label: "Médicos" },
 ];
 
 /** Paneles (destinos) distintos a los que puede ir un usuario, en orden de prioridad. */

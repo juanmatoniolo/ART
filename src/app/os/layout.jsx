@@ -1,7 +1,7 @@
 'use client';
 
 import AppShell from '@/components/AppShell/AppShell';
-import { Receipt, Handshake, BookOpen, FolderTree, BedDouble } from 'lucide-react';
+import { Receipt, Handshake, BookOpen, FolderTree, BedDouble, MessageCircle } from 'lucide-react';
 import styles from './os.module.css';
 
 const NAV_ITEMS = [
@@ -9,6 +9,7 @@ const NAV_ITEMS = [
   { href: '/conveniosos', label: 'Convenios', icon: Handshake },
   { href: '/nomencladores', label: 'Nomencladores', icon: BookOpen },
   { href: '/cx', label: 'CX', icon: FolderTree },
+  { href: '/comunicador', label: 'Comunicador', icon: MessageCircle },
   // Solo lectura: disponibilidad de camas (no edita ni ocupa)
   { href: '/habitaciones', label: 'Habitaciones', icon: BedDouble },
 ];

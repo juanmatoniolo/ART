@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { db } from "@/lib/firebase";
 import { ref, onValue, off, update, remove } from "firebase/database";
 import { getSession, isAuthenticated, hasRole } from "@/utils/session";
-import Header from "@/components/Header/Header";
+import Header from "@/components/Header/HeaderSiPublico";
 import styles from "./medicos.module.css";
 import PlantillasProcedimientoModal from "./PlantillasProcedimientoModal";
 

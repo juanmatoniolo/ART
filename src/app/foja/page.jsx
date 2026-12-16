@@ -5,7 +5,7 @@ import { notify } from "@/lib/notify";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { db } from "@/lib/firebase";
 import { ref, push, onValue } from "firebase/database";
-import Header from "@/components/Header/Header";
+import Header from "@/components/Header/HeaderSiPublico";
 import Link from "next/link";
 import { useAreaAccess, MODO_CARGA_TEXTO } from "@/components/RoleGate/useAreaAccess";
 import styles from "./fojaqx.module.css";

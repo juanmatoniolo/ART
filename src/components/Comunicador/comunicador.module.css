@@ -544,3 +544,113 @@
     flex-direction: column;
   }
 }
+/* ===== COBERTURAS (comunicador compartido, 2026-12-16) ===== */
+.pill {
+  flex-wrap: wrap;
+  max-width: 100%;
+  text-align: left;
+}
+
+.cobTag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.cobART { color: #fbbf24; }
+.cobPAMI { color: #60a5fa; }
+.cobOS { color: #c084fc; }
+.cobPRIVADO { color: #4ade80; }
+
+.sinTel,
+.otraCob {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 999px;
+}
+
+.sinTel {
+  background: rgba(248, 113, 113, 0.15);
+  color: #fca5a5;
+}
+
+.otraCob {
+  background: rgba(251, 191, 36, 0.15);
+  color: #fcd34d;
+}
+
+.filtrosCob {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.filtroCob {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--cu-slate-700);
+  background: var(--cu-slate-800);
+  color: var(--cu-slate-300);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.filtroCobActivo {
+  border-color: #25d366;
+  background: rgba(37, 211, 102, 0.15);
+  color: #fff;
+}
+
+.filtroCount {
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  font-size: 11px;
+}
+
+.seleccion {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 8px;
+  padding: 8px 12px;
+  border: 1px solid currentColor;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.seleccion span:first-child {
+  color: var(--cu-slate-100);
+}
+
+.seleccionNota {
+  font-size: 12px;
+  color: var(--cu-slate-400);
+}
+
+.linkBtn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #25d366;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}

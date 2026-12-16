@@ -12,7 +12,7 @@ import { Users, ClipboardPlus, Pill, BookOpen, FolderTree, HardHat, BedDouble } 
 const ART = ["ADMINISTRADOR"];
 const PAMI = ["PAMI"];
 const NAV_ITEMS = [
-  { href: "/comunicador", label: "Comunicador", icon: Users, roles: ART },
+  { href: "/comunicador", label: "Comunicador", icon: Users, roles: [...ART, ...PAMI] },
   { href: "/ingresos", label: "Ingresos", icon: ClipboardPlus },
   { href: "/pami", label: "PAMI", icon: Pill, roles: PAMI },
   { href: "/nomencladores", label: "Nomencladores", icon: BookOpen },
@@ -22,7 +22,7 @@ const NAV_ITEMS = [
 ];
 
 // Rutas a las que entra el rol PAMI (además de las de PAMI)
-const RUTAS_PAMI = ["/administrador/pami", "/administrador/ingresos", "/administrador/nomencladores", "/administrador/habitaciones", "/administrador/configuracion", "/administrador/historia-clinica"];
+const RUTAS_PAMI = ["/administrador/pami", "/administrador/comunicador", "/administrador/ingresos", "/administrador/nomencladores", "/administrador/habitaciones", "/administrador/configuracion", "/administrador/historia-clinica"];
 
 const ALLOWED_ROLES = ["ADMINISTRADOR", "PAMI", "ADM"];
 

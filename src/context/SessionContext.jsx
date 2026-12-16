@@ -7,6 +7,7 @@ import { auth, db } from "@/lib/firebase";
 import { toLoginEmail } from "@/lib/roles";
 import { buildSession, clearSession, getSession, setSession } from "@/utils/session";
 import { installDbRestAuth } from "@/lib/dbRestAuth";
+import { marcarActividad } from "@/lib/inactividad";
 
 export const SessionContext = createContext(null);
 
@@ -77,6 +78,8 @@ export function SessionProvider({ children }) {
 
   const login = useCallback(async (identifier, password) => {
     setStatus("loading");
+    // Reinicia el reloj de inactividad (components/InactividadGuard) antes de entrar
+    marcarActividad();
     try {
       await signInWithEmailAndPassword(auth, toLoginEmail(identifier), password);
     } catch (err) {

@@ -1,6 +1,6 @@
 "use client";
 
-// Página "Opciones" de Admisión y Enfermería: machete de cada solapa (qué hace y cómo se usa)
+// Página "Opciones" de Admisión, Enfermería y Médicos: machete de cada solapa (qué hace y cómo se usa)
 // y cambio de contraseña. Al agregar o cambiar una solapa, actualizar el texto de acá.
 import { useSession } from "@/context/SessionContext";
 import { isInternalEmail, roleLabel } from "@/lib/roles";
@@ -75,6 +75,53 @@ const HABITACIONES = (editaCroquis) => ({
   ],
 });
 
+const COMUNICADOR = {
+  titulo: "Comunicador",
+  que: "Mensajes de WhatsApp a los pacientes (turnos, órdenes, medicamentos, estudios, cirugías).",
+  pasos: [
+    "Buscá al paciente por apellido, nombre, DNI o teléfono. Cada resultado dice de qué cobertura es (ART, PAMI, Obra social o Privado) con una etiqueta de color; con los botones de arriba podés ver solo una cobertura.",
+    "Si el mismo DNI está cargado en más de una cobertura, el resultado lo avisa (\"También en PAMI\", por ejemplo): elegí el que corresponde al trámite.",
+    "Al elegirlo se completan teléfono y nombre, y aparecen los mensajes de su cobertura (los de ART traen ART y siniestro; los de PAMI y obras sociales, el N° de afiliado).",
+    "Elegí el tipo de mensaje, completá día y hora si los pide, revisá la vista previa (se puede editar) y tocá \"Abrir en WhatsApp\" o \"WhatsApp Web\".",
+    "\"+ Nuevo\" guarda un mensaje propio para esa cobertura. \"Sin teléfono\" indica que el paciente no tiene número cargado: escribilo a mano.",
+  ],
+};
+
+const CAMAS_MEDICO = {
+  titulo: "Camas",
+  que: "Croquis de camas de piso y UTI con el paciente internado en cada una. Solo para ver: no se ocupan, trasladan ni editan desde acá.",
+  pasos: [
+    "Tocá una cama ocupada para ver el paciente, su cobertura, la HC, el médico y el diagnóstico.",
+    "Si algo está mal cargado, avisá a Admisión o a Enfermería.",
+  ],
+};
+
+const NOMENCLADORES = {
+  titulo: "Nomencladores",
+  que: "Consulta de códigos: Nacional, PAMI, Bioquímica, AOTER y Unimedical. Muestra código, descripción y unidades (honorario en galenos, gasto, U.B., nivel), sin valores en pesos.",
+  pasos: [
+    "Elegí la solapa del nomenclador y escribí el código (con o sin puntos) o palabras de la descripción: busca mientras escribís.",
+    "Se muestran 100 resultados; abajo está \"Mostrar más\".",
+    "Es solo consulta.",
+  ],
+};
+
+const FOJA = {
+  titulo: "Nueva foja quirúrgica",
+  que: "Carga de la foja quirúrgica de una cirugía y descarga en PDF.",
+  pasos: [
+    "Completá paciente, equipo quirúrgico, procedimiento y descripción.",
+    "Podés usar una plantilla guardada para no escribir de nuevo la descripción de un procedimiento habitual.",
+    "Al guardar queda en \"Mis fojas y plantillas\" y se descarga el PDF.",
+  ],
+};
+
+const MIS_FOJAS = {
+  titulo: "Mis fojas y plantillas",
+  que: "Fojas ya cargadas y plantillas por procedimiento.",
+  pasos: ["Buscá por paciente, cirujano o anestesista y abrí una foja para corregirla o volver a imprimirla.", "Desde acá también se crean y editan las plantillas."],
+};
+
 const PANELES = {
   admision: {
     titulo: "Admisión",
@@ -86,11 +133,17 @@ const PANELES = {
       COBERTURA("privados", "Pacientes particulares (sin obra social ni ART)."),
       INTERNACIONES,
       HABITACIONES(true),
+      COMUNICADOR,
     ],
   },
   enfermeria: {
     titulo: "Enfermería",
     solapas: () => [HABITACIONES(false), HC(false), INTERNACIONES],
+  },
+  medico: {
+    titulo: "el panel Médicos",
+    solapas: () => [CAMAS_MEDICO, NOMENCLADORES, FOJA, MIS_FOJAS],
+    sinConsejosCarga: true,
   },
 };
 
@@ -102,6 +155,9 @@ const CONSEJOS = [
   "Los botones que guardan se bloquean mientras trabajan: esperá el aviso de confirmación antes de volver a tocar.",
   "Los mensajes de éxito o error aparecen arriba a la derecha.",
 ];
+
+// Vale para todos los paneles
+const CONSEJO_SESION = "Por seguridad, la sesión se cierra sola después de 1 hora sin usar el sistema (2 minutos antes aparece un aviso con \"Seguir trabajando\").";
 
 export default function Machete({ panel }) {
   const { usuario } = useSession();
@@ -142,7 +198,7 @@ export default function Machete({ panel }) {
       <section className={s.card}>
         <h2 className={s.cardTitle}>Consejos</h2>
         <ul className={s.pasos}>
-          {CONSEJOS.map((c) => (
+          {[...(conf.sinConsejosCarga ? [] : CONSEJOS), CONSEJO_SESION].map((c) => (
             <li key={c}>{c}</li>
           ))}
         </ul>

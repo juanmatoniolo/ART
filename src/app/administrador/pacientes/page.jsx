@@ -643,7 +643,7 @@ export default function PacientesPage() {
     if (phone) params.set("phone", phone);
     if (fullName) params.set("name", fullName);
     if (paciente.id) params.set("pacienteId", paciente.id);
-    router.push(`/admin/comunicador?${params.toString()}`);
+    router.push(`/administrador/comunicador?${params.toString()}`);
   };
 
   // ===== RENDER =====

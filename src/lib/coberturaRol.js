@@ -2,7 +2,7 @@
 //   - ART (id ADMINISTRADOR): solo pacientes ART.
 //   - PAMI: solo pacientes PAMI.
 //   - Obras sociales (id OS): solo pacientes de obra social.
-//   - Admisión (MESA_ENTRADA, RECEPCION), Enfermería, UTI, ROOT y SUPERROOT: todas.
+//   - Admisión (MESA_ENTRADA, RECEPCION), Enfermería, UTI, Médicos, ROOT y SUPERROOT: todas.
 // Las reglas de la base (lib/permissions.js) cierran los nodos propios de cada cobertura;
 // esto filtra en pantalla lo que vive en nodos compartidos (camas, ingresos).
 // Coberturas: "ART" | "PAMI" | "OS" | "PRIVADO".
@@ -10,7 +10,7 @@
 import { siglaCobertura } from "./ingresoUnico";
 
 const TODAS = ["ART", "PAMI", "OS", "PRIVADO"];
-const VEN_TODO = ["ROOT", "ADM", "MESA_ENTRADA", "RECEPCION", "ENFERMERO", "UTI"];
+const VEN_TODO = ["ROOT", "ADM", "MESA_ENTRADA", "RECEPCION", "ENFERMERO", "UTI", "MEDICO"];
 const POR_ROL = { ADMINISTRADOR: "ART", PAMI: "PAMI", OS: "OS" };
 
 /** Coberturas que pueden ver los roles (lista; las 4 si alguno ve todo). */
