@@ -20,6 +20,8 @@ import { matchesAllTerms } from "@/app/farmacia/utils/farmacia";
 import { getSession } from "@/utils/session";
 import BuscadorPersona from "@/components/Admision/BuscadorPersona";
 import FechaInput from "@/components/FechaInput/FechaInput";
+import HcLookupPanel from "@/components/HcBuscador/HcLookupPanel";
+import { useHcPorDni } from "@/components/HcBuscador/useHcPorDni";
 import cx from "@/app/admin/cx/cx-common.module.css";
 import s from "./CirugiaPami.module.css";
 
@@ -76,6 +78,26 @@ export default function CirugiaPami({ basePath = "/admin", dniInicial = "", opId
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const setV = (k, v) => setForm((f) => ({ ...f, [k]: v }));
+
+  // Historia clínica por DNI (piso y UTI): se busca mientras se escribe y, si el campo está vacío,
+  // se completa sola. Si no tiene, se puede crear (pedido 2026-12-16).
+  const hcPiso = useHcPorDni(form.dni, "PISO");
+  const hcUti = useHcPorDni(form.dni, "UTI");
+  // En CX la HC es la de piso: la de UTI solo se muestra si ya existe o si escribieron un número
+  const hcUtiLookup = hcUti.hcLookup && (hcUti.hcLookup.match || String(form.hcUti || "").trim()) ? hcUti.hcLookup : null;
+  const crearHcDe = async (tipo) => {
+    if (!String(form.apellido || "").trim()) return notify.warning("Completá el apellido antes de crear la HC.");
+    const h = tipo === "UTI" ? hcUti : hcPiso;
+    try {
+      const numero = await h.crear({ apellido: form.apellido, nombre: form.nombre, usuario: usuarioActual() });
+      if (numero) {
+        setV(tipo === "UTI" ? "hcUti" : "hcPiso", numero);
+        notify.success(`HC ${tipo === "UTI" ? "UTI " : ""}N° ${numero} creada.`);
+      }
+    } catch (e) {
+      notify.error(`No se pudo crear la HC: ${e?.message || e}`);
+    }
+  };
 
   const elegirPami = (key, opId = "") => {
     setForm((f) => ({ ...VACIO, ...datosCirugia(f), ...desdePami(key, pacientes[key]), opId }));
@@ -312,6 +334,27 @@ export default function CirugiaPami({ basePath = "/admin", dniInicial = "", opId
           <label className={cx.field}><span className={cx.fieldLabel}>DNI *</span><input className={cx.input} inputMode="numeric" value={form.dni} onChange={set("dni")} placeholder="Ej: 20.123.456" /></label>
           <label className={cx.field}><span className={cx.fieldLabel}>N° HC piso</span><input className={cx.input} value={form.hcPiso} onChange={set("hcPiso")} /></label>
           <label className={cx.field}><span className={cx.fieldLabel}>N° HC UTI</span><input className={cx.input} value={form.hcUti} onChange={set("hcUti")} /></label>
+          {(hcPiso.hcLookup || hcUtiLookup) && (
+            <div className={s.spanAll}>
+              <HcLookupPanel
+                hcLookup={hcPiso.hcLookup}
+                hcActual={form.hcPiso}
+                tipo="PISO"
+                onAplicarHC={(m) => setV("hcPiso", m.historia_clinica)}
+                onCrearHC={singleFlight("pami/cirugia:crearHcPiso", () => crearHcDe("PISO"))}
+                creatingHc={hcPiso.creando}
+              />
+              <HcLookupPanel
+                hcLookup={hcUtiLookup}
+                hcActual={form.hcUti}
+                tipo="UTI"
+                onAplicarHC={(m) => setV("hcUti", m.historia_clinica)}
+                onCrearHC={singleFlight("pami/cirugia:crearHcUti", () => crearHcDe("UTI"))}
+                creatingHc={hcUti.creando}
+                style={{ marginTop: 6 }}
+              />
+            </div>
+          )}
           <div className={`${cx.field} ${s.span2}`}><span className={cx.fieldLabel}>Fecha de nacimiento</span>
             <FechaInput inputClassName={cx.input} value={form.fechaNacimiento} onChange={(iso) => setV("fechaNacimiento", iso)} /></div>
           <div className={cx.field}><span className={cx.fieldLabel}>Sexo</span>

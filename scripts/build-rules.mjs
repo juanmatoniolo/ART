@@ -24,7 +24,35 @@ function allow(roles) {
 
 const PUBLIC_CREATE = { ".write": "!data.exists() && newData.exists() && newData.hasChildren()" };
 
-function nodeRules({ rw, r, publicCreate, indexOn, children }) {
+// Dueño de un registro = creadoPor/uid (fojaqx). Leer la lista solo con la consulta filtrada por
+// el propio uid; leer, crear y editar un registro solo si es propio (antes y después).
+const DUENO_CONSULTA = "query.orderByChild === 'creadoPor/uid' && query.equalTo === auth.uid";
+const ES_DUENO_ANTES = "data.child('creadoPor/uid').val() === auth.uid";
+const ES_DUENO_DESPUES = "newData.child('creadoPor/uid').val() === auth.uid";
+
+function reglasPorDueno(rules, { roles, hijos = [] }, publicCreate) {
+  const esRol = `${ACTIVE} && (${roles.map(has).join(" || ")})`;
+  rules[".read"] = `(${rules[".read"]}) || (${esRol} && ${DUENO_CONSULTA})`;
+  rules[".indexOn"] = [...new Set([...(rules[".indexOn"] || []), "creadoPor/uid"])];
+  const item = (permiteBorrar) => ({
+    ".read": `${esRol} && ${ES_DUENO_ANTES}`,
+    ".write":
+      `${esRol} && (!data.exists() || ${ES_DUENO_ANTES}) && ` +
+      (permiteBorrar ? `(!newData.exists() || ${ES_DUENO_DESPUES})` : `newData.exists() && ${ES_DUENO_DESPUES}`),
+  });
+  const registro = item(false); // las fojas no se borran
+  if (publicCreate) {
+    // Sin login (o con otro rol) se puede crear, pero no a nombre de otro usuario
+    registro[".write"] =
+      `(${PUBLIC_CREATE[".write"]} && (!newData.child('creadoPor').exists() || (auth != null && ${ES_DUENO_DESPUES}))) || (${registro[".write"]})`;
+  }
+  rules.$id = registro;
+  for (const h of hijos) {
+    rules[h] = { ".read": `${esRol} && ${DUENO_CONSULTA}`, ".indexOn": ["creadoPor/uid"], $id: item(true) };
+  }
+}
+
+function nodeRules({ rw, r, publicCreate, indexOn, children, porDueno }) {
   const readRoles = r === ANY ? ANY : [...rw, ...(r || [])];
   const rules = { ".read": allow(readRoles), ".write": allow(rw) };
   // Permisos extra en hijos: RTDB suma permisos hacia abajo (no se pueden quitar)
@@ -37,6 +65,7 @@ function nodeRules({ rw, r, publicCreate, indexOn, children }) {
   if (indexOn?.length) rules[".indexOn"] = indexOn;
   // Formulario público: solo puede CREAR registros nuevos (no leer, editar ni borrar)
   if (publicCreate) rules.$id = PUBLIC_CREATE;
+  if (porDueno) reglasPorDueno(rules, porDueno, publicCreate);
   return rules;
 }
 

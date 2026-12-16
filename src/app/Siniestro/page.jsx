@@ -232,7 +232,7 @@ export default function SiniestroPage() {
   const autorizado = useAreaAccess("/Siniestro");
   // Dentro de Admisión (/admision/...) abre en el listado y sin la cabecera pública
   const enAdmision = usePathname()?.startsWith("/admision");
-  const [activeTab, setActiveTab] = useState(enAdmision ? "buscar" : "nuevo");
+  const [activeTab, setActiveTab] = useState("nuevo"); // Siempre abre en "Nuevo" (también en Admisión y Enfermería, pedido 2026-12-16)
   // useState con función perezosa: se recalcula con la fecha actual cada vez que se inicializa
   const [form, setForm] = useState(() => getInitialForm());
   const [errors, setErrors] = useState({});
@@ -452,21 +452,31 @@ export default function SiniestroPage() {
     setPdfFileName(null);
   };
 
-  const handlePrintPaciente = async (paciente) => {
+  // type "art": formulario ART completo. "evolucion": solo la hoja de evolución (igual que en
+  // ROOT > Pacientes: plantilla EVOLUCION.pdf y sin la fecha de ingreso).
+  const handlePrintPaciente = async (paciente, type = "art") => {
     try {
-      const payload = {
+      const evolucion = type === "evolucion";
+      const base = {
         ...paciente,
         prestador: paciente.prestador || PRESTADOR_CONST,
       };
+      const payload = evolucion
+        ? { ...base, fechaIngreso: { ...base.fechaIngreso, dia: "", mes: "", anio: "" } }
+        : base;
       const apellido = payload.trabajador?.apellido || "SIN_APELLIDO";
       const dni = onlyDigits(payload.trabajador?.dni) || "SIN_DNI";
       const nroSiniestro = payload.ART?.nroSiniestro || "SINIESTRO";
-      const fileName = `ART_${apellido}_${dni}_${nroSiniestro}.pdf`;
+      const fileName = `${evolucion ? "EVOLUCION" : "ART"}_${apellido}_${dni}_${nroSiniestro}.pdf`;
 
       const res = await fetch("/api/pdf", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ payload, fileName }),
+        body: JSON.stringify(
+          evolucion
+            ? { payload, fileName, templateName: "EVOLUCION.pdf", pdfType: "evolucion" }
+            : { payload, fileName },
+        ),
       });
 
       if (!res.ok) {
@@ -1231,10 +1241,19 @@ export default function SiniestroPage() {
                               </button>
                               <button
                                 className={styles.iconBtn}
-                                title="Imprimir PDF"
+                                title="Imprimir formulario ART completo"
+                                aria-label="Imprimir formulario ART completo"
                                 onClick={singleFlight("app/Siniestro/page:handlePrintPaciente", () => handlePrintPaciente(p))}
                               >
                                 🖨️
+                              </button>
+                              <button
+                                className={styles.iconBtn}
+                                title="Imprimir solo la hoja de evolución"
+                                aria-label="Imprimir solo la hoja de evolución"
+                                onClick={singleFlight("app/Siniestro/page:handlePrintEvolucion", () => handlePrintPaciente(p, "evolucion"))}
+                              >
+                                📄
                               </button>
                             </td>
                           </tr>

@@ -4,7 +4,7 @@ import { notify } from "@/lib/notify";
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import { db } from "@/lib/firebase";
-import { ref, push, onValue } from "firebase/database";
+import { ref, push, onValue, update, query, orderByChild, equalTo } from "firebase/database";
 import Header from "@/components/Header/HeaderSiPublico";
 import Link from "next/link";
 import { useAreaAccess, MODO_CARGA_TEXTO } from "@/components/RoleGate/useAreaAccess";
@@ -117,6 +117,9 @@ export default function Foja() {
     const [saveStatus, setSaveStatus] = useState("idle");
     const [pdfStatus, setPdfStatus] = useState("idle");
     const [savedKey, setSavedKey] = useState(null);
+    // Id de la foja de este formulario: el primer "Guardar" la crea y los siguientes la actualizan
+    // (antes cada Guardar después de corregir algo creaba otra foja). Se olvida con "Limpiar".
+    const [fojaId, setFojaId] = useState(null);
     const [errorMsg, setErrorMsg] = useState("");
     const [pdfUrl, setPdfUrl] = useState(null);
     const [pdfFileName, setPdfFileName] = useState(null);
@@ -173,8 +176,12 @@ export default function Foja() {
             setLoadingTemplates(false);
             return undefined;
         }
+        // Un médico solo puede consultar sus plantillas (reglas de la base); ROOT y ADM, todas.
+        const fuente = verTodo
+            ? plantillasRef
+            : query(plantillasRef, orderByChild("creadoPor/uid"), equalTo(usuario?.uid || "-"));
         const unsubscribe = onValue(
-            plantillasRef,
+            fuente,
             (snapshot) => {
                 const data = snapshot.val();
                 const list = [];
@@ -194,7 +201,7 @@ export default function Foja() {
             }
         );
         return () => unsubscribe();
-    }, [autorizado]);
+    }, [autorizado, verTodo, usuario?.uid]);
 
     useEffect(() => {
         return () => {
@@ -286,14 +293,28 @@ export default function Foja() {
         resetPdfState();
 
         try {
-            const fojaRef = ref(db, "fojaqx");
-            const creadoPor = autorizado ? creadoPorDe(usuario) : null;
-            const snap = await push(fojaRef, {
-                ...buildPayload(form),
-                ...(creadoPor ? { creadoPor } : {}),
-                timestamp: new Date().toISOString(),
-            });
-            setSavedKey(snap.key);
+            if (fojaId) {
+                if (autorizado) {
+                    // Misma foja: se actualiza (conserva creadoPor y la fecha de creación)
+                    await update(ref(db, `fojaqx/${fojaId}`), {
+                        ...buildPayload(form),
+                        actualizadoEn: new Date().toISOString(),
+                    });
+                } else {
+                    notify.info("La foja ya estaba guardada: se generó el PDF de nuevo. Para corregirla en el sistema iniciá sesión.");
+                }
+                setSavedKey(fojaId);
+            } else {
+                const fojaRef = ref(db, "fojaqx");
+                const creadoPor = autorizado ? creadoPorDe(usuario) : null;
+                const snap = await push(fojaRef, {
+                    ...buildPayload(form),
+                    ...(creadoPor ? { creadoPor } : {}),
+                    timestamp: new Date().toISOString(),
+                });
+                setFojaId(snap.key);
+                setSavedKey(snap.key);
+            }
             setSaveStatus("saved");
             await generarPDF();
         } catch (err) {
@@ -408,6 +429,7 @@ export default function Foja() {
     const handleLimpiar = () => {
         if (!window.confirm("¿Limpiar todo el formulario?")) return;
         setForm(INITIAL_FORM);
+        setFojaId(null);
         setSaveStatus("idle");
         setPdfStatus("idle");
         setSavedKey(null);
@@ -893,7 +915,7 @@ export default function Foja() {
                                 onClick={handleLimpiar}
                                 disabled={saveStatus === "saving"}
                             >
-                                Limpiar
+                                {fojaId ? "Nueva foja" : "Limpiar"}
                             </button>
                             <button
                                 type="submit"
@@ -906,6 +928,8 @@ export default function Foja() {
                                     </>
                                 ) : saveStatus === "saved" ? (
                                     "✓ Guardado"
+                                ) : fojaId ? (
+                                    "Guardar cambios y generar PDF"
                                 ) : (
                                     "Guardar y generar PDF"
                                 )}

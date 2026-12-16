@@ -103,10 +103,24 @@
       ".write": "auth != null && root.child('usuarios').child(auth.uid).child('activo').val() === true && (root.child('usuarios').child(auth.uid).child('roles').child('ROOT').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ADM').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('MESA_ENTRADA').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('RECEPCION').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ENFERMERO').val() === true)"
     },
     "fojaqx": {
-      ".read": "auth != null && root.child('usuarios').child(auth.uid).child('activo').val() === true && (root.child('usuarios').child(auth.uid).child('roles').child('ROOT').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ADM').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('MEDICO').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ADMINISTRADOR').val() === true)",
-      ".write": "auth != null && root.child('usuarios').child(auth.uid).child('activo').val() === true && (root.child('usuarios').child(auth.uid).child('roles').child('ROOT').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ADM').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('MEDICO').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ADMINISTRADOR').val() === true)",
+      ".read": "(auth != null && root.child('usuarios').child(auth.uid).child('activo').val() === true && (root.child('usuarios').child(auth.uid).child('roles').child('ROOT').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ADM').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ADMINISTRADOR').val() === true)) || (auth != null && root.child('usuarios').child(auth.uid).child('activo').val() === true && (root.child('usuarios').child(auth.uid).child('roles').child('MEDICO').val() === true) && query.orderByChild === 'creadoPor/uid' && query.equalTo === auth.uid)",
+      ".write": "auth != null && root.child('usuarios').child(auth.uid).child('activo').val() === true && (root.child('usuarios').child(auth.uid).child('roles').child('ROOT').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ADM').val() === true || root.child('usuarios').child(auth.uid).child('roles').child('ADMINISTRADOR').val() === true)",
       "$id": {
-        ".write": "!data.exists() && newData.exists() && newData.hasChildren()"
+        ".read": "auth != null && root.child('usuarios').child(auth.uid).child('activo').val() === true && (root.child('usuarios').child(auth.uid).child('roles').child('MEDICO').val() === true) && data.child('creadoPor/uid').val() === auth.uid",
+        ".write": "(!data.exists() && newData.exists() && newData.hasChildren() && (!newData.child('creadoPor').exists() || (auth != null && newData.child('creadoPor/uid').val() === auth.uid))) || (auth != null && root.child('usuarios').child(auth.uid).child('activo').val() === true && (root.child('usuarios').child(auth.uid).child('roles').child('MEDICO').val() === true) && (!data.exists() || data.child('creadoPor/uid').val() === auth.uid) && newData.exists() && newData.child('creadoPor/uid').val() === auth.uid)"
+      },
+      ".indexOn": [
+        "creadoPor/uid"
+      ],
+      "plantilla": {
+        ".read": "auth != null && root.child('usuarios').child(auth.uid).child('activo').val() === true && (root.child('usuarios').child(auth.uid).child('roles').child('MEDICO').val() === true) && query.orderByChild === 'creadoPor/uid' && query.equalTo === auth.uid",
+        ".indexOn": [
+          "creadoPor/uid"
+        ],
+        "$id": {
+          ".read": "auth != null && root.child('usuarios').child(auth.uid).child('activo').val() === true && (root.child('usuarios').child(auth.uid).child('roles').child('MEDICO').val() === true) && data.child('creadoPor/uid').val() === auth.uid",
+          ".write": "auth != null && root.child('usuarios').child(auth.uid).child('activo').val() === true && (root.child('usuarios').child(auth.uid).child('roles').child('MEDICO').val() === true) && (!data.exists() || data.child('creadoPor/uid').val() === auth.uid) && (!newData.exists() || newData.child('creadoPor/uid').val() === auth.uid)"
+        }
       }
     },
     "plantillas_qx": {

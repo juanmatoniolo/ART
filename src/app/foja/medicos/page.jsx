@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { db } from "@/lib/firebase";
-import { ref, onValue, off, update, remove } from "firebase/database";
+import { ref, onValue, update, remove, query, orderByChild, equalTo } from "firebase/database";
 import { useSession } from "@/context/SessionContext";
 import { esDelUsuario } from "@/lib/fojaDueno";
 import Header from "@/components/Header/HeaderSiPublico";
@@ -869,8 +869,8 @@ function EditModal({ registro, onClose, onSaved }) {
                 style={{
                   display: "inline-flex", alignItems: "center", gap: ".4rem",
                   fontSize: ".8rem", fontWeight: 600, padding: ".5rem .9rem",
-                  borderRadius: 40, border: "1.5px solid #2c7a5e", background: "#f0f7f4",
-                  color: "#2c7a5e", cursor: "pointer",
+                  borderRadius: 40, border: "1.5px solid var(--cu-brand-400)", background: "rgba(111, 161, 123, 0.14)",
+                  color: "#8fc7a0", cursor: "pointer",
                 }}
               >
                 <TemplateIcon /> Plantillas
@@ -941,83 +941,104 @@ export default function MedicosPage() {
   const verTodo = Boolean(usuario?.roles?.some((r) => r === "ROOT" || r === "ADM"));
   const nombreUsuario = usuario?.nombre || "";
 
-  // Firebase
+  // Firebase. La base (database.rules.json) solo deja a cada médico leer las fojas y plantillas con
+  // su uid en creadoPor, y solo con la consulta orderByChild("creadoPor/uid").equalTo(uid).
+  // ROOT y ADM leen todo el nodo.
   useEffect(() => {
     if (!uid) return;
     const yo = { uid, nombre: nombreUsuario };
-    const fojaRef = ref(db, "fojaqx");
-    const unsubscribe = onValue(fojaRef, (snapshot) => {
-      const data = snapshot.val();
+    const armar = (data) => {
       if (data) {
-        const reservedNodes = new Set(["plantilla", "plantillas", "registros"]);
+      const reservedNodes = new Set(["plantilla", "plantillas", "registros"]);
 
-        const legacyRecords = Object.entries(data)
-          .filter(([id, value]) => {
-            if (reservedNodes.has(id)) return false;
-            if (!value || typeof value !== "object") return false;
+      const legacyRecords = Object.entries(data)
+        .filter(([id, value]) => {
+          if (reservedNodes.has(id)) return false;
+          if (!value || typeof value !== "object") return false;
 
-            return Boolean(
-              value.paciente ||
-              value.apelidoynombre ||
-              value.cx ||
-              value.descripcion ||
-              value.equipo
-            );
-          })
-          .map(([id, value]) =>
-            normalizeRegistro(value, id, `fojaqx/${id}`),
+          return Boolean(
+            value.paciente ||
+            value.apelidoynombre ||
+            value.cx ||
+            value.descripcion ||
+            value.equipo
           );
+        })
+        .map(([id, value]) =>
+          normalizeRegistro(value, id, `fojaqx/${id}`),
+        );
 
-        const nestedRecords =
-          data.registros && typeof data.registros === "object"
-            ? Object.entries(data.registros).map(([id, value]) =>
-              normalizeRegistro(value, id, `fojaqx/registros/${id}`),
-            )
-            : [];
+      const nestedRecords =
+        data.registros && typeof data.registros === "object"
+          ? Object.entries(data.registros).map(([id, value]) =>
+            normalizeRegistro(value, id, `fojaqx/registros/${id}`),
+          )
+          : [];
 
-        const oldTemplates =
-          data.plantilla && typeof data.plantilla === "object"
-            ? Object.entries(data.plantilla).map(([id, value]) =>
-              normalizeTemplate(value, id, `fojaqx/plantilla/${id}`),
-            )
-            : [];
+      const oldTemplates =
+        data.plantilla && typeof data.plantilla === "object"
+          ? Object.entries(data.plantilla).map(([id, value]) =>
+            normalizeTemplate(value, id, `fojaqx/plantilla/${id}`),
+          )
+          : [];
 
-        const templates =
-          data.plantillas && typeof data.plantillas === "object"
-            ? Object.entries(data.plantillas).map(([id, value]) =>
-              normalizeTemplate(value, id, `fojaqx/plantillas/${id}`),
-            )
-            : [];
+      const templates =
+        data.plantillas && typeof data.plantillas === "object"
+          ? Object.entries(data.plantillas).map(([id, value]) =>
+            normalizeTemplate(value, id, `fojaqx/plantillas/${id}`),
+          )
+          : [];
 
-        const lista = [
-          ...legacyRecords,
-          ...nestedRecords,
-          ...oldTemplates,
-          ...templates,
-        ].filter((item) => verTodo || esDelUsuario(item, yo, item.cirujano))
-          .sort((a, b) => {
-          const dateA = new Date(
-            a.updatedAt || a.timestamp || a.createdAt || 0,
-          ).getTime();
-          const dateB = new Date(
-            b.updatedAt || b.timestamp || b.createdAt || 0,
-          ).getTime();
+      const lista = [
+        ...legacyRecords,
+        ...nestedRecords,
+        ...oldTemplates,
+        ...templates,
+      ].filter((item) => verTodo || esDelUsuario(item, yo, item.cirujano))
+        .sort((a, b) => {
+        const dateA = new Date(
+          a.updatedAt || a.timestamp || a.createdAt || 0,
+        ).getTime();
+        const dateB = new Date(
+          b.updatedAt || b.timestamp || b.createdAt || 0,
+        ).getTime();
 
-          return dateB - dateA;
-        });
+        return dateB - dateA;
+      });
 
-        setRegistros(lista);
-        setFilteredRegistros(lista);
-      } else {
-        setRegistros([]);
-        setFilteredRegistros([]);
-      }
-      setLoading(false);
-    }, (error) => {
+      setRegistros(lista);
+      setFilteredRegistros(lista);
+    } else {
+      setRegistros([]);
+      setFilteredRegistros([]);
+    }
+    setLoading(false);
+    };
+    const fallo = () => {
       setErrorMsg("Error al cargar los registros.");
       setLoading(false);
-    });
-    return () => off(fojaRef);
+    };
+
+    if (verTodo) {
+      return onValue(ref(db, "fojaqx"), (snap) => armar(snap.val()), fallo);
+    }
+    let fojas = null;
+    let plantillasMias = null;
+    const listo = () => {
+      if (fojas === null || plantillasMias === null) return;
+      armar({ ...fojas, plantilla: plantillasMias });
+    };
+    const desFojas = onValue(
+      query(ref(db, "fojaqx"), orderByChild("creadoPor/uid"), equalTo(uid)),
+      (snap) => { fojas = snap.val() || {}; listo(); },
+      fallo,
+    );
+    const desPlantillas = onValue(
+      query(ref(db, "fojaqx/plantilla"), orderByChild("creadoPor/uid"), equalTo(uid)),
+      (snap) => { plantillasMias = snap.val() || {}; listo(); },
+      fallo,
+    );
+    return () => { desFojas(); desPlantillas(); };
   }, [uid, verTodo, nombreUsuario]);
 
   // Filtros

@@ -68,7 +68,7 @@ function IngresosPageInner() {
   // Dentro de Admisión o Enfermería (solapa Internaciones) abre en el listado y sin la cabecera pública
   const ruta = usePathname() || "";
   const enAdmision = ruta.startsWith("/admision") || ruta.startsWith("/enfermeria");
-  const [activeTab, setActiveTab] = useState(enAdmision ? "buscar" : "nuevo");
+  const [activeTab, setActiveTab] = useState("nuevo"); // Siempre abre en "Nuevo" (también en Admisión y Enfermería, pedido 2026-12-16)
   const tabVisible = autorizado ? activeTab : "nuevo";
   const [currentStep, setCurrentStep] = useState(1);
   const [form, setForm] = useState(initialForm);

@@ -165,38 +165,38 @@ export default function PlantillasProcedimientoModal({ form = {}, onAplicar, onC
             </div>
 
             <style>{`
-                .pqx-overlay { position: fixed; inset: 0; z-index: 1000; background: rgba(31,46,42,.5);
+                .pqx-overlay { position: fixed; inset: 0; z-index: 1000; background: rgba(2,6,23,.7);
                     display: flex; align-items: flex-end; justify-content: center; padding: 0; }
-                .pqx-modal { background: #fffdfa; width: 100%; max-width: 620px; max-height: calc(92vh / var(--app-zoom, 1));
+                .pqx-modal { background: var(--cu-slate-900); width: 100%; max-width: 620px; max-height: calc(92vh / var(--app-zoom, 1));
                     border-radius: 22px 22px 0 0; display: flex; flex-direction: column; overflow: hidden;
-                    font-family: 'Inter', system-ui, sans-serif; color: #1f2e2a; box-shadow: 0 -8px 40px rgba(0,0,0,.2); }
+                    font-family: var(--font-sans), var(--font-sans-fallback); color: var(--cu-slate-100); border: 1px solid var(--cu-slate-700); box-shadow: 0 -8px 40px rgba(0,0,0,.5); }
                 .pqx-head { display: flex; align-items: center; justify-content: space-between;
-                    padding: 16px 18px; background: #2c7a5e; color: #fff; }
+                    padding: 16px 18px; background: var(--cu-brand-700); color: #fff; }
                 .pqx-head h3 { margin: 0; font-size: 19px; font-weight: 700; }
                 .pqx-x { background: rgba(255,255,255,.2); border: none; color: #fff; width: 40px; height: 40px;
                     border-radius: 10px; font-size: 16px; cursor: pointer; }
                 .pqx-body { padding: 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; }
-                .pqx-box { border: 1.5px solid #e2dbd1; border-radius: 16px; padding: 16px; background: #fefcf9; }
-                .pqx-box-title { margin: 0 0 12px; font-size: 16px; font-weight: 700; color: #2c7a5e; }
+                .pqx-box { border: 1.5px solid var(--cu-slate-700); border-radius: 16px; padding: 16px; background: var(--cu-slate-850); }
+                .pqx-box-title { margin: 0 0 12px; font-size: 16px; font-weight: 700; color: var(--cu-brand-400); }
                 .pqx-input { width: 100%; box-sizing: border-box; font-size: 16px; padding: 12px 14px; min-height: 50px;
-                    border: 1.5px solid #e2dbd1; border-radius: 12px; background: #fff; margin-bottom: 10px; }
-                .pqx-input:focus { outline: none; border-color: #2c7a5e; box-shadow: 0 0 0 3px rgba(44,122,94,.15); }
-                .pqx-hint { margin: 4px 0 6px; font-size: 13px; color: #6b6b6b; }
+                    border: 1.5px solid var(--cu-slate-600); border-radius: 12px; background: var(--cu-slate-950); color: var(--cu-slate-100); margin-bottom: 10px; }
+                .pqx-input:focus { outline: none; border-color: var(--cu-brand-400); box-shadow: 0 0 0 3px rgba(111,161,123,.25); }
+                .pqx-hint { margin: 4px 0 6px; font-size: 13px; color: var(--cu-slate-400); }
                 .pqx-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
-                .pqx-tag { background: #f0f7f4; color: #2c7a5e; font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 20px; }
-                .pqx-check { display: flex; align-items: center; gap: 8px; font-size: 14px; color: #4a5b55; margin-bottom: 12px; cursor: pointer; }
+                .pqx-tag { background: rgba(111,161,123,.16); color: #8fc7a0; font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 20px; }
+                .pqx-check { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--cu-slate-300); margin-bottom: 12px; cursor: pointer; }
                 .pqx-check input { width: 20px; height: 20px; }
                 .pqx-btn { font-size: 15px; font-weight: 700; padding: 0 18px; min-height: 48px; border-radius: 40px; border: none; cursor: pointer; }
-                .pqx-btn.primary { background: #2c7a5e; color: #fff; width: 100%; }
+                .pqx-btn.primary { background: var(--cu-brand-600); color: #fff; width: 100%; }
                 .pqx-btn.primary:disabled { opacity: .5; cursor: not-allowed; }
-                .pqx-btn.ghost { background: transparent; border: 1.5px solid #cdc2b6; color: #6b5e52; }
-                .pqx-empty-inline { margin: 0; font-size: 14px; color: #6b6b6b; }
+                .pqx-btn.ghost { background: transparent; border: 1.5px solid var(--cu-slate-600); color: var(--cu-slate-200); }
+                .pqx-empty-inline { margin: 0; font-size: 14px; color: var(--cu-slate-400); }
                 .pqx-list { display: flex; flex-direction: column; gap: 8px; }
-                .pqx-item { display: flex; align-items: center; gap: 10px; padding: 12px; border: 1.5px solid #e2dbd1; border-radius: 12px; background: #fff; }
+                .pqx-item { display: flex; align-items: center; gap: 10px; padding: 12px; border: 1.5px solid var(--cu-slate-700); border-radius: 12px; background: var(--cu-slate-950); }
                 .pqx-item-info { flex: 1; min-width: 0; }
                 .pqx-item-name { margin: 0; font-size: 16px; font-weight: 700; }
-                .pqx-item-meta { margin: 3px 0 0; font-size: 13px; color: #6b6b6b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-                .pqx-trash { background: #fee9e9; border: none; color: #9b3a3a; width: 44px; height: 44px; border-radius: 10px; cursor: pointer; font-size: 16px; }
+                .pqx-item-meta { margin: 3px 0 0; font-size: 13px; color: var(--cu-slate-400); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+                .pqx-trash { background: rgba(248,113,113,.14); border: none; color: #fca5a5; width: 44px; height: 44px; border-radius: 10px; cursor: pointer; font-size: 16px; }
 
                 @media (min-width: 640px) {
                     .pqx-overlay { align-items: center; padding: 20px; }

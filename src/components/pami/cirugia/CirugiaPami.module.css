@@ -156,3 +156,9 @@
   color: #e5534b;
   border: 1px solid #e5534b;
 }
+
+/* Avisos de historia clínica: todo el ancho de la grilla */
+.spanAll {
+  grid-column: 1 / -1;
+  min-width: 0;
+}

@@ -11,8 +11,8 @@ const SINIESTROS = {
   titulo: "Siniestros ART",
   que: "Pacientes de ART (accidentes de trabajo).",
   pasos: [
-    "Abre en \"Buscar Pacientes\": buscá por nombre, apellido o DNI y tocá Editar para corregir o completar.",
-    "Para un siniestro nuevo usá \"Nuevo / Editar\": elegí la ART, cargá empleador, trabajador y fechas. Ningún campo es obligatorio.",
+    "Abre en \"Nuevo / Editar\" para cargar un siniestro: elegí la ART, cargá empleador, trabajador y fechas. Ningún campo es obligatorio.",
+    "En \"Buscar Pacientes\" buscá por nombre, apellido o DNI y tocá ✏️ para corregir o completar, 🖨️ para imprimir el formulario ART completo o 📄 para imprimir solo la hoja de evolución.",
     "Al guardar se genera el formulario ART en PDF para abrir o descargar.",
   ],
 };
@@ -45,8 +45,7 @@ const INTERNACIONES = {
   titulo: "Internaciones",
   que: "Carga de internaciones de PISO, UTI o CX (cirugía) y armado de la carpeta en PDF.",
   pasos: [
-    "Abre en \"Buscar Pacientes\": ahí están las internaciones cargadas, con botones para imprimir frente, dorso y la documentación.",
-    "\"Nuevo / Editar\": elegí el tipo (PISO, UTI o CX), cargá los datos del paciente, la cama (en CX es opcional), médico y diagnóstico.",
+    "Abre en \"Nuevo / Editar\": elegí el tipo (PISO, UTI o CX), cargá los datos del paciente, la cama (en CX es opcional), médico y diagnóstico. En \"Buscar Pacientes\" están las internaciones cargadas, con botones para imprimir frente, dorso y la documentación.",
     "Escribí primero el DNI: busca la historia clínica (si tiene, la muestra en verde con \"Usar esta HC\"; si no tiene, no muestra ningún número y ofrece \"Crear HC\").",
     "Si en el campo HC queda escrito un número que no es de ese DNI, aparece un aviso en rojo. No se puede guardar una internación con la HC de otro paciente.",
     "Si el DNI ya tiene una internación abierta, aparece un aviso naranja: no cargues otra. Con \"Ver y corregir ese ingreso\" abrís la que ya existe y la modificás.",

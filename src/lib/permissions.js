@@ -58,7 +58,16 @@ export const DATA_NODES = {
   // Pacientes privados (particulares). Clave = DNI, o "SD-..." si no tiene documento.
   "pacientes-privados": { label: "Pacientes privados", rw: CARGA },
   // publicCreate: la pantalla pública /foja crea fojas sin login (las plantillas no: ya existen)
-  fojaqx: { label: "Fojas quirúrgicas", rw: ["MEDICO", "ADMINISTRADOR"], publicCreate: true },
+  // porDueno (2026-12-16): cada médico lee y edita SOLO las fojas con creadoPor/uid = su uid, y solo
+  // con la consulta orderByChild("creadoPor/uid").equalTo(uid). No puede borrar fojas (sí sus plantillas).
+  // Hijos con la misma regla: plantilla (plantillas de /foja). Ver scripts/build-rules.mjs y
+  // scripts/asignar-fojas.mjs (asigna las fojas viejas a cada médico por el nombre del cirujano).
+  fojaqx: {
+    label: "Fojas quirúrgicas",
+    rw: ["ADMINISTRADOR"],
+    porDueno: { roles: ["MEDICO"], hijos: ["plantilla"] },
+    publicCreate: true,
+  },
   plantillas_qx: { label: "Plantillas de fojas", rw: ["MEDICO"] },
   cirugias: { label: "Cirugías programadas", rw: ["ADMINISTRADOR"], r: ["MEDICO"] },
   "solicitudes-cirugia": {
@@ -105,6 +114,8 @@ export function accessOf(roleId, node) {
   const n = DATA_NODES[node];
   if (!n) return null;
   if (n.rw.includes(roleId)) return "rw";
+  // Solo lo propio (fojaqx: cada médico sus fojas)
+  if (n.porDueno?.roles?.includes(roleId)) return "parcial";
   if (n.r === ANY || n.r?.includes(roleId)) return "r";
   // Permiso solo en algunos hijos (ej. PAMI/pacientes): se informa como parcial
   const hijos = Object.values(n.children || {});
