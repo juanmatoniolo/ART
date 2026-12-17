@@ -1,6 +1,6 @@
 "use client";
 import { onSharedValue } from "@/lib/dbCache";
-import { reservarNumeroHC } from "@/lib/hcNumero";
+import { reservarNumeroHC, eliminarUltimaHC, internadoConHC } from "@/lib/hcNumero";
 import HcImportador from "@/components/HcBuscador/HcImportador";
 import { useSession } from "@/context/SessionContext";
 import { canUse } from "@/lib/roles";
@@ -90,6 +90,8 @@ export default function HistoriasClinicasPage() {
   const esRoot = canUse(sesion?.roles || [], []); // ROOT y SUPERROOT
   // Editar una HC existente: ROOT, SUPERROOT, ART y Recepción. Mesa de entrada y Enfermería solo crean y buscan.
   const puedeEditar = canUse(sesion?.roles || [], ["ADMINISTRADOR", "RECEPCION"]);
+  // Eliminar la última HC: todo usuario de Admisión (Mesa de entrada y Recepción), ROOT y SUPERROOT
+  const puedeEliminar = canUse(sesion?.roles || [], ["MESA_ENTRADA", "RECEPCION"]);
   // Dentro de Admisión o Enfermería (solapa HC) no se muestran la cabecera ni la barra de usuario: las da el panel
   const ruta = usePathname() || "";
   const enAdmision = ruta.startsWith("/admision") || ruta.startsWith("/enfermeria"); // dentro de un panel
@@ -126,6 +128,7 @@ export default function HistoriasClinicasPage() {
 
   const [editingId, setEditingId] = useState(null);
   const [editValues, setEditValues] = useState({});
+  const [deletingId, setDeletingId] = useState(null);
 
   useEffect(() => {
     const unsubGeneral = onSharedValue(HC_PATH, (snapshot) => {
@@ -186,6 +189,9 @@ export default function HistoriasClinicasPage() {
       }),
     [currentItems, searchTerm, searchField, showOnlyAlerts]
   );
+
+  // Número de la última HC de la solapa: la única que se puede eliminar
+  const ultimaHC = useMemo(() => currentItems.reduce((max, h) => Math.max(max, parseHCNumber(h) || 0), 0), [currentItems]);
 
   const visibleCount = tab === "general" ? visibleGeneral : visibleUti;
   const displayedItems = filteredItems.slice(0, visibleCount);
@@ -351,6 +357,29 @@ export default function HistoriasClinicasPage() {
     } catch (error) {
       console.error(error);
       notify("Error al guardar");
+    }
+  };
+
+  // Solo la última (la de mayor número): la próxima HC vuelve a usar ese número (lib/hcNumero.js)
+  const handleDeleteLast = async (item) => {
+    if (!isLogged || !puedeEliminar) return;
+    const numero = parseHCNumber(item);
+    setDeletingId(item.id);
+    try {
+      const internado = await internadoConHC(numero);
+      const ok = window.confirm(
+        `¿Eliminar la historia clínica N° ${numero} de "${item.nombre_apellido || "sin nombre"}"?\n\n` +
+        (internado ? `ATENCIÓN: ${internado} está internado/a con esta HC. Si la eliminás, el número puede pasar a otro paciente.\n\n` : "") +
+        `La próxima HC nueva va a volver a usar el N° ${numero}.`
+      );
+      if (!ok) return;
+      await eliminarUltimaHC({ id: item.id, tipo: item.source });
+      notify.success(`HC N° ${numero} eliminada. El número quedó libre para la próxima.`);
+    } catch (error) {
+      console.error(error);
+      notify.error(error?.message || "No se pudo eliminar la historia clínica");
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -617,13 +646,14 @@ export default function HistoriasClinicasPage() {
                   <th className={styles.tableHeader}>Alertas</th>
                   <th className={styles.tableHeader}>Creado por</th>
                   <th className={styles.tableHeader}>Modificado por</th>
+                  {puedeEliminar && <th className={`${styles.tableHeader} ${styles.centerCell}`}>Eliminar</th>}
                 </tr>
               </thead>
 
               <tbody>
                 {displayedItems.length === 0 ? (
                   <tr className={styles.tableRow}>
-                    <td colSpan="6" className={styles.emptyMessage}>
+                    <td colSpan={puedeEliminar ? 7 : 6} className={styles.emptyMessage}>
                       No se encontraron resultados
                     </td>
                   </tr>
@@ -716,6 +746,7 @@ export default function HistoriasClinicasPage() {
                               </button>
                             </div>
                           </td>
+                          {puedeEliminar && <td className={styles.tableCell} />}
                         </>
                       ) : (
                         <>
@@ -743,6 +774,27 @@ export default function HistoriasClinicasPage() {
 
                           <td className={styles.tableCell}>{item.createdBy || "-"}</td>
                           <td className={styles.tableCell}>{item.modifiedBy || "-"}</td>
+                          {puedeEliminar && (
+                            <td className={`${styles.tableCell} ${styles.centerCell}`}>
+                              {parseHCNumber(item) === ultimaHC && ultimaHC > 0 ? (
+                                <button
+                                  type="button"
+                                  className={styles.deleteButton}
+                                  disabled={deletingId === item.id}
+                                  title={`Eliminar la HC N° ${ultimaHC} (la última)`}
+                                  aria-label={`Eliminar la HC N° ${ultimaHC}`}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleDeleteLast(item);
+                                  }}
+                                >
+                                  {deletingId === item.id ? "⏳" : "🗑️"}
+                                </button>
+                              ) : (
+                                <span className={styles.cellMuted} title="Solo se puede eliminar la última HC">-</span>
+                              )}
+                            </td>
+                          )}
                         </>
                       )}
                     </tr>

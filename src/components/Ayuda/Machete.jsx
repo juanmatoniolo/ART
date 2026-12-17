@@ -17,7 +17,7 @@ const SINIESTROS = {
   ],
 };
 
-const HC = (edita) => ({
+const HC = (edita, elimina = false) => ({
   titulo: "Historias clínicas",
   que: "Padrón de historias clínicas de piso y de UTI (son numeraciones distintas).",
   pasos: [
@@ -28,6 +28,7 @@ const HC = (edita) => ({
     edita
       ? "Podés editar una HC existente (nombre, DNI o número)."
       : "Las HC existentes no se editan desde este usuario: si hay un error, avisá a Recepción o al administrador.",
+    ...(elimina ? ["🗑️ elimina una HC cargada por error. Solo aparece en la última (la de número más alto) de cada solapa; la próxima HC nueva vuelve a usar ese número."] : []),
   ],
 });
 
@@ -130,7 +131,7 @@ const PANELES = {
     titulo: "Admisión",
     solapas: (roles) => [
       SINIESTROS,
-      HC(roles.includes("RECEPCION") || roles.includes("ADM") || roles.includes("ROOT")),
+      HC(roles.includes("RECEPCION") || roles.includes("ADM") || roles.includes("ROOT"), true),
       COBERTURA("PAMI"),
       COBERTURA("OS", "Cargá la obra social y el N° de afiliado."),
       COBERTURA("privados", "Pacientes particulares (sin obra social ni ART)."),

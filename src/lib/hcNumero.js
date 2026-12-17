@@ -7,9 +7,9 @@
 // RESERVA_MS: si en ese tiempo la HC no existe (se borró o falló el guardado), el número
 // vuelve a quedar libre. lastNumber se sigue actualizando para lo que todavía lo lee.
 
-import { ref, set, runTransaction } from "firebase/database";
+import { ref, get, set, update, remove, runTransaction } from "firebase/database";
 import { db } from "./firebase";
-import { getShared } from "./dbCache";
+import { personaId } from "./personas";
 
 const RESERVA_MS = 2 * 60 * 1000;
 
@@ -26,10 +26,14 @@ export const numeroDeHC = (item) => {
   return d ? Number(d) : null;
 };
 
-/** Mayor número de HC cargado (lee el nodo completo, compartido con el resto de la app). */
+/**
+ * Mayor número de HC cargado. Usa get() y no getShared(): si la pantalla ya tiene el nodo en vivo
+ * responde al instante, y si no, lo baja del servidor. getShared puede devolver una copia vieja
+ * (datos en memoria de una suscripción cerrada) y acá eso repetiría un número.
+ */
 export async function ultimoNumeroHC(tipoOPath) {
   const cfg = HC_CFG[tipoDe(tipoOPath)];
-  const snap = await getShared(cfg.path);
+  const snap = await get(ref(db, cfg.path));
   let max = 0;
   for (const v of Object.values(snap.val() || {})) {
     const n = numeroDeHC(v);
@@ -67,10 +71,35 @@ export async function reservarNumeroHC(tipoOPath) {
   throw new Error("No se pudo reservar el número de HC");
 }
 
-/** Deja lastNumber en el último número cargado (después de borrar una HC). */
-export async function ajustarContadorHC(tipoOPath) {
-  const cfg = HC_CFG[tipoDe(tipoOPath)];
-  const max = await ultimoNumeroHC(tipoOPath);
-  await set(ref(db, `${cfg.counter}/lastNumber`), max);
-  return max;
+/** Nombre del paciente internado ahora con ese número de HC, o "" si no hay. */
+export async function internadoConHC(numero) {
+  const camas = (await get(ref(db, "habitaciones/camas"))).val() || {};
+  const p = Object.values(camas).map((c) => c?.paciente).find((x) => x && Number(String(x.hc || "").replace(/\D/g, "")) === Number(numero));
+  return p ? `${p.apellido || ""} ${p.nombre || ""}`.trim() || "un paciente" : "";
+}
+
+/**
+ * Borra una HC, solo si es la última (la de mayor número). El número queda libre en el momento:
+ * se libera su reserva, lastNumber vuelve al último cargado y se quita de la ficha del paciente.
+ * Devuelve el número borrado; si no es la última, lanza un Error con el motivo para mostrar.
+ */
+export async function eliminarUltimaHC({ id, tipo }) {
+  const t = tipoDe(tipo);
+  const cfg = HC_CFG[t];
+  const item = (await get(ref(db, `${cfg.path}/${id}`))).val();
+  if (!item) throw new Error("Esa historia clínica ya no existe.");
+  const numero = numeroDeHC(item);
+  const ultimo = await ultimoNumeroHC(t);
+  if (!numero || numero !== ultimo) throw new Error(`Solo se puede eliminar la última historia clínica (N° ${ultimo}).`);
+
+  await remove(ref(db, `${cfg.path}/${id}`));
+  await update(ref(db, cfg.counter), { lastNumber: await ultimoNumeroHC(t), [`reservas/${numero}`]: null });
+
+  // La ficha general no puede seguir mostrando un número que va a pasar a otro paciente
+  const pid = personaId(item.dni || item.documento);
+  if (pid) {
+    const campo = ref(db, `personas/${pid}/${t === "UTI" ? "hcUti" : "hcPiso"}`);
+    if (Number((await get(campo)).val()) === numero) await remove(campo);
+  }
+  return numero;
 }

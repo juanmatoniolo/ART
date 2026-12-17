@@ -1,6 +1,6 @@
 "use client";
 import { onSharedValue } from "@/lib/dbCache";
-import { reservarNumeroHC, ajustarContadorHC } from "@/lib/hcNumero";
+import { reservarNumeroHC, eliminarUltimaHC, internadoConHC } from "@/lib/hcNumero";
 import HcImportador from "@/components/HcBuscador/HcImportador";
 import { useSession } from "@/context/SessionContext";
 import { canUse } from "@/lib/roles";
@@ -15,7 +15,6 @@ import {
   push,
   set,
   update,
-  remove,
 } from "firebase/database";
 import { filtrarHC, ResumenBusqueda, NombreHC, DniHC, NumeroHC } from "@/components/HcBuscador/HcBuscador";
 import { db } from "@/lib/firebase";
@@ -300,49 +299,24 @@ export default function HistoriasClinicasPage() {
     }
   };
 
-  /* =========================================================
-     🆕 ELIMINAR la última HC de la pestaña activa
-     ========================================================= */
+  // Solo la última (la de mayor número): la próxima HC vuelve a usar ese número (lib/hcNumero.js)
   const handleDeleteLast = async (item) => {
     if (!isLogged) return;
-
-    const isUti = item.source === HC_UTI_PATH;
-    const itemsList = isUti ? historiasUti : historiasGeneral;
-    const counterPath = isUti ? COUNTER_UTI_PATH : COUNTER_GENERAL_PATH;
-    const basePath = isUti ? HC_UTI_PATH : HC_PATH;
-
-    const itemNumber = parseHCNumber(item);
-    const maxNumber = itemsList
-      .map((x) => parseHCNumber(x))
-      .filter((n) => Number.isFinite(n))
-      .reduce((acc, curr) => Math.max(acc, curr), 0);
-
-    // 🔒 Solo se puede borrar la última (la de mayor número)
-    if (itemNumber !== maxNumber) {
-      notify(
-        `Solo podés borrar la ÚLTIMA historia clínica (#${maxNumber}).\n\n` +
-        `Para borrar la #${itemNumber}, primero eliminá las posteriores.`
-      );
-      return;
-    }
-
-    const nombre = item.nombre_apellido || "esta historia clínica";
-    const ok = window.confirm(
-      `¿Eliminar la historia clínica #${itemNumber} de "${nombre}"?\n\n` +
-      `La próxima HC nueva va a volver a usar el N° ${itemNumber}.`
-    );
-    if (!ok) return;
-
+    const numero = parseHCNumber(item);
     setDeletingId(item.id);
     try {
-      // 1) Borrar el registro
-      await remove(ref(db, `${basePath}/${item.id}`));
-
-      // 2) El contador queda en el último número cargado: la próxima HC vuelve a usar este número
-      await ajustarContadorHC(counterPath);
+      const internado = await internadoConHC(numero);
+      const ok = window.confirm(
+        `¿Eliminar la historia clínica N° ${numero} de "${item.nombre_apellido || "sin nombre"}"?\n\n` +
+        (internado ? `ATENCIÓN: ${internado} está internado/a con esta HC. Si la eliminás, el número puede pasar a otro paciente.\n\n` : "") +
+        `La próxima HC nueva va a volver a usar el N° ${numero}.`
+      );
+      if (!ok) return;
+      await eliminarUltimaHC({ id: item.id, tipo: item.source });
+      notify.success(`HC N° ${numero} eliminada. El número quedó libre para la próxima.`);
     } catch (error) {
       console.error(error);
-      notify("No se pudo eliminar la historia clínica");
+      notify.error(error?.message || "No se pudo eliminar la historia clínica");
     } finally {
       setDeletingId(null);
     }

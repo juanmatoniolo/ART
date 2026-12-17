@@ -434,6 +434,29 @@
   gap: 0.4rem;
 }
 
+/* Eliminar la última HC */
+.deleteButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 38px;
+  min-height: 38px;
+  border-radius: 10px;
+  border: 1px solid rgba(239, 68, 68, 0.5);
+  background: transparent;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.deleteButton:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.15);
+}
+
+.deleteButton:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 /* ============================================================
    MODAL DE LOGIN
    ============================================================ */
