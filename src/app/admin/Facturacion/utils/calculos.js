@@ -230,6 +230,12 @@ export const buscarValorFlexible = (valoresConvenio, posiblesClaves, defaultValu
 //  PRÁCTICAS ESPECIALES (valores fijos del convenio)
 // ============================================================================
 
+// "Curaciones quemados" (43.02.02) tiene su propio valor en el convenio. Se excluye de la
+// regla de Curaciones R, que si no la toma antes porque la descripción dice "curacion".
+const esCuracionQuemados = (practica) =>
+  normalizeCodeDigits(practica.codigo) === "430202" ||
+  /^curacion(es)?( de)? quemad/.test(normalize(practica.descripcion).trim());
+
 const PRACTICAS_ESPECIALES = [
   // 1) Pensión (43.01.01, 43.10.01, 43.11.01)
   {
@@ -304,6 +310,7 @@ const PRACTICAS_ESPECIALES = [
     detect: (practica) => {
       const cod = normalizeCodeDigits(practica.codigo);
       const d = normalize(practica.descripcion);
+      if (esCuracionQuemados(practica)) return false;
       return cod === "430201" || d === "curaciones" || d.includes("curacion") || d.includes("curación");
     },
     calcular: (practica, v) => {
@@ -319,11 +326,11 @@ const PRACTICAS_ESPECIALES = [
     },
   },
 
-  // 5) Curaciones Quemados
+  // 5) Curaciones Quemados (43.02.02)
   {
     detect: (practica) => {
       const d = normalize(practica.descripcion);
-      return d.includes("quemado") || d.includes("quemadura") || d.includes("curacion de quemado");
+      return esCuracionQuemados(practica) || d.includes("quemado") || d.includes("quemadura") || d.includes("curacion de quemado");
     },
     calcular: (practica, v) => {
       const valor = buscarValorFlexible(v, ["Curaciones_Quemados", "CURACIONES_QUEMADOS"], 19657);
