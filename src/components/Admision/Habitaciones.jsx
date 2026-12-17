@@ -13,7 +13,7 @@
 // y salida; en una internación con traslados se separan días de piso y de UTI (lib/diasInternacion).
 // Cada ingreso, egreso, traslado, cambio de estado o de HC deja además un registro en
 // `movimientos-camas` (nodo aparte, ver Movimientos.jsx), en la misma escritura.
-// paciente.germenes = true: gérmenes resistentes. Va en el paciente (no en la cama): lo acompaña en los
+// paciente.germenes = true: aislamiento (gérmenes resistentes). Va en el paciente (no en la cama): lo acompaña en los
 // traslados, queda en el historial y se va con el egreso. Se marca al ingresar o en la cama ocupada.
 // El paciente se guarda copiado en la cama (nombre, DNI, cobertura) para que
 // quien solo ve el croquis no necesite leer los nodos de pacientes.
@@ -46,8 +46,8 @@ export const ESTADOS = [
 ];
 const estadoDe = (id) => ESTADOS.find((e) => e.id === id) || ESTADOS[0];
 
-// Gérmenes resistentes: la cama sigue "Ocupada" y suma esta marca
-const GERMENES = "Gérmenes resistentes";
+// Aislamiento (gérmenes resistentes; el campo se llama `germenes`): la cama sigue "Ocupada" y suma esta marca
+const GERMENES = "Aislamiento";
 const conGermenes = (c) => c?.estado === "ocupada" && c.paciente?.germenes === true;
 const MarcaGermen = ({ texto }) => (
   <span className={s.germen} title={`${GERMENES}: extremar cuidados`}>
@@ -380,7 +380,7 @@ export default function Habitaciones() {
             <div className={s.muted}>
               libres · {resumen[t].ocupadas} ocupadas · {resumen[t].libresO2} libres con O₂
               {resumen[t].respiradores > 0 && ` · ${resumen[t].libresResp} de ${resumen[t].respiradores} con respirador libres`}
-              {resumen[t].germenes > 0 && <> · <MarcaGermen texto={`${resumen[t].germenes} con gérmenes resistentes`} /></>}
+              {resumen[t].germenes > 0 && <> · <MarcaGermen texto={`${resumen[t].germenes} en aislamiento`} /></>}
             </div>
           </div>
         ))}
@@ -666,14 +666,14 @@ function CamaModal({ cama, hab, ubicacion, tipo, tipoCamaDe, camas, destinos, ge
     }
   });
 
-  // Marcar o quitar gérmenes resistentes (queda en Movimientos). Quitar pide confirmación.
+  // Marcar o quitar aislamiento (queda en Movimientos). Quitar pide confirmación.
   const cambiarGermenes = singleFlight("hab-germenes", async () => {
     const marcar = !p?.germenes;
-    if (!marcar && !window.confirm(`¿Quitar la marca de gérmenes resistentes a ${p?.nombre || "el paciente"}?`)) return;
+    if (!marcar && !window.confirm(`¿Quitar la marca de aislamiento a ${p?.nombre || "el paciente"}?`)) return;
     await escribir(
       { [`camas/${cama.id}/paciente/germenes`]: marcar ? true : null, [`camas/${cama.id}/updatedAt`]: ahora(), [`camas/${cama.id}/updatedBy`]: quien },
-      marcar ? "Marcado con gérmenes resistentes." : "Marca de gérmenes resistentes quitada.",
-      { ...base, tipo: "datos", paciente: pacienteMov(p), detalle: marcar ? "marcado con gérmenes resistentes" : "se quitó la marca de gérmenes resistentes" }
+      marcar ? "Marcado en aislamiento." : "Marca de aislamiento quitada.",
+      { ...base, tipo: "datos", paciente: pacienteMov(p), detalle: marcar ? "marcado en aislamiento" : "se quitó la marca de aislamiento" }
     );
   });
 
@@ -685,7 +685,7 @@ function CamaModal({ cama, hab, ubicacion, tipo, tipoCamaDe, camas, destinos, ge
     const ok = await escribir(
       { [`camas/${cama.id}/estado`]: "ocupada", [`camas/${cama.id}/paciente`]: paciente, [`camas/${cama.id}/updatedAt`]: ahora(), [`camas/${cama.id}/updatedBy`]: quien },
       `${pac.nombre} ingresó a ${hab?.nombre || ""} ${cama.nombre}.`,
-      { ...base, tipo: "ingreso", paciente: pacienteMov(paciente), detalle: paciente.germenes ? GERMENES.toLowerCase() : undefined }
+      { ...base, tipo: "ingreso", paciente: pacienteMov(paciente), detalle: paciente.germenes ? "en aislamiento" : undefined }
     );
     // Se cierra todo y queda a la vista la cama ocupada en el croquis
     if (ok) onOcupada?.(cama.id);
@@ -758,7 +758,7 @@ function CamaModal({ cama, hab, ubicacion, tipo, tipoCamaDe, camas, destinos, ge
         </div>
 
         {germenEnHab && (
-          <div className={s.avisoGermen}>🦠 En esta habitación hay otro paciente con gérmenes resistentes.</div>
+          <div className={s.avisoGermen}>🦠 En esta habitación hay otro paciente en aislamiento.</div>
         )}
 
         {ocupada && p && (
@@ -860,7 +860,7 @@ function CamaModal({ cama, hab, ubicacion, tipo, tipoCamaDe, camas, destinos, ge
               <h3 className={s.sectionTitle}>Nota</h3>
               {puedeOcupar ? (
                 <div className={s.row}>
-                  <input className={s.input} style={{ flex: "1 1 200px" }} value={nota} placeholder="Ej. aislamiento, dieta..." onChange={(ev) => setNota(ev.target.value)} />
+                  <input className={s.input} style={{ flex: "1 1 200px" }} value={nota} placeholder="Ej. dieta, cuidados..." onChange={(ev) => setNota(ev.target.value)} />
                   <button type="button" className={s.btn} disabled={nota === (cama.nota || "")}
                     onClick={() => escribir({ [`camas/${cama.id}/nota`]: nota.trim() || null }, "Nota guardada.")}>Guardar</button>
                 </div>

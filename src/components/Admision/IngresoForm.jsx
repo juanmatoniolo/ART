@@ -101,7 +101,7 @@ export default function IngresoForm({ cama = null, camasOcupadas = [], onGuardad
   const [duplicados, setDuplicados] = useState(null); // mismo DNI ya cargado en alguna cobertura
   const [aviso, setAviso] = useState(""); // datos traídos de la HC / padrón al escribir el DNI
   const [siniestros, setSiniestros] = useState(null);
-  const [germenes, setGermenes] = useState(false); // gérmenes resistentes (marca de la cama)
+  const [germenes, setGermenes] = useState(false); // aislamiento (marca de la cama)
   const [hc, setHc] = useState(null); // { numero } | { siguiente }
   const [errores, setErrores] = useState({});
 
@@ -405,7 +405,7 @@ export default function IngresoForm({ cama = null, camasOcupadas = [], onGuardad
           {cama && (
             <label className={`${s.checkGermen} ${germenes ? s.checkGermenOn : ""}`}>
               <input type="checkbox" checked={germenes} onChange={(e) => setGermenes(e.target.checked)} />
-              🦠 Gérmenes resistentes
+              🦠 Aislamiento
             </label>
           )}
           {hc?.numero ? (
