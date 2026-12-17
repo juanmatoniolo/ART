@@ -1,5 +1,6 @@
 "use client";
 import { onSharedValue } from "@/lib/dbCache";
+import { reservarNumeroHC, ajustarContadorHC } from "@/lib/hcNumero";
 import HcImportador from "@/components/HcBuscador/HcImportador";
 import { useSession } from "@/context/SessionContext";
 import { canUse } from "@/lib/roles";
@@ -15,7 +16,6 @@ import {
   set,
   update,
   remove,
-  runTransaction,
 } from "firebase/database";
 import { filtrarHC, ResumenBusqueda, NombreHC, DniHC, NumeroHC } from "@/components/HcBuscador/HcBuscador";
 import { db } from "@/lib/firebase";
@@ -171,29 +171,9 @@ export default function HistoriasClinicasPage() {
     return Math.max(...nums);
   }, [tab, historiasGeneral, historiasUti]);
 
-  const getNextHistoryNumber = async (counterPath) => {
-    const counterRef = ref(db, counterPath);
-    const tx = await runTransaction(counterRef, (currentValue) => {
-      const currentNumber = Number(currentValue || 0);
-      return currentNumber + 1;
-    });
-    if (!tx.committed) throw new Error("No se pudo reservar el número");
-    return String(tx.snapshot.val());
-  };
+  // Último número cargado + 1 (lib/hcNumero.js). El contador viejo solo subía y salteaba números al borrar.
+  const getNextHistoryNumber = (counterPath) => reservarNumeroHC(counterPath.includes("uti") ? "UTI" : "PISO");
 
-  const ensureNextNumber = async (reservedNumber, items, counterPath) => {
-    const currentMax = items
-      .map((item) => parseHCNumber(item))
-      .filter((n) => Number.isFinite(n))
-      .reduce((acc, curr) => Math.max(acc, curr), 0);
-    const reserved = Number(reservedNumber || 0);
-    if (reserved <= currentMax) {
-      const counterRef = ref(db, counterPath);
-      await set(counterRef, currentMax + 1);
-      return String(currentMax + 1);
-    }
-    return String(reserved);
-  };
 
   const handleCreateGeneral = async (e) => {
     e.preventDefault();
@@ -210,8 +190,7 @@ export default function HistoriasClinicasPage() {
     }
     setSubmitting(true);
     try {
-      let newNumber = await getNextHistoryNumber(COUNTER_GENERAL_PATH);
-      newNumber = await ensureNextNumber(newNumber, historiasGeneral, COUNTER_GENERAL_PATH);
+      const newNumber = await getNextHistoryNumber(COUNTER_GENERAL_PATH);
       const newRef = push(ref(db, HC_PATH));
       const now = Date.now();
       await set(newRef, {
@@ -250,8 +229,7 @@ export default function HistoriasClinicasPage() {
     }
     setSubmitting(true);
     try {
-      let newNumber = await getNextHistoryNumber(COUNTER_UTI_PATH);
-      newNumber = await ensureNextNumber(newNumber, historiasUti, COUNTER_UTI_PATH);
+      const newNumber = await getNextHistoryNumber(COUNTER_UTI_PATH);
       const newRef = push(ref(db, HC_UTI_PATH));
       const now = Date.now();
       await set(newRef, {
@@ -351,7 +329,7 @@ export default function HistoriasClinicasPage() {
     const nombre = item.nombre_apellido || "esta historia clínica";
     const ok = window.confirm(
       `¿Eliminar la historia clínica #${itemNumber} de "${nombre}"?\n\n` +
-      `Esto también baja el contador a ${maxNumber - 1}.`
+      `La próxima HC nueva va a volver a usar el N° ${itemNumber}.`
     );
     if (!ok) return;
 
@@ -360,9 +338,8 @@ export default function HistoriasClinicasPage() {
       // 1) Borrar el registro
       await remove(ref(db, `${basePath}/${item.id}`));
 
-      // 2) Bajar el contador al número anterior
-      const counterRef = ref(db, counterPath);
-      await set(counterRef, maxNumber - 1);
+      // 2) El contador queda en el último número cargado: la próxima HC vuelve a usar este número
+      await ajustarContadorHC(counterPath);
     } catch (error) {
       console.error(error);
       notify("No se pudo eliminar la historia clínica");

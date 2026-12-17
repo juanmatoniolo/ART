@@ -3,6 +3,7 @@ import SugerenciasPaciente from "@/components/SugerenciasPaciente/SugerenciasPac
 import { getShared } from "@/lib/dbCache";
 import { singleFlight } from "@/lib/singleFlight";
 import { notify } from "@/lib/notify";
+import { imprimirPdf } from "@/lib/imprimirPdf";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { db } from "@/lib/firebase";
@@ -484,15 +485,8 @@ export default function SiniestroPage() {
         throw new Error(`Error al generar PDF: ${res.status} ${errorText}`);
       }
 
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = fileName;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
+      // Abre directamente el cuadro de impresión (sin descargar el archivo).
+      imprimirPdf(await res.blob(), fileName);
     } catch (err) {
       console.error(err);
       notify("No se pudo generar el PDF.");

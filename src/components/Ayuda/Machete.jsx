@@ -12,7 +12,7 @@ const SINIESTROS = {
   que: "Pacientes de ART (accidentes de trabajo).",
   pasos: [
     "Abre en \"Nuevo / Editar\" para cargar un siniestro: elegí la ART, cargá empleador, trabajador y fechas. Ningún campo es obligatorio.",
-    "En \"Buscar Pacientes\" buscá por nombre, apellido o DNI y tocá ✏️ para corregir o completar, 🖨️ para imprimir el formulario ART completo o 📄 para imprimir solo la hoja de evolución.",
+    "En \"Buscar Pacientes\" buscá por nombre, apellido o DNI y tocá ✏️ para corregir o completar, 🖨️ para imprimir el formulario ART completo o 📄 para imprimir solo la hoja de evolución. Los dos abren directamente el cuadro de impresión (no descargan el archivo).",
     "Al guardar se genera el formulario ART en PDF para abrir o descargar.",
   ],
 };

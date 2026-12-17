@@ -3,8 +3,9 @@
 // (cada internación o atención, en `ingresos-pacientes`, con la misma forma que
 // crea la pantalla /ingresos para que siga apareciendo en su listado).
 import { db } from "./firebase";
-import { ref, get, set, update, push, runTransaction } from "firebase/database";
+import { ref, get, set, update, push } from "firebase/database";
 import { getShared } from "./dbCache";
+import { reservarNumeroHC } from "./hcNumero";
 import { dniCanon, mismoDni, clavesDni } from "./dni";
 import { sincronizarSiniestroART, sincronizarPacienteCoberturaSilencioso, personaId } from "./personas";
 import { calcularEdad as edadDesdeFecha } from "@/lib/fechas";
@@ -237,26 +238,14 @@ export async function buscarHC(dni, tipo) {
     const n = hcNum(v);
     if (Number.isFinite(n) && n > max) max = n;
   }
-  const c = await get(ref(db, cfg.counter));
-  return { siguiente: Math.max(max, Number(c.val() || 0)) + 1 };
+  return { siguiente: max + 1 }; // último número cargado + 1 (lib/hcNumero.js)
 }
 
 /** Crea una HC nueva y devuelve su número. */
 export async function crearHC({ apellido, nombre, dni, tipo, usuario }) {
   const isUti = tipo === "UTI";
   const cfg = HC[isUti ? "UTI" : "PISO"];
-  const snap = await getShared(cfg.path);
-  let max = 0;
-  for (const v of Object.values(snap.val() || {})) {
-    const n = hcNum(v);
-    if (Number.isFinite(n) && n > max) max = n;
-  }
-  const counterRef = ref(db, cfg.counter);
-  const tx = await runTransaction(counterRef, (cur) => Number(cur || 0) + 1);
-  if (!tx.committed) throw new Error("No se pudo reservar el número de HC");
-  const reservado = Number(tx.snapshot.val() || 0);
-  const numero = reservado > max ? reservado : max + 1;
-  if (numero !== reservado) await set(counterRef, numero);
+  const numero = await reservarNumeroHC(isUti ? "UTI" : "PISO");
   const now = Date.now();
   const nombreCompleto = `${up(apellido)} ${up(nombre)}`.trim();
   const doc = dniCanon(dni) || onlyDigits(dni);

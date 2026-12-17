@@ -1,5 +1,6 @@
 "use client";
 import { getShared } from "@/lib/dbCache";
+import { reservarNumeroHC, proximoNumeroHC } from "@/lib/hcNumero";
 import { mismoDni, dniBuscable, dniCanon } from "@/lib/dni";
 import { notify } from "@/lib/notify";
 
@@ -7,7 +8,7 @@ import { DB_URL } from "@/lib/config";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { db } from "@/lib/firebase";
-import { push, ref, set, get, child, runTransaction } from "firebase/database";
+import { push, ref, set, get, child } from "firebase/database";
 import { getSession } from "@/utils/session";
 import { guardarPacienteCX, guardarCirugiaSinDuplicar } from "@/lib/cxPaciente";
 import { normalizarFecha } from "@/lib/fechas";
@@ -290,18 +291,7 @@ export default function Page() {
   // ══════════════════════════════════════════════════════════════
   // HC LOOKUP
   // ══════════════════════════════════════════════════════════════
-  const calcularProximoNumeroHC = async () => {
-    const [snapHC, snapCounter] = await Promise.all([getShared(HC_PATH), get(child(ref(db), COUNTER_GENERAL_PATH))]);
-    let maxReal = 0;
-    if (snapHC.exists()) {
-      for (const item of Object.values(snapHC.val())) {
-        const n = parseHCNumber(item);
-        if (Number.isFinite(n) && n > maxReal) maxReal = n;
-      }
-    }
-    const counterVal = snapCounter.exists() ? Number(snapCounter.val() || 0) : 0;
-    return Math.max(maxReal, counterVal) + 1;
-  };
+  const calcularProximoNumeroHC = async () => proximoNumeroHC("PISO"); // último número cargado + 1
 
   const lookupDniInHC = async (dniDigits) => {
     if (!dniDigits || !dniBuscable(dniDigits)) return;
@@ -378,24 +368,7 @@ export default function Page() {
 
     setCreatingHc(true);
     try {
-      const snapshot = await getShared(HC_PATH);
-      let maxReal = 0;
-      if (snapshot.exists()) {
-        for (const item of Object.values(snapshot.val())) {
-          const n = parseHCNumber(item);
-          if (Number.isFinite(n) && n > maxReal) maxReal = n;
-        }
-      }
-
-      const counterRef = ref(db, COUNTER_GENERAL_PATH);
-      const tx = await runTransaction(counterRef, (currentValue) => Number(currentValue || 0) + 1);
-      if (!tx.committed) throw new Error("No se pudo reservar el número");
-      const reservedNumber = Number(tx.snapshot.val() || 0);
-
-      let finalNumber = reservedNumber > maxReal ? reservedNumber : maxReal + 1;
-      if (finalNumber !== reservedNumber) await set(counterRef, finalNumber);
-
-      const newNumber = String(finalNumber);
+      const newNumber = await reservarNumeroHC("PISO");
       const session = (typeof getSession === "function" && getSession()) || {};
       const userName = session.user || session.usuario || session.nombre || "sistema";
       const userKey = session.id || session.key || "";

@@ -1,5 +1,6 @@
 "use client";
 import { onSharedValue } from "@/lib/dbCache";
+import { reservarNumeroHC } from "@/lib/hcNumero";
 import HcImportador from "@/components/HcBuscador/HcImportador";
 import { useSession } from "@/context/SessionContext";
 import { canUse } from "@/lib/roles";
@@ -9,7 +10,7 @@ import { mismoDni, dniCanon } from "@/lib/dni";
 import SugerenciasPaciente from "@/components/SugerenciasPaciente/SugerenciasPaciente";
 
 import { useEffect, useMemo, useState } from "react";
-import { ref, onValue, push, set, update, runTransaction } from "firebase/database";
+import { ref, onValue, push, set, update } from "firebase/database";
 import { filtrarHC, ResumenBusqueda, NombreHC, DniHC, NumeroHC } from "@/components/HcBuscador/HcBuscador";
 import { db } from "../../lib/firebase";
 import styles from "./historias.module.css";
@@ -199,34 +200,9 @@ export default function HistoriasClinicasPage() {
     router.replace("/login");
   };
 
-  const getNextHistoryNumber = async (counterPath) => {
-    const counterRef = ref(db, counterPath);
+  // Último número cargado + 1 (lib/hcNumero.js). El contador viejo solo subía y salteaba números al borrar.
+  const getNextHistoryNumber = (counterPath) => reservarNumeroHC(counterPath.includes("uti") ? "UTI" : "PISO");
 
-    const tx = await runTransaction(counterRef, (currentValue) => {
-      const currentNumber = Number(currentValue || 0);
-      return currentNumber + 1;
-    });
-
-    if (!tx.committed) throw new Error("No se pudo reservar el número");
-    return String(tx.snapshot.val());
-  };
-
-  const ensureNextNumber = async (reservedNumber, items, counterPath) => {
-    const currentMax = items
-      .map((item) => parseHCNumber(item))
-      .filter((n) => Number.isFinite(n))
-      .reduce((acc, curr) => Math.max(acc, curr), 0);
-
-    const reserved = Number(reservedNumber || 0);
-
-    if (reserved <= currentMax) {
-      const counterRef = ref(db, counterPath);
-      await set(counterRef, currentMax + 1);
-      return String(currentMax + 1);
-    }
-
-    return String(reserved);
-  };
 
   // Antes de crear: el DNI no puede tener ya una HC del mismo tipo (evita HC duplicadas)
   const hcDelDni = (lista, dni) => lista.find((h) => mismoDni(h.dni, dni));
@@ -259,8 +235,7 @@ export default function HistoriasClinicasPage() {
     setSubmitting(true);
 
     try {
-      let newNumber = await getNextHistoryNumber(COUNTER_GENERAL_PATH);
-      newNumber = await ensureNextNumber(newNumber, historiasGeneral, COUNTER_GENERAL_PATH);
+      const newNumber = await getNextHistoryNumber(COUNTER_GENERAL_PATH);
 
       const newRef = push(ref(db, HC_PATH));
       const now = Date.now();
@@ -301,8 +276,7 @@ export default function HistoriasClinicasPage() {
     setSubmitting(true);
 
     try {
-      let newNumber = await getNextHistoryNumber(COUNTER_UTI_PATH);
-      newNumber = await ensureNextNumber(newNumber, historiasUti, COUNTER_UTI_PATH);
+      const newNumber = await getNextHistoryNumber(COUNTER_UTI_PATH);
 
       const newRef = push(ref(db, HC_UTI_PATH));
       const now = Date.now();
