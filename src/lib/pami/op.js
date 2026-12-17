@@ -2,14 +2,16 @@
 import { db } from "@/lib/firebase";
 import { ref, get, push, set, update } from "firebase/database";
 import { sincronizarPacienteCoberturaSilencioso } from "@/lib/personas";
+import { normalizarFecha } from "@/lib/fechas";
+import { reabrirSiCerrado } from "./ficha";
 
 const PATH = "PAMI/pacientes";
 
 export const ESTADOS_OP = [
-	{ id: "solicitado", label: "Falta N° PAMI", color: "#f59e0b" }, // <-- NUEVO ESTADO
-	{ id: "cargado", label: "Pedido cargado", color: "#6b7280" },
-	{ id: "aceptado", label: "Aceptado", color: "#2f6f4e" },
-	{ id: "rechazado", label: "Rechazado", color: "#c0392b" },
+	{ id: "solicitado", label: "Pendiente (falta N°)", color: "#f59e0b" },
+	{ id: "cargado", label: "Pendiente de activación", color: "#f59e0b" },
+	{ id: "aceptado", label: "Activada", color: "#2f6f4e" },
+	{ id: "rechazado", label: "Rechazada", color: "#c0392b" },
 	{ id: "pasado", label: "Pasado", color: "#2563eb" },
 	{ id: "culminado", label: "Culminado", color: "#111827" },
 ];
@@ -32,10 +34,12 @@ export async function crearOP(
 		nroOP: nroOP,
 		nroSolicitudMaterial: String(opData.nroSolicitudMaterial || "").trim(),
 		tipo: opData.tipo || "practica",
+		// Qué se pidió en esta OP (desde 2026-12-17; las viejas solo tienen diagnóstico)
+		descripcion: String(opData.descripcion || "").trim(),
 		diagnostico: String(opData.diagnostico || "").trim(),
 		cie10: String(opData.cie10 || "").trim(),
 		fechaSolicitud:
-			opData.fechaSolicitud || new Date().toISOString().slice(0, 10),
+			normalizarFecha(opData.fechaSolicitud) || normalizarFecha(new Date()),
 		fechaAutorizacion: opData.fechaAutorizacion || null,
 		medicoSolicitante: opData.medicoSolicitante || null,
 		oncoplan: !!oncoplanPaciente,
@@ -61,6 +65,7 @@ export async function crearOP(
 
 	const node = push(ref(db, `${PATH}/${pacienteKey}/ops`));
 	await set(node, op);
+	await reabrirSiCerrado(pacienteKey, "Se cargó una OP nueva", usuario);
 	sincronizarPacienteCoberturaSilencioso("PAMI", pacienteKey);
 	return { id: node.key, ...op };
 }
@@ -69,7 +74,7 @@ export async function cambiarEstadoOP(
 	pacienteKey,
 	opId,
 	nuevoEstado,
-	{ usuario = "sistema", nota = "" } = {},
+	{ usuario = "sistema", nota = "", fecha = "" } = {},
 ) {
 	const refOp = ref(db, `${PATH}/${pacienteKey}/ops/${opId}`);
 	const snap = await get(refOp);
@@ -83,10 +88,44 @@ export async function cambiarEstadoOP(
 		updatedAt: Date.now(),
 		updatedBy: usuario,
 	};
-	if (nuevoEstado === "aceptado" && !op.fechaAutorizacion) {
-		patch.fechaAutorizacion = new Date().toISOString().slice(0, 10);
+	if (nuevoEstado === "aceptado") {
+		patch.fechaAutorizacion =
+			normalizarFecha(fecha) || op.fechaAutorizacion || normalizarFecha(new Date());
+	} else if (["cargado", "solicitado", "rechazado"].includes(nuevoEstado)) {
+		patch.fechaAutorizacion = null; // se deshizo la activación
 	}
 	await update(refOp, patch);
+	sincronizarPacienteCoberturaSilencioso("PAMI", pacienteKey);
+}
+
+/**
+ * Corrige los datos de una OP (número, fecha, descripción, códigos). No cambia si está activada:
+ * para eso está cambiarEstadoOP. Si le faltaba el número y ahora lo tiene, deja de figurar "sin N°".
+ */
+export async function editarOP(pacienteKey, op, datos, { usuario = "sistema" } = {}) {
+	const nroOP = String(datos.nroOP || "").trim();
+	const now = Date.now();
+	const historial = Object.values(op.historial || {});
+	const cambioNro = nroOP !== String(op.nroOP || "");
+	historial.push({
+		estado: op.estado || "cargado",
+		fecha: now,
+		usuario,
+		nota: cambioNro ? `N° de OP: ${nroOP || "sin número"}` : "Datos corregidos",
+	});
+	const patch = {
+		nroOP,
+		descripcion: String(datos.descripcion || "").trim(),
+		diagnostico: String(datos.diagnostico || "").trim(),
+		medicoSolicitante: String(datos.medicoSolicitante || "").trim() || null,
+		fechaSolicitud: normalizarFecha(datos.fechaSolicitud) || op.fechaSolicitud || null,
+		codigosSolicitados: datos.codigosSolicitados || [],
+		historial,
+		updatedBy: usuario,
+		updatedAt: now,
+	};
+	if (nroOP && op.estado === "solicitado") patch.estado = "cargado";
+	await update(ref(db, `${PATH}/${pacienteKey}/ops/${op.id}`), patch);
 	sincronizarPacienteCoberturaSilencioso("PAMI", pacienteKey);
 }
 

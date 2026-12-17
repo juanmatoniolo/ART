@@ -67,7 +67,7 @@ export async function asegurarPacientePami(
 	const key = dniKey(datos.dni);
 	if (key.length < 7) throw new Error("DNI inválido");
 
-	const existe = (await get(ref(db, `${PATH}/${key}/dni`))).exists();
+	const existe = (await get(ref(db, `${PATH}/${key}`))).exists();
 	const now = Date.now();
 	await update(ref(db, `${PATH}/${key}`), {
 		...aplanar({ ...datos, dni: key }),

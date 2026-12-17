@@ -2,6 +2,7 @@
 import { db } from "@/lib/firebase";
 import { ref, push, set, update, get, remove } from "firebase/database";
 import { sincronizarPacienteCoberturaSilencioso } from "@/lib/personas";
+import { reabrirSiCerrado } from "./ficha";
 import {
 	PRESTADOR_CONST,
 	onlyDigits,
@@ -130,13 +131,13 @@ export async function guardarCirugiaPami({
 				? [...op.historial]
 				: [];
 			historial.push({
-				estado: "pasado",
+				estado: op.estado || "cargado",
 				fecha: now,
 				usuario,
-				nota: "Cirugía realizada",
+				nota: "Vinculada a la cirugía",
 			});
+			// Solo se vincula: la OP sigue pendiente hasta que alguien la marque activada
 			await update(opRef, {
-				estado: "pasado",
 				historial,
 				cirugiaId: pamiRef.key,
 				updatedAt: now,
@@ -145,6 +146,7 @@ export async function guardarCirugiaPami({
 		}
 	}
 
+	await reabrirSiCerrado(pacienteKey, "Se cargó una cirugía", usuario);
 	sincronizarPacienteCoberturaSilencioso("PAMI", pacienteKey);
 	return {
 		ingresosId: ingresoRef.key,

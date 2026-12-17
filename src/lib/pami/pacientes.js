@@ -26,6 +26,13 @@ export const ESTADOS_PACIENTE = [
 		icon: "▲",
 	},
 	{
+		id: "cerrado",
+		label: "Circuito cerrado",
+		color: "#6b7280",
+		bg: "rgba(107,114,128,.14)",
+		icon: "■",
+	},
+	{
 		id: "fallecido",
 		label: "Fallecido",
 		color: "#6b7280",
@@ -68,6 +75,17 @@ export async function setOncoplanPaciente(
 		oncoplanConfirmado: oncoplan
 			? { por: usuario, fecha: Date.now() }
 			: null,
+		updatedAt: Date.now(),
+		modifiedBy: usuario,
+	});
+	sincronizarPacienteCoberturaSilencioso("PAMI", key);
+}
+
+/** PAMI respondió que el paciente quedó habilitado en ONCOPLAN. */
+export async function habilitarOncoplan(dni, { usuario = "sistema" } = {}) {
+	const key = dniKeyLocal(dni);
+	await update(ref(db, `${PATH}/${key}`), {
+		oncoplanEstado: "habilitado",
 		updatedAt: Date.now(),
 		modifiedBy: usuario,
 	});

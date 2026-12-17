@@ -2,6 +2,8 @@
 import { db } from "@/lib/firebase";
 import { ref, push, set, update, get, remove } from "firebase/database";
 import { sincronizarPacienteCoberturaSilencioso } from "@/lib/personas";
+import { reabrirSiCerrado } from "./ficha";
+import { normalizarFecha } from "@/lib/fechas";
 import {
 	PRESTADOR_CONST,
 	onlyDigits,
@@ -154,13 +156,13 @@ export async function guardarInternacionPami({
 				? [...op.historial]
 				: [];
 			historial.push({
-				estado: "pasado",
+				estado: op.estado || "cargado",
 				fecha: now,
 				usuario,
-				nota: "Internación iniciada",
+				nota: "Vinculada a la internación",
 			});
+			// Solo se vincula: la OP sigue pendiente hasta que alguien la marque activada
 			await update(opRef, {
-				estado: "pasado",
 				historial,
 				internacionId: pamiRef.key,
 				updatedAt: now,
@@ -169,6 +171,7 @@ export async function guardarInternacionPami({
 		}
 	}
 
+	await reabrirSiCerrado(pacienteKey, "Se cargó una internación", usuario);
 	sincronizarPacienteCoberturaSilencioso("PAMI", pacienteKey);
 	return {
 		ingresosId: ingresoRef.key,
@@ -197,7 +200,7 @@ export async function cerrarInternacionPami(
 
 	await update(refInt, {
 		estado: "cerrada",
-		fechaEgreso: new Date().toISOString().slice(0, 10),
+		fechaEgreso: normalizarFecha(new Date()),
 		historial,
 		updatedAt: now,
 		updatedBy: usuario,

@@ -16,7 +16,7 @@ import {
   push, ref, set, get, child, update, remove,
 } from "firebase/database";
 import { getSession } from "@/utils/session";
-import { asegurarPacientePami } from "@/lib/pami"; // <-- IMPORTAMOS PARA GUARDAR EN PAMI
+import { asegurarPacientePami, dniKey } from "@/lib/pami"; // <-- IMPORTAMOS PARA GUARDAR EN PAMI
 import styles from "./ingresos.module.css";
 import Link from "next/link";
 import { useAreaAccess, MODO_CARGA_TEXTO } from "@/components/RoleGate/useAreaAccess";
@@ -297,7 +297,10 @@ function IngresosPageInner() {
             apellido: payload.trabajador.apellido,
             nombre: payload.trabajador.nombre,
             afiliado: payload.afiliadoPaciente,
-            historiaClinica: payload.historiaClinica,
+            // Cada número en su campo: antes la HC de UTI quedaba guardada como HC de piso
+            ...(payload.tipoIngreso === "UTI"
+              ? { historiaClinicaUti: payload.historiaClinica }
+              : { historiaClinica: payload.historiaClinica, historiaClinicaPiso: payload.historiaClinica }),
             sexo: payload.trabajador.sexo,
             fechaNacimiento: payload.trabajador.nacimiento,
             telefono: payload.trabajador.telefono,
@@ -310,13 +313,12 @@ function IngresosPageInner() {
           }, { usuario });
 
           if (opId) {
-            const opRef = ref(db, `PAMI/pacientes/${payload.trabajador.dni}/ops/${opId}`);
+            const opRef = ref(db, `PAMI/pacientes/${dniKey(payload.trabajador.dni)}/ops/${opId}`);
             await update(opRef, {
-              estado: "pasado",
               ingresosId: savedId,
               updatedAt: Date.now()
             });
-            console.log("✅ OP marcada como pasada y vinculada al ingreso.");
+            console.log("✅ OP vinculada al ingreso.");
           }
           console.log("✅ Paciente sincronizado con el módulo PAMI");
         } catch (err) {

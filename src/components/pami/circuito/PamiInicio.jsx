@@ -1,0 +1,171 @@
+"use client";
+// Inicio de PAMI (admin/pami y administrador/pami): una sola lista de pacientes con su situación.
+// Lo que se usa poco (presupuestos, claves, estadísticas, ONCOPLAN) está en el menú "Más".
+import { useMemo, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { notify } from "@/lib/notify";
+import { singleFlight } from "@/lib/singleFlight";
+import { useLiveNode } from "@/lib/dbCache";
+import { useSession } from "@/context/SessionContext";
+import { matchesAllTerms } from "@/app/farmacia/utils/farmacia";
+import { fechaTexto } from "@/lib/fechas";
+import { eliminarPresupuestoPami } from "@/lib/pami";
+import { listarBorradoresGlobales } from "@/lib/pami/presupuestos";
+import { circuitoCerrado, diasOP, diasTexto, esperaActivacion, fechaOP, opsDe, opsPendientes, textoOP } from "@/lib/pami/circuito";
+import { descargarPendientes } from "@/lib/pami/excelPendientes";
+import BorradoresList from "@/components/pami/presupuesto/BorradoresList";
+import EstadisticasPanel from "@/components/pami/presupuesto/EstadisticasPanel";
+import ClavesPami from "@/components/pami/claves/ClavesPami";
+import { guardarClave, eliminarClave } from "@/lib/pami/claves";
+import presup from "@/components/pami/presupuesto/presupuesto.module.css";
+import Copiar from "./Copiar";
+import { ActivarDialogo } from "./Dialogos";
+import s from "./circuito.module.css";
+
+const nombreDe = (p) => [p.apellido, p.nombre].filter(Boolean).join(" ") || `DNI ${p.dni}`;
+const lista = (o) => Object.values(o || {});
+const esperaMax = (p) => Math.max(...opsPendientes(p).map((o) => diasOP(o) ?? 0));
+const oncoPendiente = (p) => !circuitoCerrado(p) && p.oncoplan && p.oncoplanEstado !== "habilitado";
+
+const FILTROS = [
+  ["activos", "Activos", (p) => !circuitoCerrado(p)],
+  ["pendientes", "OP pendientes", esperaActivacion],
+  ["cerrados", "Cerrados", circuitoCerrado],
+  ["onco", "ONCOPLAN sin habilitar", oncoPendiente],
+  ["todos", "Todos", () => true],
+];
+
+function Fila({ p, href, onActivar }) {
+  const cerrado = circuitoCerrado(p);
+  const pendientes = opsPendientes(p);
+  const ops = opsDe(p).length;
+  const programadas = lista(p.cirugias).filter((c) => c.estado === "programada");
+  const internado = lista(p.internaciones).find((i) => i.estado === "activa");
+  return (
+    <li className={s.fila}>
+      <div className={s.filaCabeza}>
+        <Link href={href} className={s.filaNombre}>{nombreDe(p)}</Link>
+        {cerrado && <span className={`${s.etiqueta} ${s.neutro}`}>Cerrado</span>}
+        {p.oncoplan && <span className={`${s.etiqueta} ${s.onco}`}>ONCOPLAN</span>}
+        {internado && <span className={`${s.etiqueta} ${s.info}`}>Internado desde {fechaTexto(internado.fechaIngreso)}</span>}
+        {programadas.map((c, i) => <span key={i} className={`${s.etiqueta} ${s.info}`}>Cirugía {fechaTexto(c.fechaCirugia)}</span>)}
+      </div>
+      <div className={s.datos}>
+        <Copiar etiqueta="Afiliado" valor={p.afiliado} copia={String(p.afiliado || "").split("/")[0]} />
+        <Copiar etiqueta="DNI" valor={p.dni} />
+      </div>
+      {!cerrado && pendientes.map((op) => (
+        <div key={op.id} className={s.filaOp}>
+          <Copiar etiqueta="OP" valor={op.nroOP} vacio="sin número" />
+          <span className={s.filaTexto}>{textoOP(op)}</span>
+          <span className={`${s.etiqueta} ${s.espera}`}>Pedida el {fechaTexto(fechaOP(op))} · {diasTexto(diasOP(op))}</span>
+          <button type="button" className={`${s.btn} ${s.btnOk}`} onClick={() => onActivar({ dni: p.dni, op })}>Marcar activada</button>
+        </div>
+      ))}
+      {!cerrado && !pendientes.length && <p className={s.tenue}>{ops ? `${ops === 1 ? "Su OP está" : `Sus ${ops} OP están`} sin pendientes` : "Todavía no tiene OP"}</p>}
+      <div className={s.filaAcciones}>
+        <Link href={href} className={`${s.btn} ${s.btnPrimario}`}>Abrir ficha</Link>
+        {p.estado !== "fallecido" && <Link href={`${href}?accion=op`} className={s.btn}>+ OP</Link>}
+      </div>
+    </li>
+  );
+}
+
+export default function PamiInicio({ basePath }) {
+  const router = useRouter();
+  const { usuario } = useSession();
+  const { data, loaded, error } = useLiveNode("PAMI/pacientes");
+  const { data: clavesData } = useLiveNode("PAMI/claves");
+  const [vista, setVista] = useState("pacientes");
+  const [filtro, setFiltro] = useState("activos");
+  const [q, setQ] = useState("");
+  const [activar, setActivar] = useState(null);
+  const [descargando, setDescargando] = useState(false);
+  const ir = (ruta) => `${basePath}/pami/${ruta}`;
+
+  const pacientes = useMemo(() => Object.entries(data || {}).map(([dni, p]) => ({ ...p, dni })), [data]);
+  const cuenta = useMemo(() => Object.fromEntries(FILTROS.map(([id, , fn]) => [id, pacientes.filter(fn).length])), [pacientes]);
+  const buscando = q.trim().length > 0;
+  // Al buscar se mira en todos: si no, un paciente cerrado parecería no estar cargado
+  const visibles = useMemo(() => {
+    const t = q.trim();
+    if (t) {
+      const sinPuntos = /^[\d.\s/-]+$/.test(t) ? t.replace(/\./g, "") : t;
+      return pacientes.filter((p) => matchesAllTerms(`${p.dni} ${p.afiliado || ""} ${p.apellido || ""} ${p.nombre || ""} ${opsDe(p).map((o) => `${o.nroOP} ${textoOP(o)}`).join(" ")}`, sinPuntos));
+    }
+    const r = pacientes.filter(FILTROS.find(([id]) => id === filtro)[2]);
+    return filtro === "pendientes" ? r.sort((a, b) => esperaMax(b) - esperaMax(a)) : r.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  }, [pacientes, q, filtro]);
+
+  const excel = singleFlight("pami-excel", async () => {
+    setDescargando(true);
+    try {
+      const n = await descargarPendientes(pacientes);
+      if (n) notify.success(`Excel descargado con ${n} OP pendientes.`);
+      else notify.info("No hay OP pendientes de activación.");
+    } catch (e) {
+      console.error(e);
+      notify.error("No se pudo generar el Excel: " + e.message);
+    } finally {
+      setDescargando(false);
+    }
+  });
+
+  if (vista !== "pacientes") {
+    const claves = Object.entries(clavesData || {}).map(([id, c]) => ({ id, ...c }));
+    const titulo = { presupuestos: "Presupuestos", claves: "Mis claves", estadisticas: "Estadísticas" }[vista];
+    return (
+      <div className={`${presup.wrapper} ${presup.dark}`}>
+        <header className={s.cabecera}>
+          <button type="button" className={s.btn} onClick={() => setVista("pacientes")}>← Volver a pacientes</button>
+          <h1 className={s.titulo}>{titulo}</h1>
+          {vista === "presupuestos" && <Link href={ir("presupuestos")} className={`${s.btn} ${s.btnPrimario}`}>+ Presupuesto</Link>}
+        </header>
+        {vista === "presupuestos" && <BorradoresList borradores={listarBorradoresGlobales(pacientes)} onAbrir={() => router.push(ir("presupuestos"))} showPaciente
+          onEliminar={async (b) => {
+            if (!confirm(`¿Eliminar el presupuesto de ${b.pacienteNombre || b.pacienteDni}? No se puede deshacer.`)) return;
+            await eliminarPresupuestoPami(b.pacienteDni, b.id).catch((e) => notify.error("No se pudo eliminar: " + e.message));
+          }} />}
+        {vista === "claves" && <ClavesPami claves={claves} onSave={guardarClave} onDelete={eliminarClave} />}
+        {vista === "estadisticas" && <EstadisticasPanel pacientesDb={pacientes} />}
+      </div>
+    );
+  }
+
+  const elegirVista = (v) => (e) => { e.currentTarget.closest("details").open = false; setVista(v); };
+  return (
+    <div className={s.pantalla}>
+      <header className={s.cabecera}>
+        <h1 className={s.titulo}>PAMI</h1>
+        <Link href={ir("nuevo-paciente")} className={`${s.btn} ${s.btnPrimario}`}>+ Paciente</Link>
+        <button type="button" className={s.btn} onClick={excel} disabled={descargando || !loaded}>{descargando ? "Generando…" : `Excel de OP pendientes (${cuenta.pendientes})`}</button>
+        <details className={s.menu}>
+          <summary className={s.btn}>Más ▾</summary>
+          <div className={s.menuLista}>
+            <Link href={ir("cirugia")}>Cargar cirugía</Link>
+            <button type="button" onClick={elegirVista("presupuestos")}>Presupuestos</button>
+            <Link href={ir("oncoplan")}>Solicitar ONCOPLAN</Link>
+            <button type="button" onClick={elegirVista("claves")}>Mis claves</button>
+            <button type="button" onClick={elegirVista("estadisticas")}>Estadísticas</button>
+          </div>
+        </details>
+      </header>
+
+      <input type="search" className={`${s.input} ${s.buscador}`} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar por apellido, DNI, afiliado o N° de OP" aria-label="Buscar paciente" />
+      <div className={s.filtros} role="group" aria-label="Filtrar pacientes">
+        {FILTROS.filter(([id]) => id !== "onco" || cuenta.onco > 0).map(([id, label]) => (
+          <button key={id} type="button" aria-pressed={!buscando && filtro === id} onClick={() => { setQ(""); setFiltro(id); }}>{label} <b>{cuenta[id]}</b></button>
+        ))}
+      </div>
+
+      {error && <p className={`${s.cartel} ${s.mal}`}>No se pudieron leer los pacientes PAMI.</p>}
+      {!loaded && !error && <p className={s.tenue}>Cargando pacientes…</p>}
+      {loaded && buscando && <p className={s.tenue} role="status">{visibles.length} {visibles.length === 1 ? "resultado" : "resultados"} entre todos los pacientes</p>}
+      {loaded && !visibles.length && <p className={s.vacio}>{buscando ? "No hay pacientes PAMI con esos datos." : filtro === "pendientes" ? "No hay OP esperando activación." : "No hay pacientes en esta lista."}</p>}
+      <ul className={s.filas}>{visibles.map((p) => <Fila key={p.dni} p={p} href={ir(`pacientes/${p.dni}`)} onActivar={setActivar} />)}</ul>
+
+      {activar && <ActivarDialogo {...activar} usuario={usuario?.nombre || "sistema"} onCerrar={() => setActivar(null)} />}
+    </div>
+  );
+}

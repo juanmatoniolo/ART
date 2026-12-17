@@ -1,0 +1,171 @@
+// Circuito de un paciente PAMI (pedido 2026-12-17). Solo cálculos: no lee ni escribe la base.
+//
+//   Paciente cargado -> OP generada (pendiente de activación) -> OP activada (autorizada) -> circuito cerrado
+//
+// La cirugía o la internación se pueden cargar antes que la OP (urgencia) y vincularse después.
+// Las pantallas usan tres estados de OP; en la base siguen los ids de siempre (ESTADOS_OP).
+import { mismoDni } from "../dni";
+import { normalizarFecha, fechaTexto, edadTexto } from "../fechas";
+
+const lista = (obj) => Object.entries(obj || {}).filter(([, v]) => v && typeof v === "object").map(([id, v]) => ({ id, ...v }));
+const DIA = 86400000;
+
+export const hoyISO = () => normalizarFecha(new Date());
+
+/** Días entre dos fechas AAAA-MM-DD (null si falta alguna). Usa UTC para no depender del huso. */
+export function diasEntre(desde, hasta) {
+  const a = normalizarFecha(desde), b = normalizarFecha(hasta);
+  if (!a || !b) return null;
+  const ms = (iso) => Date.UTC(...iso.split("-").map((n, i) => Number(n) - (i === 1 ? 1 : 0)));
+  return Math.round((ms(b) - ms(a)) / DIA);
+}
+
+export const diasTexto = (n) => (n === null || n < 0 ? "" : n === 0 ? "hoy" : n === 1 ? "1 día" : `${n} días`);
+
+/* ───────────── OP ───────────── */
+
+export const ESTADO_OP_VISIBLE = {
+  pendiente: { label: "Pendiente de activación", tono: "espera" },
+  activada: { label: "Activada", tono: "ok" },
+  rechazada: { label: "Rechazada", tono: "mal" },
+};
+
+/**
+ * "pendiente" | "activada" | "rechazada".
+ * "pasado" es un caso viejo: antes el sistema lo ponía solo al cargar la cirugía o la internación,
+ * sin que nadie registrara la autorización. Esas OP siguen pendientes hasta que se marquen activadas.
+ */
+export function estadoOP(op = {}) {
+  if (op.estado === "rechazado") return "rechazada";
+  if (op.estado === "aceptado" || op.estado === "culminado" || op.fechaAutorizacion) return "activada";
+  if (op.estado === "pasado") {
+    const h = Object.values(op.historial || {});
+    if (h.some((x) => x?.estado === "aceptado")) return "activada";
+    const ultimo = h.filter((x) => x?.estado === "pasado").pop();
+    const automatico = !ultimo || /cirug[ií]a realizada|internaci[oó]n iniciada/i.test(ultimo.nota || "");
+    return automatico ? "pendiente" : "activada";
+  }
+  return "pendiente";
+}
+
+export const fechaOP = (op) => normalizarFecha(op?.fechaSolicitud) || normalizarFecha(Number(op?.createdAt)) || "";
+export const textoOP = (op) => String(op?.descripcion || op?.diagnostico || "").trim();
+export const codigosOP = (op) => Object.values(op?.codigosSolicitados || {}).filter(Boolean);
+
+/** Fecha en que se activó. Si no se cargó, la del cambio de estado en el historial. */
+export function fechaActivacion(op) {
+  if (estadoOP(op) !== "activada") return "";
+  const cambio = Object.values(op.historial || {}).find((h) => h?.estado === "aceptado");
+  return normalizarFecha(op.fechaAutorizacion) || normalizarFecha(Number(cambio?.fecha)) || "";
+}
+
+/** Días desde que se generó la OP hasta que se activó (o hasta hoy si sigue pendiente). */
+export function diasOP(op, hoy = hoyISO()) {
+  const e = estadoOP(op);
+  if (e === "pendiente") return diasEntre(fechaOP(op), hoy);
+  return e === "activada" ? diasEntre(fechaOP(op), fechaActivacion(op)) : null;
+}
+
+export const opsDe = (p) => lista(p?.ops);
+export const opsPendientes = (p) => opsDe(p).filter((o) => estadoOP(o) === "pendiente").sort((a, b) => fechaOP(a).localeCompare(fechaOP(b)));
+
+/* ───────────── Circuito ───────────── */
+
+/** Cerrado = "cerrado", "alta" o "fallecido". Sin estado (todos los viejos) = activo. */
+export const circuitoCerrado = (p) => ["cerrado", "alta", "fallecido"].includes(p?.estado);
+
+/** OP que espera activación y la OP más vieja primero; los circuitos cerrados no cuentan. */
+export const esperaActivacion = (p) => !circuitoCerrado(p) && opsPendientes(p).length > 0;
+
+/* ───────────── Línea de tiempo ───────────── */
+
+const esCirugia = (t) => ["CX", "CIRUGIA", "CIRUGÍA"].includes(String(t || "").toUpperCase());
+const esPami = (i) => i.cobertura === "PAMI" || (!i.cobertura && /PAMI/i.test(i.OS || "")) || !!i.pamiPacienteKey;
+
+/** Ingresos PAMI de Admisión / Internaciones de este DNI que no salieron de la ficha PAMI. */
+export function ingresosDeOtrasPantallas(p, dni, ingresos) {
+  const propios = new Set([...lista(p?.cirugias), ...lista(p?.internaciones)].map((x) => x.ingresosId).filter(Boolean));
+  return lista(ingresos).filter((i) =>
+    esPami(i) && !propios.has(i.id) && mismoDni(i.trabajador?.dni, dni) &&
+    // Cargado desde la ficha y después borrado de ahí: no vuelve a aparecer
+    !i.pamiCirugiaId && !i.pamiInternacionId);
+}
+
+/**
+ * Todo lo que pasó con el paciente, de lo más nuevo a lo más viejo, por la fecha REAL del hecho
+ * (no por cuándo se cargó). Cada evento: { key, tipo, fecha (ISO), orden, titulo, texto, estado, tono, raw }.
+ * Tipos: op, activacion, cirugia, internacion, nota, presupuesto, circuito, alta.
+ */
+export function lineaDeTiempo(p, dni, ingresos = {}) {
+  const out = [];
+  const poner = (ev) => out.push({ orden: 0, texto: "", ...ev });
+  const opPor = new Map(opsDe(p).map((o) => [o.id, o]));
+  // Una CX o internación puede apuntar a la OP, o la OP apuntar a ella
+  const opDe = (x, campo) => opPor.get(x.opId) || [...opPor.values()].find((o) => o[campo] === x.id) || null;
+
+  for (const op of opPor.values()) {
+    const e = estadoOP(op);
+    poner({ key: `op:${op.id}`, tipo: "op", fecha: fechaOP(op), orden: op.createdAt, titulo: op.nroOP ? `OP ${op.nroOP}` : "OP sin número", texto: textoOP(op), estado: e, raw: op });
+    const fa = fechaActivacion(op);
+    if (fa) poner({ key: `act:${op.id}`, tipo: "activacion", fecha: fa, orden: Number.MAX_SAFE_INTEGER, titulo: `OP ${op.nroOP || "sin número"} activada`, texto: diasOP(op) > 0 ? `Tardó ${diasTexto(diasOP(op))}` : "", raw: op });
+  }
+  for (const c of lista(p?.cirugias)) {
+    poner({ key: `cx:${c.id}`, tipo: "cirugia", fecha: normalizarFecha(c.fechaCirugia) || normalizarFecha(c.createdAt), orden: c.createdAt, titulo: "Cirugía",
+      texto: [...new Set([c.procedimiento, c.diagnostico].map((x) => String(x || "").trim()).filter(Boolean))].join(" · "),
+      detalle: c.grupoMedico?.cirujano ? `Dr. ${c.grupoMedico.cirujano}` : "", estado: c.estado === "realizada" ? "realizada" : "programada", op: opDe(c, "cirugiaId"), ingresosId: c.ingresosId, raw: c });
+  }
+  for (const i of lista(p?.internaciones)) {
+    poner({ key: `int:${i.id}`, tipo: "internacion", fecha: normalizarFecha(i.fechaIngreso) || normalizarFecha(i.createdAt), orden: i.createdAt, titulo: `Internación ${i.tipo || "PISO"}`,
+      texto: i.diagnostico || "", detalle: [i.cama && `Cama ${i.cama}`, i.medicoTratante?.nombre].filter(Boolean).join(" · "),
+      estado: i.estado === "cerrada" ? "cerrada" : "activa", egreso: normalizarFecha(i.fechaEgreso), op: opDe(i, "internacionId"), ingresosId: i.ingresosId, raw: i });
+  }
+  for (const i of ingresosDeOtrasPantallas(p, dni, ingresos)) {
+    const cx = esCirugia(i.tipoIngreso);
+    const cerrado = i.estado === "cerrado";
+    poner({ key: `ing:${i.id}`, tipo: cx ? "cirugia" : "internacion", deAdmision: true, fecha: normalizarFecha(i.fechaIngreso) || normalizarFecha(i.createdAt), orden: i.createdAt,
+      titulo: cx ? "Cirugía" : i.tipoIngreso === "AMBULATORIO" ? "Ingreso ambulatorio" : `Internación ${i.tipoIngreso || "PISO"}`,
+      texto: i.diagnostico || "", detalle: [i.internacion?.habitacionCamaTexto, i.medicoSolicitante].filter(Boolean).join(" · "),
+      estado: cx ? (cerrado ? "realizada" : "programada") : cerrado ? "cerrada" : "activa", egreso: normalizarFecha(i.egresoAt), op: opDe(i, "ingresosId"), ingresosId: i.id, raw: i });
+  }
+  for (const n of lista(p?.notas)) poner({ key: `nota:${n.id}`, tipo: "nota", fecha: normalizarFecha(n.fecha) || normalizarFecha(n.at), orden: n.at, titulo: "Nota", texto: n.texto, detalle: n.por, raw: n });
+  for (const m of lista(p?.medicamentos)) {
+    const items = Object.values(m.items || {}).length;
+    poner({ key: `pre:${m.id}`, tipo: "presupuesto", fecha: normalizarFecha(m.createdAt || m.updatedAt), orden: m.createdAt, titulo: "Presupuesto de medicación", texto: `${items} ${items === 1 ? "ítem" : "ítems"}`, total: Number(m.total || 0), raw: m });
+  }
+  for (const c of lista(p?.circuito)) {
+    const cierre = c.tipo === "cierre";
+    poner({ key: `cir:${c.id}`, tipo: "circuito", fecha: normalizarFecha(c.at), orden: c.at, titulo: cierre ? "Circuito cerrado" : "Circuito reabierto", texto: [c.motivo, c.nota].filter(Boolean).join(" · "), detalle: c.por, raw: c });
+  }
+  if (p?.createdAt) poner({ key: "alta", tipo: "alta", fecha: normalizarFecha(p.createdAt), orden: p.createdAt, titulo: "Paciente cargado en PAMI", detalle: p.createdBy });
+
+  // Sin fecha reconocible: al final. Misma fecha: lo último cargado arriba.
+  return out.sort((a, b) => (b.fecha || "").localeCompare(a.fecha || "") || (b.orden || 0) - (a.orden || 0));
+}
+
+/* ───────────── Excel de OP pendientes ───────────── */
+
+export const COLUMNAS_EXCEL = ["Apellido", "Nombre", "DNI", "N° de afiliado", "N° de OP", "Fecha de solicitud", "Días transcurridos", "Qué se pidió", "Códigos", "Diagnóstico", "Médico solicitante",
+  "HC piso", "HC UTI", "Fecha de nacimiento", "Edad", "Sexo", "Teléfono", "Domicilio", "Localidad", "Provincia", "Familiar", "Parentesco", "Teléfono familiar", "ONCOPLAN"];
+
+/** Número de serie de Excel: así la columna queda como fecha de verdad (se puede ordenar y filtrar). */
+export const serieExcel = (iso) => {
+  const d = diasEntre("1900-01-01", iso);
+  return d === null ? "" : d + 2; // 01/01/1900 es 1 y Excel cuenta un 29/02/1900 que no existió
+};
+
+/**
+ * Una fila por OP pendiente de activación de pacientes con el circuito activo, la más vieja primero.
+ * hcPorDni(dni) -> { piso, uti } con los números de la base de historias clínicas.
+ */
+export function filasPendientes(pacientes, hcPorDni = () => ({}), hoy = hoyISO()) {
+  return pacientes.filter(esperaActivacion).flatMap((p) => {
+    const hc = hcPorDni(p.dni) || {};
+    const f = p.familiar || {};
+    return opsPendientes(p).map((op) => ({ p, op, hc, f }));
+  }).sort((a, b) => fechaOP(a.op).localeCompare(fechaOP(b.op))).map(({ p, op, hc, f }) => [
+    p.apellido, p.nombre, p.dni, p.afiliado, op.nroOP || "FALTA N°", serieExcel(fechaOP(op)), diasOP(op, hoy) ?? "", textoOP(op),
+    codigosOP(op).map((c) => `${c.codigo} ${c.descripcion || ""}${Number(c.cantidad) > 1 ? ` x${c.cantidad}` : ""}`.trim()).join("; "),
+    op.diagnostico, op.medicoSolicitante, hc.piso, hc.uti, fechaTexto(p.fechaNacimiento), edadTexto(p.fechaNacimiento), p.sexo, p.telefono, p.domicilio, p.localidad, p.provincia,
+    f.nombre, f.parentezco || f.parentesco, f.telefono, p.oncoplan ? "SÍ" : "NO",
+  ].map((v) => v ?? ""));
+}

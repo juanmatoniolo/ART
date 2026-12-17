@@ -11,7 +11,7 @@ import { singleFlight } from "@/lib/singleFlight";
 import { useLiveNode } from "@/lib/dbCache";
 import { dniKey, asegurarPacientePami } from "@/lib/pami";
 import { guardarCirugiaPami } from "@/lib/pami/cirugias";
-import { ESTADOS_OP } from "@/lib/pami/op";
+import { estadoOP, ESTADO_OP_VISIBLE, textoOP } from "@/lib/pami/circuito";
 import { registroDesdePersona } from "@/lib/personas";
 import { normalizarFecha, partesFecha } from "@/lib/fechas";
 import { PAGINAS_FORMULARIO } from "@/lib/formularioPaginas";
@@ -296,11 +296,11 @@ export default function CirugiaPami({ basePath = "/admin", dniInicial = "", opId
             <input className={cx.input} value={form.diagnostico} onChange={set("diagnostico")} placeholder="Diagnóstico…" /></label>
           <label className={cx.field}><span className={cx.fieldLabel}>N° de afiliado PAMI *</span>
             <input className={cx.input} value={form.afiliado} onChange={set("afiliado")} placeholder="Ej: 150235285903/00" /></label>
-          <label className={`${cx.field} ${s.span2}`}><span className={cx.fieldLabel}>OP vinculada (opcional)</span>
+          <label className={`${cx.field} ${s.span2}`}><span className={cx.fieldLabel}>OP (se puede pedir después)</span>
             <select className={cx.input} value={form.opId} onChange={set("opId")} disabled={!opsPaciente.length}>
               <option value="">{opsPaciente.length ? "— Sin OP —" : "El paciente no tiene OPs cargadas"}</option>
               {opsPaciente.map((o) => (
-                <option key={o.id} value={o.id}>OP {o.nroOP || "(sin N°)"} · {o.diagnostico || "—"} · {ESTADOS_OP.find((e) => e.id === o.estado)?.label || o.estado}</option>
+                <option key={o.id} value={o.id}>OP {o.nroOP || "(sin N°)"} · {textoOP(o) || "—"} · {ESTADO_OP_VISIBLE[estadoOP(o)].label}</option>
               ))}
             </select></label>
           <div className={cx.field}><span className={cx.fieldLabel}>Fecha de cirugía</span>
@@ -377,7 +377,7 @@ export default function CirugiaPami({ basePath = "/admin", dniInicial = "", opId
               {pdf.dorso && <a className={s.btnGhost} href={pdf.dorso} download={`${pdf.base}_DORSO.pdf`}>⬇️ Dorso</a>}
               {!pdf.generando && <button type="button" className={s.btnGhost} onClick={() => generarPdf()}>🖨️ Volver a generar</button>}
               <button type="button" className={s.btnGhost} onClick={() => router.push(`${basePath}/pami/pacientes/${pamiKey}`)}>📄 Ver ficha del paciente</button>
-              <button type="button" className={s.btnGhost} onClick={() => router.push(`${basePath}/pami/nuevo?pacienteKey=${pamiKey}&tipo=internacion`)} title="Internación PAMI de este paciente (PISO o UTI), con su carpeta">🛏️ Cargar internación</button>
+              <button type="button" className={s.btnGhost} onClick={() => router.push(`${basePath}/pami/pacientes/${pamiKey}?accion=internacion`)} title="Internación PAMI de este paciente (PISO o UTI), con su carpeta">🛏️ Cargar internación</button>
             </div>
           </div>
         </section>
