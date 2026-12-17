@@ -101,6 +101,7 @@ export default function IngresoForm({ cama = null, camasOcupadas = [], onGuardad
   const [duplicados, setDuplicados] = useState(null); // mismo DNI ya cargado en alguna cobertura
   const [aviso, setAviso] = useState(""); // datos traídos de la HC / padrón al escribir el DNI
   const [siniestros, setSiniestros] = useState(null);
+  const [germenes, setGermenes] = useState(false); // gérmenes resistentes (marca de la cama)
   const [hc, setHc] = useState(null); // { numero } | { siguiente }
   const [errores, setErrores] = useState({});
 
@@ -137,6 +138,7 @@ export default function IngresoForm({ cama = null, camasOcupadas = [], onGuardad
     setSiniestros(null);
     setHc(null);
     setErrores({});
+    setGermenes(false);
   };
 
   const elegirFuente = (id) => {
@@ -282,6 +284,7 @@ export default function IngresoForm({ cama = null, camasOcupadas = [], onGuardad
         tipoIngreso: f.tipoIngreso,
         medico: f.medico.trim().toUpperCase(),
         diagnostico: f.diagnostico.trim().toUpperCase(),
+        germenes: (cama && germenes) || undefined,
       });
     } catch (err) {
       console.error(err);
@@ -399,6 +402,12 @@ export default function IngresoForm({ cama = null, camasOcupadas = [], onGuardad
             {campo("diagnostico", "Diagnóstico / motivo", { full: true })}
             {campo("historiaClinica", `Historia clínica ${tipoHC === "UTI" ? "UTI" : "piso"}`, { placeholder: "Se asigna sola" })}
           </div>
+          {cama && (
+            <label className={`${s.checkGermen} ${germenes ? s.checkGermenOn : ""}`}>
+              <input type="checkbox" checked={germenes} onChange={(e) => setGermenes(e.target.checked)} />
+              🦠 Gérmenes resistentes
+            </label>
+          )}
           {hc?.numero ? (
             <div className={s.muted}>El paciente ya tiene la HC {tipoHC === "UTI" ? "UTI" : "piso"} N° {hc.numero}: se usa esa.</div>
           ) : hc?.siguiente && !f.historiaClinica.trim() ? (

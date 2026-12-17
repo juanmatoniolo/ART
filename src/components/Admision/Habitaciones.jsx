@@ -13,6 +13,8 @@
 // y salida; en una internación con traslados se separan días de piso y de UTI (lib/diasInternacion).
 // Cada ingreso, egreso, traslado, cambio de estado o de HC deja además un registro en
 // `movimientos-camas` (nodo aparte, ver Movimientos.jsx), en la misma escritura.
+// paciente.germenes = true: gérmenes resistentes. Va en el paciente (no en la cama): lo acompaña en los
+// traslados, queda en el historial y se va con el egreso. Se marca al ingresar o en la cama ocupada.
 // El paciente se guarda copiado en la cama (nombre, DNI, cobertura) para que
 // quien solo ve el croquis no necesite leer los nodos de pacientes.
 import { useEffect, useMemo, useState } from "react";
@@ -43,6 +45,15 @@ export const ESTADOS = [
   { id: "bloqueada", label: "Bloqueada", color: "#64748b" },
 ];
 const estadoDe = (id) => ESTADOS.find((e) => e.id === id) || ESTADOS[0];
+
+// Gérmenes resistentes: la cama sigue "Ocupada" y suma esta marca
+const GERMENES = "Gérmenes resistentes";
+const conGermenes = (c) => c?.estado === "ocupada" && c.paciente?.germenes === true;
+const MarcaGermen = ({ texto }) => (
+  <span className={s.germen} title={`${GERMENES}: extremar cuidados`}>
+    <span role="img" aria-label={GERMENES}>🦠</span>{texto ? ` ${texto}` : ""}
+  </span>
+);
 
 const byOrden = (a, b) => (a.orden ?? 0) - (b.orden ?? 0) || String(a.nombre).localeCompare(String(b.nombre), "es", { numeric: true });
 const lista = (obj) => Object.entries(obj || {}).map(([id, v]) => ({ id, ...v }));
@@ -173,6 +184,7 @@ export default function Habitaciones() {
         ocupadas: cs.filter((c) => c.estado === "ocupada").length,
         libresO2: cs.filter((c) => (c.estado || "libre") === "libre" && habOxigeno(c)).length,
         respiradores: cs.filter((c) => c.respirador === true).length,
+        germenes: cs.filter(conGermenes).length,
         libresResp: cs.filter((c) => (c.estado || "libre") === "libre" && c.respirador === true).length,
       };
     }
@@ -368,6 +380,7 @@ export default function Habitaciones() {
             <div className={s.muted}>
               libres · {resumen[t].ocupadas} ocupadas · {resumen[t].libresO2} libres con O₂
               {resumen[t].respiradores > 0 && ` · ${resumen[t].libresResp} de ${resumen[t].respiradores} con respirador libres`}
+              {resumen[t].germenes > 0 && <> · <MarcaGermen texto={`${resumen[t].germenes} con gérmenes resistentes`} /></>}
             </div>
           </div>
         ))}
@@ -379,6 +392,7 @@ export default function Habitaciones() {
         ))}
         <span className={s.legendItem}><span className={s.o2}>O₂</span> Oxígeno (habitación o cama)</span>
         <span className={s.legendItem}><span className={s.resp}><Wind size={11} aria-hidden /> Resp.</span> Respirador</span>
+        <span className={s.legendItem}><MarcaGermen /> {GERMENES}</span>
       </div>
 
       {editando && (
@@ -455,13 +469,15 @@ export default function Habitaciones() {
               <div className={sec.tipo === "UTI" ? s.rooms : s.roomsPiso}>
                 {hs.map((h) => {
                   const camasH = camasPor[h.id] || [];
+                  const germenesH = camasH.filter(conGermenes).length;
                   const min = sec.tipo !== "UTI" && !editando && minimizadas.has(h.id);
                   return (
-                  <div key={h.id} className={`${s.room} ${min ? s.roomMin : ""}`} style={{ "--n": Math.max(1, camasH.length) }}>
+                  <div key={h.id} className={`${s.room} ${min ? s.roomMin : ""} ${germenesH ? s.roomGermen : ""}`} style={{ "--n": Math.max(1, camasH.length) }}>
                     <div className={s.roomHead}>
                       <span className={s.roomName}>
                         {h.nombre}
                         {h.oxigeno && <span className={s.o2} title="Con oxígeno">O₂</span>}
+                        {germenesH > 0 && <> <MarcaGermen texto={GERMENES} /></>}
                         <span className={s.muted}> · {camasH.length === 1 ? "individual" : `${camasH.length} camas`}</span>
                       </span>
                       {sec.tipo !== "UTI" && !editando && (
@@ -485,9 +501,10 @@ export default function Habitaciones() {
                         {camasH.map((c) => {
                           const e = estadoDe(c.estado);
                           return (
-                            <button key={c.id} type="button" data-cama={c.id} className={s.bedChip} style={{ "--estado": e.color }} onClick={() => setCamaAbierta(c.id)}
-                              title={`${c.nombre}: ${e.label}${c.paciente?.nombre ? ` · ${c.paciente.nombre}` : ""}`}>
+                            <button key={c.id} type="button" data-cama={c.id} className={`${s.bedChip} ${conGermenes(c) ? s.bedChipGermen : ""}`} style={{ "--estado": e.color }} onClick={() => setCamaAbierta(c.id)}
+                              title={`${c.nombre}: ${e.label}${c.paciente?.nombre ? ` · ${c.paciente.nombre}` : ""}${conGermenes(c) ? ` · ${GERMENES}` : ""}`}>
                               <span className={s.dot} style={{ background: e.color }} aria-hidden />
+                              {conGermenes(c) && <span role="img" aria-label={GERMENES}>🦠</span>}
                               <b>{c.nombre}</b>
                               <span className={s.bedChipPac}>{c.estado === "ocupada" && c.paciente?.nombre ? c.paciente.nombre : e.label}</span>
                             </button>
@@ -500,7 +517,8 @@ export default function Habitaciones() {
                       {camasH.map((c) => {
                         const e = estadoDe(c.estado);
                         return (
-                          <button key={c.id} type="button" data-cama={c.id} className={`${s.bed} ${resaltada === c.id ? s.bedFlash : ""}`} style={{ "--estado": e.color }} onClick={() => setCamaAbierta(c.id)}>
+                          <button key={c.id} type="button" data-cama={c.id} className={`${s.bed} ${resaltada === c.id ? s.bedFlash : ""} ${conGermenes(c) ? s.bedGermen : ""}`} style={{ "--estado": e.color }} onClick={() => setCamaAbierta(c.id)}>
+                            {conGermenes(c) && <span className={s.muesca} title={GERMENES}><span role="img" aria-label={GERMENES}>🦠</span></span>}
                             <span className={s.bedName}><BedSingle size={18} aria-hidden className={s.bedIcon} /> {c.nombre}</span>
                             <span className={s.bedEstado}>{e.label}</span>
                             {(c.oxigeno || c.respirador) && (
@@ -545,6 +563,7 @@ export default function Habitaciones() {
           tipoCamaDe={tipoCama}
           camas={camas}
           destinos={destinos.filter((d) => d.id !== cama.id)}
+          germenEnHab={(camasPor[cama.habId] || []).some((c) => c.id !== cama.id && conGermenes(c))}
           historial={historial[cama.id]}
           historialTodo={historial}
           ahoraMs={ahoraMs}
@@ -583,7 +602,7 @@ export default function Habitaciones() {
 
 /* ---------- Detalle de una cama ---------- */
 
-function CamaModal({ cama, hab, ubicacion, tipo, tipoCamaDe, camas, destinos, historial, historialTodo, ahoraMs, puedeOcupar, editando, quien, escribir, onRenombrar, onBorrar, onClose, onOcupada }) {
+function CamaModal({ cama, hab, ubicacion, tipo, tipoCamaDe, camas, destinos, germenEnHab, historial, historialTodo, ahoraMs, puedeOcupar, editando, quien, escribir, onRenombrar, onBorrar, onClose, onOcupada }) {
   const e = estadoDe(cama.estado);
   const ocupada = cama.estado === "ocupada";
   const [nota, setNota] = useState(cama.nota || "");
@@ -647,6 +666,17 @@ function CamaModal({ cama, hab, ubicacion, tipo, tipoCamaDe, camas, destinos, hi
     }
   });
 
+  // Marcar o quitar gérmenes resistentes (queda en Movimientos). Quitar pide confirmación.
+  const cambiarGermenes = singleFlight("hab-germenes", async () => {
+    const marcar = !p?.germenes;
+    if (!marcar && !window.confirm(`¿Quitar la marca de gérmenes resistentes a ${p?.nombre || "el paciente"}?`)) return;
+    await escribir(
+      { [`camas/${cama.id}/paciente/germenes`]: marcar ? true : null, [`camas/${cama.id}/updatedAt`]: ahora(), [`camas/${cama.id}/updatedBy`]: quien },
+      marcar ? "Marcado con gérmenes resistentes." : "Marca de gérmenes resistentes quitada.",
+      { ...base, tipo: "datos", paciente: pacienteMov(p), detalle: marcar ? "marcado con gérmenes resistentes" : "se quitó la marca de gérmenes resistentes" }
+    );
+  });
+
   // Lo llama el formulario único después de guardar paciente e ingreso
   const ocupar = async (pac) => {
     const paciente = Object.fromEntries(
@@ -655,7 +685,7 @@ function CamaModal({ cama, hab, ubicacion, tipo, tipoCamaDe, camas, destinos, hi
     const ok = await escribir(
       { [`camas/${cama.id}/estado`]: "ocupada", [`camas/${cama.id}/paciente`]: paciente, [`camas/${cama.id}/updatedAt`]: ahora(), [`camas/${cama.id}/updatedBy`]: quien },
       `${pac.nombre} ingresó a ${hab?.nombre || ""} ${cama.nombre}.`,
-      { ...base, tipo: "ingreso", paciente: pacienteMov(paciente) }
+      { ...base, tipo: "ingreso", paciente: pacienteMov(paciente), detalle: paciente.germenes ? GERMENES.toLowerCase() : undefined }
     );
     // Se cierra todo y queda a la vista la cama ocupada en el croquis
     if (ok) onOcupada?.(cama.id);
@@ -721,10 +751,15 @@ function CamaModal({ cama, hab, ubicacion, tipo, tipoCamaDe, camas, destinos, hi
             <span className={s.bedEstado} style={{ "--estado": e.color }}>{e.label}</span>
             {(hab?.oxigeno || cama.oxigeno) && <span className={s.o2}>O₂</span>}
             {cama.respirador && <span className={s.resp}><Wind size={11} aria-hidden /> Respirador</span>}
+            {conGermenes(cama) && <> <MarcaGermen texto={GERMENES} /></>}
             {cama.updatedAt && <div className={s.muted}>Último cambio: {fecha(cama.updatedAt)} ({cama.updatedBy || "-"})</div>}
           </div>
           <button type="button" className={s.btn} onClick={onClose} aria-label="Cerrar"><X size={16} /></button>
         </div>
+
+        {germenEnHab && (
+          <div className={s.avisoGermen}>🦠 En esta habitación hay otro paciente con gérmenes resistentes.</div>
+        )}
 
         {ocupada && p && (
           <div className={`${s.card} ${s.section}`}>
@@ -760,6 +795,10 @@ function CamaModal({ cama, hab, ubicacion, tipo, tipoCamaDe, camas, destinos, hi
             )}
             {puedeOcupar && !editandoDatos && (
               <>
+                <label className={`${s.checkGermen} ${p.germenes ? s.checkGermenOn : ""}`}>
+                  <input type="checkbox" checked={p.germenes === true} onChange={cambiarGermenes} />
+                  🦠 {GERMENES}
+                </label>
                 <div className={s.row}>
                   <button type="button" className={s.btn} onClick={() => setEditandoDatos(true)}>Editar datos / cobertura</button>
                 </div>

@@ -405,3 +405,29 @@
   .stats { grid-template-columns: minmax(0, 1fr); }
   .beds, .roomsPiso .beds { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* ---------- Gérmenes resistentes: violeta, distinto de los colores de estado ---------- */
+.germen { display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 0.7rem; font-weight: 800; color: #fff; background: #a21caf; border: 1px solid #e879f9; vertical-align: middle; }
+.roomGermen { border-color: #d946ef; box-shadow: inset 0 3px 0 #d946ef; }
+.bedGermen { position: relative; padding-right: 30px !important; box-shadow: inset 6px 0 0 #d946ef; padding-left: 14px !important; }
+.bedGermen.bedFlash { box-shadow: inset 6px 0 0 #d946ef, 0 0 0 3px color-mix(in srgb, var(--estado) 60%, transparent); }
+.muesca {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 46px;
+  height: 46px;
+  display: flex;
+  justify-content: flex-end;
+  padding: 4px 5px;
+  font-size: 1rem;
+  line-height: 1;
+  background: #a21caf;
+  clip-path: polygon(0 0, 100% 0, 100% 100%);
+  border-top-right-radius: var(--cu-radius-sm);
+}
+.bedChipGermen { border: 2px solid #e879f9; background: #701a75; }
+.avisoGermen { padding: 10px 12px; border-radius: var(--cu-radius-sm); background: rgb(162 28 175 / 0.25); border: 1px solid #d946ef; font-size: 0.88rem; font-weight: 700; }
+.checkGermen { display: inline-flex; align-items: center; align-self: flex-start; gap: 8px; min-height: 38px; padding: 6px 12px; border-radius: var(--cu-radius-sm); border: 1px solid var(--cu-slate-600); background: var(--cu-slate-900); font-size: 0.86rem; font-weight: 700; cursor: pointer; }
+.checkGermen input { width: 18px; height: 18px; accent-color: #d946ef; }
+.checkGermenOn { border-color: #e879f9; background: rgb(162 28 175 / 0.35); }

@@ -67,6 +67,7 @@ const HABITACIONES = (editaCroquis) => ({
     "La HC se asigna sola: si el paciente ya tiene, se usa esa; si no, se crea una nueva al guardar.",
     "Completá el recuadro \"Datos del paciente (los pide la CX)\": sexo, nacimiento, teléfono, domicilio y familiar.",
     "Cama ocupada -> \"Editar datos / cobertura\" para completar datos o corregir la cobertura (por ejemplo ART que era OS).",
+    "🦠 Gérmenes resistentes: tildalo al ingresar al paciente o tocando la cama ocupada. La cama sigue Ocupada y se ve con una muesca violeta y el germen; la habitación también queda marcada. Acompaña al paciente en los traslados y se va con el egreso.",
     "\"Trasladar a...\" mueve al paciente a otra cama libre o reservada. \"Dar egreso\" libera la cama y la deja En limpieza.",
     "\"Paciente sin cama\" registra un ingreso ambulatorio.",
     "\"Movimientos\" muestra el historial de ingresos, egresos, traslados y cambios, con filtros por fecha, tipo y búsqueda.",
@@ -92,6 +93,7 @@ const CAMAS_MEDICO = {
   que: "Croquis de camas de piso y UTI con el paciente internado en cada una. Solo para ver: no se ocupan, trasladan ni editan desde acá.",
   pasos: [
     "Tocá una cama ocupada para ver el paciente, su cobertura, la HC, el médico y el diagnóstico.",
+    "🦠 con muesca violeta: el paciente tiene gérmenes resistentes, extremá los cuidados.",
     "Si algo está mal cargado, avisá a Admisión o a Enfermería.",
   ],
 };
