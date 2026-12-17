@@ -4,6 +4,7 @@
 // selector de pacientes, sin búsqueda de historias clínicas, sin solicitudes
 // y sin guardar en la base. Reutiliza el formulario de admin/cx (sinDatos).
 import { useEffect, useMemo, useState } from "react";
+import { imprimirCX } from "@/lib/cxRegistros";
 import FormularioCX from "@/app/admin/cx/_components/FormularioCX";
 import styles from "@/app/admin/cx/cx-common.module.css";
 import {
@@ -208,29 +209,13 @@ export default function OSCxPage() {
     return `${base && base.trim() ? `${base}-${type}` : `Paciente-${type}-${Date.now()}`}.pdf`;
   }
 
-  async function downloadPdf(type) {
+  async function imprimirHoja(type) {
     if (descargando) return;
     setDescargando(true);
     setError("");
     try {
       const fileName = fileNameFor(type);
-      const res = await fetch("/api/cx", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ payload: buildPayload(), type, fileName }),
-      });
-      if (!res.ok) {
-        const detail = await res.json().catch(() => ({}));
-        throw new Error(detail.error || `Error ${res.status}`);
-      }
-      const url = URL.createObjectURL(await res.blob());
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = fileName;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1200);
+      await imprimirCX(buildPayload(), type, fileName);
     } catch (e) {
       setError(e?.message || "No se pudo generar el PDF.");
     } finally {
@@ -305,7 +290,7 @@ export default function OSCxPage() {
               onAplicarHC={NOOP}
               onCrearHC={NOOP}
               creatingHc={false}
-              downloadPdf={downloadPdf}
+              imprimirHoja={imprimirHoja}
               resetForm={resetForm}
             />
           )}

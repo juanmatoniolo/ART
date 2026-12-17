@@ -11,6 +11,10 @@ import { db } from "@/lib/firebase";
 import { push, ref, set, get, child } from "firebase/database";
 import { getSession } from "@/utils/session";
 import { guardarPacienteCX, guardarCirugiaSinDuplicar } from "@/lib/cxPaciente";
+import { formDeCirugia, formEnBlanco, imprimirCX, payloadDeCirugia, pdfCX } from "@/lib/cxRegistros";
+import { imprimirPdf } from "@/lib/imprimirPdf";
+import { creadoPorDe } from "@/lib/fojaDueno";
+import { useSession } from "@/context/SessionContext";
 import { normalizarFecha } from "@/lib/fechas";
 import styles from "./cx-common.module.css";
 
@@ -45,6 +49,7 @@ const COUNTER_GENERAL_PATH = "counters/historias-clinicas/lastNumber";
 
 export default function Page() {
   const router = useRouter();
+  const { usuario: usuarioSesion } = useSession();
 
   // ── Estados formulario ──
   const [loading, setLoading] = useState(true);
@@ -69,8 +74,8 @@ export default function Page() {
 
   // ── Estados generales ──
   const [activeTab, setActiveTab] = useState("form");
-  const [solicitudes, setSolicitudes] = useState([]);
-  const [loadingSolicitudes, setLoadingSolicitudes] = useState(false);
+  const [enEdicion, setEnEdicion] = useState(null); // cirugía guardada que se está editando
+  const [recienGuardada, setRecienGuardada] = useState(null); // para imprimirla sin volver a buscarla
   const [pendingSolicitudId, setPendingSolicitudId] = useState(null);
 
   // ── Estados programadas ──
@@ -81,7 +86,6 @@ export default function Page() {
   const [modalEditar, setModalEditar] = useState(null);
   const [modalFicha, setModalFicha] = useState(null);
   const [modalEstudio, setModalEstudio] = useState(null);
-  const [modalSolicitudData, setModalSolicitudData] = useState(null);
 
   // ── Carga de mapping ──
   useEffect(() => {
@@ -446,47 +450,45 @@ export default function Page() {
     };
   }
 
-  async function downloadPdf(type) {
+  // Abre el cuadro de impresión con los datos que están en pantalla
+  async function imprimirHoja(type) {
     try {
       setError("");
-      const payload = buildPdfPayloadFromForm();
-      const fileName = `${generateFilename(type)}.pdf`;
-
-      const res = await fetch("/api/cx", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ payload, type, fileName }),
-      });
-
-      if (!res.ok) {
-        const detail = await res.text().catch(() => "");
-        throw new Error(`Error ${res.status}: ${detail}`);
-      }
-
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url; a.download = fileName; document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1200);
-      return true;
+      await imprimirCX(buildPdfPayloadFromForm(), type, `${generateFilename(type)}.pdf`);
     } catch (e) {
-      setError(e?.message || "Error al generar descarga");
+      setError(e?.message || "Error al generar el PDF");
       console.error(e);
-      return false;
     }
   }
 
-  // Descarga frente y dorso con los datos actuales y después guarda la cirugía (guardar limpia el
-  // formulario, por eso los PDF se generan antes). Así no hay que volver a cargar el paciente.
-  async function guardarYDescargar() {
+  // Genera el frente, guarda y abre la impresión. El dorso se imprime desde el aviso de guardado
+  // (son dos trabajos de impresión: hay que dar vuelta las hojas en el medio).
+  async function guardarEImprimir() {
     const apellido = canonApellido ? form[canonApellido] : "";
     const nombre = canonNombre ? form[canonNombre] : "";
     if (!apellido || !nombre) return notify("Por favor complete al menos apellido y nombre del paciente");
-    const frente = await downloadPdf("Frente");
-    const dorso = frente && (await downloadPdf("Dorso"));
-    if (!frente || !dorso) return notify.error("No se pudieron generar los PDF; la cirugía no se guardó.");
-    await guardarCXYEliminarSolicitud();
+    const nombreArchivo = `${generateFilename("Frente")}.pdf`;
+    setSaving(true);
+    let frente;
+    try {
+      frente = await pdfCX(buildPdfPayloadFromForm(), "Frente", nombreArchivo);
+    } catch (e) {
+      console.error(e);
+      setSaving(false);
+      return notify.error("No se pudo generar el PDF; la cirugía no se guardó.");
+    }
+    if (await guardarCXYEliminarSolicitud()) imprimirPdf(frente, nombreArchivo);
   }
+
+  const imprimirGuardada = async (type) => {
+    const pd = recienGuardada.pacienteDatos;
+    try {
+      await imprimirCX(payloadDeCirugia(recienGuardada), type, `${generateSafeFilename(`${pd.apellido} ${pd.nombre}`)}-${type}.pdf`);
+    } catch (e) {
+      console.error(e);
+      notify.error(`No se pudo imprimir: ${e.message || e}`);
+    }
+  };
 
   // ── Guardar cirugía ──
   async function guardarCX(optionalData = null) {
@@ -546,6 +548,7 @@ export default function Page() {
         fechaCirugia,
         formulario: formularioLimpio,
         realizada: false,
+        creadoPor: creadoPorDe(usuarioSesion),
         createdAt: Date.now(),
         updatedAt: Date.now(),
       };
@@ -556,6 +559,8 @@ export default function Page() {
       let avisoPaciente = "";
       try {
         const pd = data.pacienteDatos;
+        // Al editar sin DNI no se toca el paciente: no hay con qué encontrarlo y se duplicaría
+        if (enEdicion && !dniBuscable(pd.dni)) throw new Error("sin DNI");
         const rp = await guardarPacienteCX({
           apellido: pd.apellido, nombre: pd.nombre, dni: pd.dni, sexo: pd.sexo,
           fechaNacimiento: normalizarFecha(pd.fechaNacimiento) || "", telefono: pd.telefono, domicilio: pd.domicilio,
@@ -573,10 +578,13 @@ export default function Page() {
       }
 
       // Cirugía: mismo DNI + misma fecha + sin realizar -> se actualiza en lugar de duplicarse
-      const rc = await guardarCirugiaSinDuplicar(data);
+      // (o la que se está editando, por su id)
+      const rc = await guardarCirugiaSinDuplicar(data, { id: enEdicion?.id, modificadoPor: creadoPorDe(usuarioSesion) });
 
-      setMensajeExito(`${rc.actualizada ? "Cirugía actualizada (ya estaba cargada para ese paciente y fecha)." : "Cirugía guardada."} ${avisoPaciente}`);
+      setMensajeExito(`${enEdicion ? "Cambios de la cirugía guardados." : rc.actualizada ? "Cirugía actualizada (ya estaba cargada para ese paciente y fecha)." : "Cirugía guardada."} ${avisoPaciente}`);
       setTimeout(() => setMensajeExito(""), 6000);
+      setRecienGuardada(data);
+      setEnEdicion(null);
       setFechaEstimada("");
       setForm((prev) => {
         const reset = {};
@@ -609,32 +617,12 @@ export default function Page() {
     setMode("manual");
     lastLookupDniRef.current = "";
     setHcLookup({ loading: false, searched: false, dni: "", match: null, nextNumber: null, loadingNext: false });
+    setEnEdicion(null);
     setMensajeExito("Formulario limpiado.");
     setTimeout(() => setMensajeExito(""), 2000);
   };
 
   // ── Solicitudes ──
-  const cargarSolicitudes = async () => {
-    setLoadingSolicitudes(true);
-    try {
-      const res = await fetch(`${SOLICITUDES_DB_URL}.json`);
-      const data = await res.json();
-      if (data) {
-        let lista = Object.entries(data).map(([id, value]) => ({ id, ...value }));
-        lista.sort((a, b) => (b.fechaSolicitud || 0) - (a.fechaSolicitud || 0));
-        setSolicitudes(lista);
-      } else {
-        setSolicitudes([]);
-      }
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoadingSolicitudes(false);
-    }
-  };
-
-  useEffect(() => { if (activeTab === "solicitudes") cargarSolicitudes(); }, [activeTab]);
-
   const buildFormFromSolicitud = (solicitud) => {
     const nuevoForm = {};
     if (canonApellido) nuevoForm[canonApellido] = solicitud.apellido || "";
@@ -659,79 +647,12 @@ export default function Page() {
     return nuevoForm;
   };
 
-  const descargarPdfSolicitud = async (solicitud, type) => {
-    try {
-      const nuevoForm = buildFormFromSolicitud(solicitud);
-      const lugarNacimientoValue = solicitud.lugarNacimiento || "";
-
-      const payload = {
-        pacienteDatos: {
-          apellido: solicitud.apellido || "",
-          nombre: solicitud.nombre || "",
-          dni: solicitud.dni || "",
-          afiliadoPaciente: solicitud.afiliadoPaciente || "",
-          edad: solicitud.edad ? String(solicitud.edad) : "",
-          sexo: solicitud.sexo || "",
-          fechaNacimiento: solicitud.nacimiento || "",
-          localidad: solicitud.localidad || "",
-          provincia: solicitud.provincia || "",
-          domicilio: solicitud.domicilio || "",
-          telefono: solicitud.telefono || "",
-          historiaClinica: solicitud.historiaClinica || "",
-          lugarNacimiento: lugarNacimientoValue,
-        },
-        familiar: {
-          nombre: solicitud.familiarNombre || "",
-          parentezco: solicitud.familiarParentezco || "",
-          telefono: solicitud.familiarTelefono || "",
-        },
-        formulario: nuevoForm,
-        fechaEstimada: "",
-        servicio: "PISO",
-        lugarNacimiento: lugarNacimientoValue,
-      };
-
-      const baseName = `${solicitud.apellido || ""} ${solicitud.nombre || ""}`.trim() || "Paciente";
-      const fileName = `${generateSafeFilename(baseName)}-${type}.pdf`;
-
-      const res = await fetch("/api/cx", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ payload, type, fileName }),
-      });
-
-      if (!res.ok) throw new Error(`Error ${res.status}`);
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url; a.download = fileName; document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1200);
-    } catch (e) {
-      setError(e?.message || "Error al generar PDF");
-      console.error(e);
-    }
-  };
-
-  const descargarFrenteSolicitud = (s) => descargarPdfSolicitud(s, "Frente");
-  const descargarDorsoSolicitud = (s) => descargarPdfSolicitud(s, "Dorso");
-
-  const eliminarSolicitud = async (id) => {
-    if (!confirm("¿Eliminar permanentemente esta solicitud?")) return;
-    try {
-      await fetch(`${SOLICITUDES_DB_URL}/${id}.json`, { method: "DELETE" });
-      cargarSolicitudes();
-      setMensajeExito("Solicitud eliminada.");
-      setTimeout(() => setMensajeExito(""), 3000);
-    } catch (e) {
-      setError("Error al eliminar solicitud");
-    }
-  };
-
-  const verDatosSolicitud = (solicitud) => { setModalSolicitudData(solicitud); };
-
   const cargarSolicitudEnFormulario = (solicitud) => {
     const nuevoForm = buildFormFromSolicitud(solicitud);
-    setForm((prev) => ({ ...prev, ...nuevoForm }));
+    setForm((prev) => ({ ...formEnBlanco(prev), ...nuevoForm }));
+    setFechaEstimada("");
+    setEnEdicion(null);
+    setRecienGuardada(null);
     setActiveTab("form");
     setMode("manual");
     setSelectedPaciente(null);
@@ -747,11 +668,28 @@ export default function Page() {
       try {
         await fetch(`${SOLICITUDES_DB_URL}/${pendingSolicitudId}.json`, { method: "DELETE" });
         setPendingSolicitudId(null);
-        cargarSolicitudes();
       } catch (err) {
         console.error(err);
       }
     }
+    return success;
+  };
+
+  // Abre una cirugía guardada en el formulario; al guardar se actualiza la misma
+  const editarCirugia = (cx) => {
+    setSelectedPaciente(null);
+    setMode("manual");
+    setPendingSolicitudId(null);
+    setForm((prev) => ({ ...formEnBlanco(prev), ...formDeCirugia(cx) }));
+    setFechaEstimada(cx.fechaEstimada || "");
+    setEnEdicion(cx);
+    setRecienGuardada(null);
+    setActiveTab("form");
+    const dni = onlyDigits(cx.pacienteDatos?.dni);
+    lastLookupDniRef.current = "";
+    if (dniBuscable(dni)) lookupDniInHC(dni);
+    else setHcLookup({ loading: false, searched: false, dni: "", match: null, nextNumber: null, loadingNext: false });
+    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   // ── Programadas ──
@@ -849,6 +787,22 @@ export default function Page() {
         <div className={styles.formColumn}>
           {error && <div className={styles.bannerError}>{error}</div>}
           {mensajeExito && <div className={styles.bannerSuccess}>{mensajeExito}</div>}
+          {recienGuardada && (
+            <div className={styles.bannerSuccess} style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+              <span style={{ flex: "1 1 220px" }}>
+                Guardada: <strong>{recienGuardada.pacienteDatos.apellido} {recienGuardada.pacienteDatos.nombre}</strong>
+              </span>
+              <button type="button" className={styles.cancelBtn} onClick={() => imprimirGuardada("Frente")}>🖨️ Frente</button>
+              <button type="button" className={styles.cancelBtn} onClick={() => imprimirGuardada("Dorso")}>🖨️ Dorso</button>
+              <button type="button" className={styles.cancelBtn} aria-label="Cerrar aviso" onClick={() => setRecienGuardada(null)}>✕</button>
+            </div>
+          )}
+          {enEdicion && activeTab === "form" && (
+            <div className={styles.bannerSuccess} style={{ borderColor: "#3b82f6", background: "rgba(59,130,246,0.12)", color: "#bfdbfe" }}>
+              ✏️ Estás editando la cirugía de <strong>{enEdicion.pacienteDatos?.apellido} {enEdicion.pacienteDatos?.nombre}</strong>.
+              Al guardar se actualiza la misma. Para salir sin cambios, tocá &quot;Limpiar Formulario&quot;.
+            </div>
+          )}
 
           {/* TABS PRINCIPALES CON BOTONES AÑADIDOS */}
           <div className={styles.tabsContainer}>
@@ -879,21 +833,17 @@ export default function Page() {
               canonART={canonART} canonTelefono={canonTelefono} canonNombres={canonNombres} canonServicio={canonServicio}
               hasSexo={hasSexo} hasLocation={hasLocation} orderedResto={orderedResto}
               fechaEstimada={fechaEstimada} setFechaEstimada={setFechaEstimada}
-              guardarCXYEliminarSolicitud={guardarCXYEliminarSolicitud} saving={saving} edadCalculada={edadCalculada}
+              saving={saving} edadCalculada={edadCalculada}
               hcLookup={hcLookup} onDNIBlur={handleDNIBlur} onForceLookupDni={forceLookupDni}
               onAplicarHC={aplicarHistoriaClinica} onCrearHC={crearHistoriaClinica} creatingHc={creatingHc}
-              downloadPdf={downloadPdf}
-              onGuardarYDescargar={guardarYDescargar}
+              imprimirHoja={imprimirHoja}
+              onGuardar={() => guardarCXYEliminarSolicitud()} editando={Boolean(enEdicion)}
+              onGuardarEImprimir={guardarEImprimir}
               resetForm={resetForm}
             />
           )}
           {activeTab === "solicitudes" && (
-            <SolicitudesTab
-              solicitudes={solicitudes} loadingSolicitudes={loadingSolicitudes}
-              cargarSolicitudEnFormulario={cargarSolicitudEnFormulario} onEliminar={eliminarSolicitud}
-              onDescargarFrente={descargarFrenteSolicitud} onDescargarDorso={descargarDorsoSolicitud}
-              onVerDatos={verDatosSolicitud} onRecargar={cargarSolicitudes}
-            />
+            <SolicitudesTab onCargarSolicitud={cargarSolicitudEnFormulario} onEditarCirugia={editarCirugia} />
           )}
         </div>
       </div>
@@ -902,43 +852,6 @@ export default function Page() {
       {modalEditar && <ModalEdicion cx={modalEditar} onSave={(form) => guardarEdicion(modalEditar, form)} onCancel={() => setModalEditar(null)} />}
       {modalFicha && <ModalFicha cx={modalFicha} mapping={mapping} canonical={canonical} onClose={() => setModalFicha(null)} />}
       {modalEstudio && <ModalEstudio cx={modalEstudio.cx} estudio={modalEstudio.tipo} onSave={(prof, fecha) => guardarEstudio(modalEstudio.cx, modalEstudio.tipo, prof, fecha)} onCancel={() => setModalEstudio(null)} />}
-      {modalSolicitudData && <ModalSolicitud solicitud={modalSolicitudData} onClose={() => setModalSolicitudData(null)} />}
     </main>
-  );
-}
-
-// ── ModalSolicitud ──
-function ModalSolicitud({ solicitud, onClose }) {
-  return (
-    <div className={styles.modalOverlay} onClick={onClose}>
-      <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
-        <div className={styles.modalHeader}>
-          <h2>Detalles de la solicitud</h2>
-          <button className={styles.closeBtn} onClick={onClose}>✕</button>
-        </div>
-        <div className={styles.modalBody}>
-          <div className={styles.detailRow}><strong>Apellido:</strong> {solicitud.apellido || "-"}</div>
-          <div className={styles.detailRow}><strong>Nombre:</strong> {solicitud.nombre || "-"}</div>
-          <div className={styles.detailRow}><strong>DNI:</strong> {solicitud.dni || "-"}</div>
-          <div className={styles.detailRow}><strong>N° Afiliado:</strong> {solicitud.afiliadoPaciente || "-"}</div>
-          <div className={styles.detailRow}><strong>Teléfono:</strong> {solicitud.telefono || "-"}</div>
-          <div className={styles.detailRow}><strong>Sexo:</strong> {solicitud.sexo === "M" ? "Masculino" : solicitud.sexo === "F" ? "Femenino" : "-"}</div>
-          <div className={styles.detailRow}><strong>Fecha nacimiento:</strong> {solicitud.nacimiento || "-"}</div>
-          <div className={styles.detailRow}><strong>Localidad:</strong> {solicitud.localidad || "-"}</div>
-          <div className={styles.detailRow}><strong>Provincia:</strong> {solicitud.provincia || "-"}</div>
-          <div className={styles.detailRow}><strong>Domicilio:</strong> {solicitud.domicilio || "-"}</div>
-          <div className={styles.detailRow}><strong>Lugar de nacimiento:</strong> {solicitud.lugarNacimiento || "-"}</div>
-
-          <div className={styles.detailRow} style={{ marginTop: 12, borderTop: "1px solid rgba(255,255,255,0.1)", paddingTop: 12 }}>
-            <strong style={{ color: "#6fa17b" }}>👨‍👩‍👧 Familiar responsable</strong>
-          </div>
-          <div className={styles.detailRow}><strong>Nombre:</strong> {solicitud.familiarNombre || "-"}</div>
-          <div className={styles.detailRow}><strong>Parentezco:</strong> {solicitud.familiarParentezco || "-"}</div>
-          <div className={styles.detailRow}><strong>Teléfono:</strong> {solicitud.familiarTelefono || "-"}</div>
-
-          <div className={styles.detailRow} style={{ marginTop: 12 }}><strong>Fecha de solicitud:</strong> {solicitud.fechaSolicitud ? new Date(solicitud.fechaSolicitud).toLocaleString() : "-"}</div>
-        </div>
-      </div>
-    </div>
   );
 }

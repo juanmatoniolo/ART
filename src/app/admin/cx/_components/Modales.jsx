@@ -86,8 +86,11 @@ export function ModalEstudio({ cx, estudio, onSave, onCancel }) {
 
 // ── ModalRealizacion ──
 export function ModalRealizacion({ cx, onConfirm, onCancel }) {
-  const hoy = new Date().toISOString().slice(0, 16);
-  const [fechaRealizacion, setFechaRealizacion] = useState(hoy);
+  // Hora local (toISOString da la hora UTC, 3 horas adelantada)
+  const [fechaRealizacion, setFechaRealizacion] = useState(() => {
+    const ahora = new Date();
+    return new Date(ahora.getTime() - ahora.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  });
 
   return (
     <div className={styles.modalOverlay} onClick={onCancel}>

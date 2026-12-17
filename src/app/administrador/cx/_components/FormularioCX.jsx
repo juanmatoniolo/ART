@@ -16,9 +16,9 @@ export default function FormularioCX({
   canonLocalidad, canonProvincia, canonDomicilioPaciente,
   canonNacimientoPaciente, canonHCPaciente, canonART, canonTelefono,
   canonNombres, canonServicio, hasSexo, hasLocation, orderedResto,
-  fechaEstimada, setFechaEstimada, guardarCXYEliminarSolicitud,
-  saving, onGuardarYDescargar, edadCalculada, hcLookup, onDNIBlur, onForceLookupDni,
-  onAplicarHC, onCrearHC, creatingHc, downloadPdf,
+  fechaEstimada, setFechaEstimada,
+  saving, onGuardar, onGuardarEImprimir, editando = false, edadCalculada, hcLookup, onDNIBlur, onForceLookupDni,
+  onAplicarHC, onCrearHC, creatingHc, imprimirHoja,
   resetForm,
 }) {
   function getCanonFieldType(canonName) {
@@ -400,7 +400,7 @@ export default function FormularioCX({
         <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap", alignItems: "center" }}>
           <button
             type="button"
-            onClick={() => downloadPdf("Frente")}
+            onClick={() => imprimirHoja("Frente")}
             style={{
               background: "#1a2335",
               color: "#cbd5e1",
@@ -416,12 +416,12 @@ export default function FormularioCX({
               transition: "all 0.2s"
             }}
           >
-            ⬇️ Frente
+            🖨️ Frente
           </button>
 
           <button
             type="button"
-            onClick={() => downloadPdf("Dorso")}
+            onClick={() => imprimirHoja("Dorso")}
             style={{
               background: "#1a2335",
               color: "#cbd5e1",
@@ -437,31 +437,34 @@ export default function FormularioCX({
               transition: "all 0.2s"
             }}
           >
-            ⬇️ Dorso
+            🖨️ Dorso
           </button>
 
-          {/* Guarda la cirugía y descarga frente y dorso de una vez (pedido del usuario, 2026-12-15) */}
-          <button
-            type="button"
-            onClick={onGuardarYDescargar}
-            disabled={saving}
-            style={{
-              background: "#2563eb",
-              color: "#fff",
-              border: "1px solid #3b82f6",
-              padding: "0.6rem 1.2rem",
-              borderRadius: "8px",
-              cursor: saving ? "wait" : "pointer",
-              fontWeight: "700",
-              fontSize: "0.9rem",
-              display: "flex",
-              alignItems: "center",
-              gap: "6px",
-              opacity: saving ? 0.7 : 1,
-            }}
-          >
-            {saving ? "Guardando…" : "💾 Guardar cirugía y paciente y descargar frente y dorso"}
-          </button>
+          {/* Guardar crea la cirugía o, si se está editando, actualiza la misma. En el panel OS no se guarda. */}
+          {[
+            onGuardar && { texto: editando ? "💾 Guardar cambios" : "💾 Guardar", accion: onGuardar },
+            onGuardarEImprimir && { texto: editando ? "💾 Guardar cambios e imprimir" : "💾 Guardar e imprimir", accion: onGuardarEImprimir },
+          ].filter(Boolean).map(({ texto, accion }) => (
+            <button
+              key={texto}
+              type="button"
+              onClick={accion}
+              disabled={saving}
+              style={{
+                background: "#2563eb",
+                color: "#fff",
+                border: "1px solid #3b82f6",
+                padding: "0.6rem 1.2rem",
+                borderRadius: "8px",
+                cursor: saving ? "wait" : "pointer",
+                fontWeight: "700",
+                fontSize: "0.9rem",
+                opacity: saving ? 0.7 : 1,
+              }}
+            >
+              {saving ? "Guardando…" : texto}
+            </button>
+          ))}
         </div>
       </div>
     </>

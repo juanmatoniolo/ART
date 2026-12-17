@@ -127,20 +127,29 @@ export async function guardarPacienteCX(d, { seleccionado = null, usuario = "sis
 
 /**
  * Guarda la cirugía en `cirugias` sin duplicar: si ya hay una del mismo DNI, misma fecha y sin
- * realizar, la actualiza (conserva createdAt y los estudios cargados). Devuelve { id, actualizada }.
+ * realizar, la actualiza (conserva createdAt, quién la cargó y los estudios). Devuelve { id, actualizada }.
+ * Con `id` (edición) actualiza esa cirugía y además conserva si ya estaba realizada.
  */
-export async function guardarCirugiaSinDuplicar(datos) {
+export async function guardarCirugiaSinDuplicar(datos, { id: idEdicion = "", modificadoPor = null } = {}) {
   const data = JSON.parse(JSON.stringify(datos)); // la base rechaza undefined
   const dni = dniCanon(data?.pacienteDatos?.dni);
+  if (idEdicion) {
+    const ruta = `cirugias/${idEdicion}`;
+    if (!(await get(ref(db, ruta))).exists()) throw new Error("La cirugía que estabas editando ya no existe");
+    const { createdAt: _c, creadoPor: _p, realizada: _r, pacienteId, ...resto } = data;
+    await update(ref(db, ruta), { ...resto, ...(pacienteId ? { pacienteId } : {}), modificadoPor, updatedAt: Date.now() });
+    return { id: idEdicion, actualizada: true };
+  }
   if (dni.length >= 6) {
     const todas = (await get(ref(db, "cirugias"))).val() || {};
     const previa = Object.entries(todas).find(
       ([, c]) => c && !c.realizada && mismoDni(c.pacienteDatos?.dni, dni) && String(c.fechaEstimada || "") === String(data.fechaEstimada || ""),
     );
     if (previa) {
-      const [id] = previa;
+      const [id, anterior] = previa;
       const { createdAt: _creada, ...resto } = data; // se conserva la fecha de alta original
-      await update(ref(db, `cirugias/${id}`), { ...resto, updatedAt: Date.now() });
+      const creadoPor = anterior.creadoPor || data.creadoPor || null;
+      await update(ref(db, `cirugias/${id}`), { ...resto, creadoPor, modificadoPor, updatedAt: Date.now() });
       return { id, actualizada: true };
     }
   }
