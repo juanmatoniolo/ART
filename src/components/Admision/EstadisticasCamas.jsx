@@ -3,31 +3,64 @@
 // Fuente: `habitaciones/historial` (estadías ya terminadas por egreso o traslado) + las camas
 // ocupadas ahora. Una internación = las estadías seguidas de un mismo paciente (los traslados
 // se unen: el egreso de una cama y el ingreso a la otra quedan a menos de 10 minutos).
-// Días cobrables = regla de corte a las 10:00 (mínimo 1). Días de piso y de UTI = días corridos de cada
-// tramo (lib/diasInternacion: diasPorTipo), así se ve cuánto de una internación fue en cada lugar.
-// Cobertura: ART / Obra social / PAMI / Particular y, dentro de ART y OS, cuál (texto de paciente.cobertura).
+//
+// Rediseño 2026-12-18 (pedido del usuario): se ve por día, mes o año; dos medidas claras:
+//   - Pacientes internados: internaciones que estuvieron en cama en algún momento del período.
+//   - Días ocupados (antes "días cobrables"; no todos se cobran igual): días corridos de cama
+//     ocupada. Cada fecha entre la entrada y la salida (sin contar el día de salida) es un día; una
+//     internación de un solo día cuenta 1. Así piso + UTI suman el total y se reparten por período.
+// Gráficos con Chart.js (barras, una medida por gráfico) y descarga en Excel.
 import { useMemo, useState } from "react";
+import { Chart as ChartJS, BarElement, CategoryScale, LinearScale, Tooltip } from "chart.js";
+import { Bar } from "react-chartjs-2";
+import { Download } from "lucide-react";
 import { siglaCobertura } from "@/lib/ingresoUnico";
-import { diasInternacion, diasPorTipo, textoDias, clavePaciente, UNION_MS } from "@/lib/diasInternacion";
+import { diasPorTipo, textoDias, clavePaciente, UNION_MS } from "@/lib/diasInternacion";
+import { notify } from "@/lib/notify";
 import s from "./admision.module.css";
 import e from "./estadisticas.module.css";
 
+ChartJS.register(BarElement, CategoryScale, LinearScale, Tooltip);
+
+const DIA = 24 * 60 * 60 * 1000;
 const lista = (obj) => Object.entries(obj || {}).map(([id, v]) => ({ id, ...v }));
 const MESES = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
+const MESES_LARGO = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
 const DIAS_SEMANA = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
 const COBERTURAS = { ART: "ART", PAMI: "PAMI", OS: "Obra social", P: "Particular", "": "Sin dato" };
+const POR = [["dia", "Por día"], ["mes", "Por mes"], ["anio", "Por año"]];
 const fechaCorta = (ts) => (ts ? new Date(ts).toLocaleString("es-AR", { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" }) : "-");
+const num = (n) => Number(n || 0).toLocaleString("es-AR");
+const inicioDia = (ts) => { const d = new Date(ts); d.setHours(0, 0, 0, 0); return d.getTime(); };
+const sumarDias = (ts, n) => { const d = new Date(ts); d.setDate(d.getDate() + n); return d.getTime(); };
+const mesInput = (ts) => { const d = new Date(ts); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; };
 /** Nombre de la ART u obra social (sin el prefijo "ART"). */
 const entidad = (p, cob) => {
   const t = String(p?.cobertura || "").trim().toUpperCase();
   if (cob === "ART") return t.replace(/^ART\b\s*/, "") || "ART sin especificar";
   return t && t !== "OS" && t !== "OBRA SOCIAL" ? t : "Obra social sin especificar";
 };
-const num = (n) => Number(n || 0).toLocaleString("es-AR");
-const claveMes = (ts) => { const d = new Date(ts); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; };
+
+// Colores (paleta de gráficos validada para fondo oscuro): una medida = un color en toda la pantalla
+const COLOR = { pacientes: "#338ced", dias: "#00a888" };
+const TEXTO = "#cbd5e1";
+const TEXTO_SUAVE = "#94a3b8";
+const GRILLA = "rgba(148, 163, 184, 0.14)";
+
+/** Fechas ocupadas de una internación: [{ dia, tipo }]. Ver comentario de arriba. */
+function fechasOcupadas(estadias) {
+  const out = [];
+  for (const x of estadias) {
+    for (let d = inicioDia(x.desde), fin = inicioDia(x.hasta); d < fin; d = sumarDias(d, 1)) out.push({ dia: d, tipo: x.tipo });
+  }
+  if (!out.length && estadias.length) out.push({ dia: inicioDia(estadias[0].desde), tipo: estadias[estadias.length - 1].tipo });
+  return out;
+}
 
 export default function EstadisticasCamas({ data, camas, tipoCama, ubicacionDe, habNombreDe, ahora }) {
-  const [periodo, setPeriodo] = useState("12m");
+  const [por, setPor] = useState("mes");
+  const [mes, setMes] = useState(() => mesInput(ahora)); // vista por día
+  const [anio, setAnio] = useState("12m"); // vista por mes
   const [tipo, setTipo] = useState("TODOS");
 
   // Estadías: historial + ocupación actual
@@ -38,12 +71,12 @@ export default function EstadisticasCamas({ data, camas, tipoCama, ubicacionDe, 
       const c = camaPorId[camaId];
       for (const h of lista(regs)) {
         if (!h.desde || !h.hasta) continue;
-        out.push({ camaId, habId: c?.habId, tipo: c ? tipoCama(c) : "PISO", paciente: h.paciente || {}, desde: h.desde, hasta: h.hasta, motivo: h.motivo || "egreso", enCurso: false });
+        out.push({ camaId, habId: c?.habId, tipo: c ? tipoCama(c) : "PISO", paciente: h.paciente || {}, desde: h.desde, hasta: h.hasta, enCurso: false });
       }
     }
     for (const c of camas) {
       if (c.estado !== "ocupada" || !c.paciente?.desde) continue;
-      out.push({ camaId: c.id, habId: c.habId, tipo: tipoCama(c), paciente: c.paciente, desde: c.paciente.desde, hasta: ahora, motivo: null, enCurso: true });
+      out.push({ camaId: c.id, habId: c.habId, tipo: tipoCama(c), paciente: c.paciente, desde: c.paciente.desde, hasta: ahora, enCurso: true });
     }
     return out.sort((a, b) => a.desde - b.desde);
   }, [data, camas, tipoCama, ahora]);
@@ -66,141 +99,223 @@ export default function EstadisticasCamas({ data, camas, tipoCama, ubicacionDe, 
       if (k) abiertas.set(k, nueva);
     }
     for (const i of out) {
-      i.dias = diasInternacion(i.desde, i.hasta);
       i.split = diasPorTipo(i.estadias);
+      i.fechas = fechasOcupadas(i.estadias);
       i.traslados = i.estadias.length - 1;
-      i.tipos = new Set(i.estadias.map((x) => x.tipo));
       i.cob = siglaCobertura(i.paciente);
     }
     return out;
   }, [estadias]);
 
-  // Años con datos, para el selector
   const anios = useMemo(() => {
     const set = new Set(internaciones.map((i) => new Date(i.desde).getFullYear()));
     set.add(new Date(ahora).getFullYear());
     return [...set].sort((a, b) => b - a);
   }, [internaciones, ahora]);
 
-  // Rango del período elegido y meses que muestra el gráfico
+  // Períodos del gráfico (columnas) y rango total elegido
   const rango = useMemo(() => {
     const hoy = new Date(ahora);
-    if (periodo === "12m") {
-      const ini = new Date(hoy.getFullYear(), hoy.getMonth() - 11, 1).getTime();
-      const meses = Array.from({ length: 12 }, (_, k) => new Date(hoy.getFullYear(), hoy.getMonth() - 11 + k, 1));
-      return { ini, fin: ahora, meses };
+    let periodos;
+    let titulo;
+    if (por === "dia") {
+      const [y, m] = mes.split("-").map(Number);
+      const dias = new Date(y, m, 0).getDate();
+      periodos = Array.from({ length: dias }, (_, k) => {
+        const ini = new Date(y, m - 1, k + 1).getTime();
+        return { ini, fin: sumarDias(ini, 1), corto: String(k + 1), largo: new Date(ini).toLocaleDateString("es-AR", { weekday: "short", day: "2-digit", month: "2-digit", year: "numeric" }) };
+      });
+      titulo = `${MESES_LARGO[m - 1]} ${y}`;
+    } else if (por === "mes") {
+      const base = anio === "12m" ? new Date(hoy.getFullYear(), hoy.getMonth() - 11, 1) : new Date(Number(anio), 0, 1);
+      periodos = Array.from({ length: 12 }, (_, k) => {
+        const d = new Date(base.getFullYear(), base.getMonth() + k, 1);
+        return { ini: d.getTime(), fin: new Date(d.getFullYear(), d.getMonth() + 1, 1).getTime(), corto: anio === "12m" ? `${MESES[d.getMonth()]} ${String(d.getFullYear()).slice(2)}` : MESES[d.getMonth()], largo: `${MESES_LARGO[d.getMonth()]} ${d.getFullYear()}` };
+      });
+      titulo = anio === "12m" ? "Últimos 12 meses" : `Año ${anio}`;
+    } else {
+      const ys = [...anios].sort((a, b) => a - b);
+      periodos = ys.map((y) => ({ ini: new Date(y, 0, 1).getTime(), fin: new Date(y + 1, 0, 1).getTime(), corto: String(y), largo: `Año ${y}` }));
+      titulo = ys.length > 1 ? `${ys[0]} a ${ys[ys.length - 1]}` : `Año ${ys[0]}`;
     }
-    const y = Number(periodo);
-    const ini = new Date(y, 0, 1).getTime();
-    const fin = Math.min(new Date(y + 1, 0, 1).getTime(), ahora);
-    return { ini, fin, meses: Array.from({ length: 12 }, (_, k) => new Date(y, k, 1)) };
-  }, [periodo, ahora]);
+    // Los períodos que todavía no empezaron se muestran vacíos; el rango total corta en "ahora"
+    return { periodos, titulo, ini: periodos[0].ini, fin: Math.min(periodos[periodos.length - 1].fin, ahora) };
+  }, [por, mes, anio, anios, ahora]);
 
   const st = useMemo(() => {
     const deTipo = (t) => tipo === "TODOS" || t === tipo;
-    const ints = internaciones.filter((i) => i.desde >= rango.ini && i.desde < rango.fin && [...i.tipos].some(deTipo));
-    const ests = estadias.filter((x) => deTipo(x.tipo) && x.hasta > rango.ini && x.desde < rango.fin);
+    const toca = (i, ini, fin) => i.estadias.some((x) => deTipo(x.tipo) && x.desde < fin && x.hasta > ini);
+    const ingresaEn = (i, ini, fin) => i.desde >= ini && i.desde < fin && i.estadias.some((x) => deTipo(x.tipo));
+    const diasEn = (i, ini, fin) => i.fechas.filter((f) => deTipo(f.tipo) && f.dia >= ini && f.dia < fin).length;
+
+    const porPeriodo = rango.periodos.map((p) => {
+      let pacientes = 0, ingresos = 0, dias = 0;
+      if (p.ini < ahora) {
+        for (const i of internaciones) {
+          if (toca(i, p.ini, p.fin)) pacientes++;
+          if (ingresaEn(i, p.ini, p.fin)) ingresos++;
+          dias += diasEn(i, p.ini, p.fin);
+        }
+      }
+      return { ...p, pacientes, ingresos, dias, futuro: p.ini >= ahora };
+    });
+
+    const { ini, fin } = rango;
+    const ints = internaciones.filter((i) => toca(i, ini, fin)).map((i) => ({ ...i, diasPeriodo: diasEn(i, ini, fin) }));
+    const ingresos = internaciones.filter((i) => ingresaEn(i, ini, fin));
+    const diasPiso = ints.reduce((a, i) => a + i.fechas.filter((f) => f.tipo !== "UTI" && f.dia >= ini && f.dia < fin).length, 0);
+    const diasUti = ints.reduce((a, i) => a + i.fechas.filter((f) => f.tipo === "UTI" && f.dia >= ini && f.dia < fin).length, 0);
+    const diasTotal = ints.reduce((a, i) => a + i.diasPeriodo, 0);
     const camasTipo = camas.filter((c) => deTipo(tipoCama(c)));
+    const diasRango = Math.max(1, Math.round((inicioDia(fin) - inicioDia(ini)) / DIA));
 
-    // Por mes (según el mes de ingreso)
-    const porMes = Object.fromEntries(rango.meses.map((m) => [claveMes(m.getTime()), { internaciones: 0, dias: 0 }]));
-    for (const i of ints) {
-      const m = porMes[claveMes(i.desde)];
-      if (m) { m.internaciones++; m.dias += i.dias; }
-    }
-
-    // Habitaciones y camas: estadías y días ocupados dentro del período
+    // Habitaciones y camas: pacientes y días ocupados dentro del período
     const habs = {};
     const cms = {};
-    let msOcupados = 0;
-    for (const x of ests) {
-      const ms = Math.min(x.hasta, rango.fin) - Math.max(x.desde, rango.ini);
-      msOcupados += Math.max(0, ms);
-      const dias = diasInternacion(x.desde, x.hasta);
-      const h = (habs[x.habId || "?"] ||= { label: habNombreDe(x.habId) || "Habitación eliminada", valor: 0, dias: 0 });
-      h.valor++; h.dias += dias;
-      const c = (cms[x.camaId] ||= { label: ubicacionDe(x.camaId) || "Cama eliminada", valor: 0, dias: 0 });
-      c.valor++; c.dias += dias;
+    for (const i of ints) {
+      const vistas = new Set();
+      for (const x of i.estadias) {
+        if (!deTipo(x.tipo) || !(x.desde < fin && x.hasta > ini)) continue;
+        const dias = fechasOcupadas([x]).filter((f) => f.dia >= ini && f.dia < fin).length;
+        const h = (habs[x.habId || "?"] ||= { label: habNombreDe(x.habId) || "Habitación eliminada", pacientes: 0, dias: 0 });
+        const c = (cms[x.camaId] ||= { label: ubicacionDe(x.camaId) || "Cama eliminada", pacientes: 0, dias: 0 });
+        if (!vistas.has("h" + x.habId)) { h.pacientes++; vistas.add("h" + x.habId); }
+        if (!vistas.has("c" + x.camaId)) { c.pacientes++; vistas.add("c" + x.camaId); }
+        h.dias += dias;
+        c.dias += dias;
+      }
     }
-    const ranking = (o) => Object.values(o).sort((a, b) => b.valor - a.valor || b.dias - a.dias).slice(0, 10)
-      .map((r) => ({ ...r, detalle: `${textoDias(r.dias)} ocupada` }));
+    const orden = (o, n) => Object.values(o).sort((a, b) => b.dias - a.dias || b.pacientes - a.pacientes).slice(0, n);
 
     // Cobertura y, dentro de ART y OS, la entidad
     const cob = {};
     const arts = {};
     const oss = {};
     for (const i of ints) {
-      const r = (cob[i.cob] ||= { label: COBERTURAS[i.cob] || i.cob, valor: 0, dias: 0 });
-      r.valor++; r.dias += i.dias;
+      const r = (cob[i.cob] ||= { label: COBERTURAS[i.cob] || i.cob, pacientes: 0, dias: 0 });
+      r.pacientes++; r.dias += i.diasPeriodo;
       if (i.cob === "ART" || i.cob === "OS") {
         const grupo = i.cob === "ART" ? arts : oss;
         const n = entidad(i.paciente, i.cob);
-        const g = (grupo[n] ||= { label: n, valor: 0, dias: 0 });
-        g.valor++; g.dias += i.dias;
+        const g = (grupo[n] ||= { label: n, pacientes: 0, dias: 0 });
+        g.pacientes++; g.dias += i.diasPeriodo;
       }
     }
-    const top = (o) => Object.values(o).sort((a, b) => b.valor - a.valor || b.dias - a.dias).slice(0, 12).map((r) => ({ ...r, detalle: `${textoDias(r.dias)} cobrables` }));
 
-    // Duración
+    // Duración (internación completa) e ingresos por día de la semana y horario
     const tramos = [
       { label: "1 día", min: 1, max: 1 }, { label: "2 a 3 días", min: 2, max: 3 }, { label: "4 a 7 días", min: 4, max: 7 },
       { label: "8 a 14 días", min: 8, max: 14 }, { label: "15 días o más", min: 15, max: Infinity },
-    ].map((t) => ({ label: t.label, valor: ints.filter((i) => i.dias >= t.min && i.dias <= t.max).length }));
-
-    // Día de la semana y franja horaria de ingreso
-    const semana = DIAS_SEMANA.map((label) => ({ label, valor: 0 }));
-    const franjas = [
-      { label: "Madrugada (0 a 6)", valor: 0 }, { label: "Mañana (6 a 12)", valor: 0 },
-      { label: "Tarde (12 a 18)", valor: 0 }, { label: "Noche (18 a 24)", valor: 0 },
-    ];
-    for (const i of ints) {
+    ].map((t) => ({ label: t.label, pacientes: ingresos.filter((i) => i.split.total >= t.min && i.split.total <= t.max).length }));
+    const semana = DIAS_SEMANA.map((label) => ({ label, pacientes: 0 }));
+    const franjas = [{ label: "0 a 6 h", pacientes: 0 }, { label: "6 a 12 h", pacientes: 0 }, { label: "12 a 18 h", pacientes: 0 }, { label: "18 a 24 h", pacientes: 0 }];
+    for (const i of ingresos) {
       const d = new Date(i.desde);
-      semana[d.getDay()].valor++;
-      franjas[Math.floor(d.getHours() / 6)].valor++;
+      semana[d.getDay()].pacientes++;
+      franjas[Math.floor(d.getHours() / 6)].pacientes++;
     }
 
-    const diasTotal = ints.reduce((a, i) => a + i.dias, 0);
-    const horasPeriodo = Math.max(0, rango.fin - rango.ini);
     return {
+      porPeriodo,
       ints,
-      total: ints.length,
-      diasTotal,
-      diasPiso: ints.reduce((a, i) => a + i.split.piso, 0),
-      diasUti: ints.reduce((a, i) => a + i.split.uti, 0),
-      arts: top(arts),
-      oss: top(oss),
-      promedio: ints.length ? diasTotal / ints.length : 0,
+      pacientes: ints.length,
+      ingresos: ingresos.length,
       traslados: ints.reduce((a, i) => a + i.traslados, 0),
-      internadosHoy: camasTipo.filter((c) => c.estado === "ocupada").length,
+      diasTotal,
+      diasPiso,
+      diasUti,
+      promedio: ingresos.length ? ingresos.reduce((a, i) => a + i.split.total, 0) / ingresos.length : 0,
+      ocupacion: camasTipo.length ? (diasTotal / (camasTipo.length * diasRango)) * 100 : 0,
       camasTotal: camasTipo.length,
-      ocupacion: camasTipo.length && horasPeriodo ? (msOcupados / (camasTipo.length * horasPeriodo)) * 100 : 0,
-      porMes: rango.meses.map((m) => ({ fecha: m, ...porMes[claveMes(m.getTime())] })),
-      habs: ranking(habs),
-      camas: ranking(cms),
-      cob: Object.values(cob).sort((a, b) => b.valor - a.valor).map((r) => ({ ...r, detalle: `${textoDias(r.dias)} cobrables` })),
+      internadosHoy: camasTipo.filter((c) => c.estado === "ocupada").length,
+      habs: orden(habs, 12),
+      camas: orden(cms, 10),
+      cob: Object.values(cob).sort((a, b) => b.pacientes - a.pacientes),
+      arts: Object.values(arts).sort((a, b) => b.pacientes - a.pacientes).slice(0, 12),
+      oss: Object.values(oss).sort((a, b) => b.pacientes - a.pacientes).slice(0, 12),
       tramos,
       semana: [...semana.slice(1), semana[0]],
       franjas,
-      topPacientes: [...ints].sort((a, b) => b.dias - a.dias).slice(0, 10),
+      topPacientes: [...ints].sort((a, b) => b.split.total - a.split.total).slice(0, 10),
     };
-  }, [internaciones, estadias, camas, tipoCama, rango, tipo, habNombreDe, ubicacionDe]);
+  }, [internaciones, camas, tipoCama, rango, tipo, habNombreDe, ubicacionDe, ahora]);
+
+  const unidad = por === "dia" ? "día" : por === "mes" ? "mes" : "año";
+  const etiquetaTipo = tipo === "TODOS" ? "piso y UTI" : tipo === "PISO" ? "piso" : "UTI";
+
+  const descargar = async () => {
+    try {
+      const XLSX = await import("xlsx");
+      const wb = XLSX.utils.book_new();
+      const hoja = (filas, nombre, anchos) => {
+        const ws = XLSX.utils.json_to_sheet(filas);
+        if (anchos) ws["!cols"] = anchos.map((wch) => ({ wch }));
+        XLSX.utils.book_append_sheet(wb, ws, nombre);
+      };
+      hoja(st.porPeriodo.filter((p) => !p.futuro).map((p) => ({ Período: p.largo, "Pacientes internados": p.pacientes, Ingresos: p.ingresos, "Días ocupados": p.dias })), `Por ${unidad}`, [24, 20, 10, 14]);
+      hoja(st.ints.map((i) => ({
+        Paciente: i.paciente?.nombre || "",
+        DNI: i.paciente?.dni || i.paciente?.documento || "",
+        Cobertura: i.paciente?.cobertura || COBERTURAS[i.cob] || "",
+        Ingreso: fechaCorta(i.desde),
+        Egreso: i.enCurso ? "Internado" : fechaCorta(i.hasta),
+        Camas: [...new Set(i.estadias.map((x) => ubicacionDe(x.camaId) || "?"))].join(" > "),
+        "Días piso (internación completa)": i.split.piso,
+        "Días UTI (internación completa)": i.split.uti,
+        "Días ocupados (internación completa)": i.split.total,
+        "Días ocupados en el período": i.diasPeriodo,
+      })), "Internaciones", [32, 12, 22, 16, 16, 28, 14, 14, 16, 16]);
+      hoja(st.cob.map((r) => ({ Cobertura: r.label, Pacientes: r.pacientes, "Días ocupados": r.dias })), "Por cobertura", [22, 12, 14]);
+      hoja(st.habs.map((r) => ({ Habitación: r.label, Pacientes: r.pacientes, "Días ocupados": r.dias })), "Por habitación", [22, 12, 14]);
+      hoja([
+        { Dato: "Período", Valor: rango.titulo },
+        { Dato: "Camas", Valor: etiquetaTipo },
+        { Dato: "Pacientes internados", Valor: st.pacientes },
+        { Dato: "Ingresos", Valor: st.ingresos },
+        { Dato: "Días ocupados", Valor: st.diasTotal },
+        { Dato: "Días ocupados en piso", Valor: st.diasPiso },
+        { Dato: "Días ocupados en UTI", Valor: st.diasUti },
+        { Dato: "Estadía promedio (días)", Valor: Number(st.promedio.toFixed(1)) },
+        { Dato: "Ocupación (%)", Valor: Math.round(st.ocupacion) },
+      ], "Resumen", [26, 22]);
+      const nombre = `internaciones_${por === "dia" ? mes : por === "mes" ? anio : "anios"}_${tipo.toLowerCase()}.xlsx`;
+      XLSX.writeFile(wb, nombre);
+    } catch (err) {
+      notify.error("No se pudo generar el Excel: " + (err?.message || err));
+    }
+  };
 
   const sinDatos = internaciones.length === 0;
 
   return (
     <div className={e.wrap}>
       <div className={e.filtros}>
-        <div className={s.seg} role="group" aria-label="Período">
-          <button type="button" aria-pressed={periodo === "12m"} onClick={() => setPeriodo("12m")}>Últimos 12 meses</button>
-          {anios.map((y) => (
-            <button key={y} type="button" aria-pressed={periodo === String(y)} onClick={() => setPeriodo(String(y))}>{y}</button>
-          ))}
+        <div className={s.seg} role="group" aria-label="Ver por">
+          {POR.map(([id, label]) => <button key={id} type="button" aria-pressed={por === id} onClick={() => setPor(id)}>{label}</button>)}
         </div>
+        {por === "dia" && (
+          <label className={e.filtroCampo}>
+            <span>Mes</span>
+            <input type="month" className={s.input} value={mes} max={mesInput(ahora)} onChange={(ev) => ev.target.value && setMes(ev.target.value)} />
+          </label>
+        )}
+        {por === "mes" && (
+          <label className={e.filtroCampo}>
+            <span>Año</span>
+            <select className={s.select} value={anio} onChange={(ev) => setAnio(ev.target.value)}>
+              <option value="12m">Últimos 12 meses</option>
+              {anios.map((y) => <option key={y} value={String(y)}>{y}</option>)}
+            </select>
+          </label>
+        )}
         <div className={s.seg} role="group" aria-label="Tipo de cama">
           {[["TODOS", "Todas"], ["PISO", "Piso"], ["UTI", "UTI"]].map(([id, label]) => (
             <button key={id} type="button" aria-pressed={tipo === id} onClick={() => setTipo(id)}>{label}</button>
           ))}
         </div>
+        <button type="button" className={`${s.btn} ${e.descargar}`} onClick={descargar} disabled={sinDatos}>
+          <Download size={16} aria-hidden /> Descargar Excel
+        </button>
       </div>
 
       {sinDatos && (
@@ -209,44 +324,53 @@ export default function EstadisticasCamas({ data, camas, tipoCama, ubicacionDe, 
         </div>
       )}
 
+      <h3 className={e.periodo}>{rango.titulo} <span>· camas de {etiquetaTipo}</span></h3>
+
       <div className={e.kpis}>
-        <Kpi label="Internaciones" valor={num(st.total)} nota={`${num(st.traslados)} traslados entre camas`} />
-        <Kpi label="Días cobrables" valor={num(st.diasTotal)} nota="corte a las 10:00, mínimo 1 día" />
-        <Kpi label="Días piso / UTI" valor={`${num(st.diasPiso)} / ${num(st.diasUti)}`} nota="días corridos en cada lugar" />
-        <Kpi label="Estadía promedio" valor={st.promedio.toLocaleString("es-AR", { maximumFractionDigits: 1 })} nota="días por internación" />
-        <Kpi label="Ocupación del período" valor={`${Math.round(st.ocupacion)}%`} nota={`de ${num(st.camasTotal)} camas`} />
-        <Kpi label="Internados ahora" valor={`${num(st.internadosHoy)} / ${num(st.camasTotal)}`} nota="camas ocupadas" />
+        <Kpi label="Pacientes internados" valor={num(st.pacientes)} nota={`${num(st.ingresos)} ingresaron en el período`} color={COLOR.pacientes} />
+        <Kpi label="Días ocupados" valor={num(st.diasTotal)} nota={`${num(st.diasPiso)} en piso · ${num(st.diasUti)} en UTI`} color={COLOR.dias} />
+        <Kpi label="Estadía promedio" valor={`${st.promedio.toLocaleString("es-AR", { maximumFractionDigits: 1 })} ${Math.round(st.promedio * 10) === 10 ? "día" : "días"}`} nota="por internación que ingresó" />
+        <Kpi label="Ocupación" valor={`${Math.round(st.ocupacion)}%`} nota={`días ocupados sobre ${num(st.camasTotal)} camas`} />
+        <Kpi label="Internados ahora" valor={`${num(st.internadosHoy)} de ${num(st.camasTotal)}`} nota="camas ocupadas hoy" />
       </div>
 
-      <Panel titulo="Internaciones por mes" nota="Según el mes de ingreso. Pasá el mouse por una barra para ver los días.">
-        <Columnas meses={st.porMes} />
-        <details className={e.tablaDet}>
-          <summary>Ver tabla</summary>
-          <table className={e.tabla}>
-            <thead><tr><th>Mes</th><th>Internaciones</th><th>Días cobrables</th></tr></thead>
+      <div className={e.grid2}>
+        <Panel titulo={`Pacientes internados por ${unidad}`} nota={`Pacientes que estuvieron en cama ese ${unidad}, aunque hayan ingresado antes.`} color={COLOR.pacientes}>
+          <Columnas periodos={st.porPeriodo} campo="pacientes" color={COLOR.pacientes} unidad="pacientes" />
+        </Panel>
+        <Panel titulo={`Días ocupados por ${unidad}`} nota={`Suma de días de cama ocupada en cada ${unidad} (piso y UTI según el filtro).`} color={COLOR.dias}>
+          <Columnas periodos={st.porPeriodo} campo="dias" color={COLOR.dias} unidad="días" />
+        </Panel>
+      </div>
+
+      <details className={e.tablaDet}>
+        <summary>Ver la tabla por {unidad}</summary>
+        <div className="rt-wrap">
+          <table className={`${e.tabla} rt-stack`}>
+            <thead><tr><th>{unidad === "día" ? "Día" : unidad === "mes" ? "Mes" : "Año"}</th><th>Pacientes internados</th><th>Ingresos</th><th>Días ocupados</th></tr></thead>
             <tbody>
-              {st.porMes.map((m) => (
-                <tr key={m.fecha.getTime()}><td>{MESES[m.fecha.getMonth()]} {m.fecha.getFullYear()}</td><td>{num(m.internaciones)}</td><td>{num(m.dias)}</td></tr>
+              {st.porPeriodo.filter((p) => !p.futuro).map((p) => (
+                <tr key={p.ini}><td className="rt-title">{p.largo}</td><td data-label="Pacientes" className={e.num}>{num(p.pacientes)}</td><td data-label="Ingresos" className={e.num}>{num(p.ingresos)}</td><td data-label="Días ocupados" className={e.num}>{num(p.dias)}</td></tr>
               ))}
             </tbody>
           </table>
-        </details>
-      </Panel>
+        </div>
+      </details>
 
       <div className={e.grid2}>
-        <Panel titulo="Habitaciones más usadas" nota="Estadías en el período (ingresos y traslados a la habitación).">
-          <Barras items={st.habs} unidad="estadías" />
+        <Panel titulo="Por cobertura" nota="Pacientes internados en el período y sus días ocupados.">
+          <Ranking items={st.cob} />
         </Panel>
-        <Panel titulo="Camas más usadas" nota="Las 10 con más estadías en el período.">
-          <Barras items={st.camas} unidad="estadías" />
+        <Panel titulo="Habitaciones más usadas" nota="Ordenadas por días ocupados en el período.">
+          <Ranking items={st.habs} />
         </Panel>
       </div>
 
-      <Panel titulo="Pacientes con más días" nota="Internación completa con traslados: días corridos en piso y en UTI, y días cobrables (corte 10:00).">
+      <Panel titulo="Pacientes con más días" nota="Internación completa, con traslados: días en piso, en UTI y el total.">
         {st.topPacientes.length === 0 ? <div className={s.muted}>Sin internaciones en el período.</div> : (
           <div className="rt-wrap">
             <table className={`${e.tabla} rt-stack`}>
-              <thead><tr><th>Paciente</th><th>Cobertura</th><th>Ingreso</th><th>Egreso</th><th>Camas</th><th>Piso</th><th>UTI</th><th>Cobrables</th></tr></thead>
+              <thead><tr><th>Paciente</th><th>Cobertura</th><th>Ingreso</th><th>Egreso</th><th>Camas</th><th>Piso</th><th>UTI</th><th>Días ocupados</th></tr></thead>
               <tbody>
                 {st.topPacientes.map((i, k) => (
                   <tr key={`${i.desde}-${k}`}>
@@ -254,10 +378,10 @@ export default function EstadisticasCamas({ data, camas, tipoCama, ubicacionDe, 
                     <td data-label="Cobertura">{i.paciente?.cobertura || COBERTURAS[i.cob] || "-"}</td>
                     <td data-label="Ingreso">{fechaCorta(i.desde)}</td>
                     <td data-label="Egreso">{i.enCurso ? <span className={e.enCurso}>Internado</span> : fechaCorta(i.hasta)}</td>
-                    <td data-label="Camas">{i.estadias.map((x) => ubicacionDe(x.camaId) || "?").filter((v, j, a) => a.indexOf(v) === j).join(" → ")}</td>
+                    <td data-label="Camas">{[...new Set(i.estadias.map((x) => ubicacionDe(x.camaId) || "?"))].join(" → ")}</td>
                     <td data-label="Días piso" className={e.num}>{num(i.split.piso)}</td>
                     <td data-label="Días UTI" className={e.num}>{num(i.split.uti)}</td>
-                    <td data-label="Días cobrables" className={e.num}>{num(i.dias)}</td>
+                    <td data-label="Días ocupados" className={e.num}><b>{num(i.split.total)}</b></td>
                   </tr>
                 ))}
               </tbody>
@@ -267,83 +391,134 @@ export default function EstadisticasCamas({ data, camas, tipoCama, ubicacionDe, 
       </Panel>
 
       <div className={e.grid3}>
-        <Panel titulo="Por cobertura">
-          <Barras items={st.cob} unidad="internaciones" />
-        </Panel>
-        <Panel titulo="ART que más internan">
-          <Barras items={st.arts} unidad="internaciones" />
-        </Panel>
-        <Panel titulo="Obras sociales que más internan">
-          <Barras items={st.oss} unidad="internaciones" />
-        </Panel>
-        <Panel titulo="Duración de la internación">
-          <Barras items={st.tramos} unidad="internaciones" />
-        </Panel>
-        <Panel titulo="Ingresos por día de la semana">
-          <Barras items={st.semana} unidad="ingresos" />
-        </Panel>
-        <Panel titulo="Ingresos por horario">
-          <Barras items={st.franjas} unidad="ingresos" />
-        </Panel>
+        <Panel titulo="ART que más internan"><Ranking items={st.arts} /></Panel>
+        <Panel titulo="Obras sociales que más internan"><Ranking items={st.oss} /></Panel>
+        <Panel titulo="Camas más usadas"><Ranking items={st.camas} /></Panel>
+        <Panel titulo="Duración de la internación" nota="Pacientes que ingresaron en el período."><Ranking items={st.tramos} sinDias ordenFijo /></Panel>
+        <Panel titulo="Ingresos por día de la semana"><Ranking items={st.semana} sinDias ordenFijo /></Panel>
+        <Panel titulo="Ingresos por horario"><Ranking items={st.franjas} sinDias ordenFijo /></Panel>
       </div>
 
       <p className={s.muted}>
         Se cuentan las internaciones registradas en el croquis (ingreso a cama, traslados y egresos). Los pacientes cargados &quot;sin cama&quot; no entran.
+        Días ocupados: cada fecha de cama ocupada entre la entrada y la salida, sin contar el día de salida; mínimo 1 por internación.
       </p>
     </div>
   );
 }
 
-function Kpi({ label, valor, nota }) {
+function Kpi({ label, valor, nota, color }) {
   return (
-    <div className={e.kpi}>
-      <div className={e.kpiLabel}>{label}</div>
+    <div className={e.kpi} style={color ? { "--kpi": color } : undefined}>
+      <div className={e.kpiLabel}>{color && <span className={e.muestra} aria-hidden />}{label}</div>
       <div className={e.kpiValor}>{valor}</div>
       {nota && <div className={e.kpiNota}>{nota}</div>}
     </div>
   );
 }
 
-function Panel({ titulo, nota, children }) {
+function Panel({ titulo, nota, color, children }) {
   return (
     <section className={e.panel}>
-      <h3 className={e.panelTitulo}>{titulo}</h3>
+      <h3 className={e.panelTitulo}>{color && <span className={e.muestra} style={{ "--kpi": color }} aria-hidden />}{titulo}</h3>
       {nota && <p className={e.panelNota}>{nota}</p>}
       {children}
     </section>
   );
 }
 
-/** Barras horizontales: una sola serie, valor escrito al lado de cada barra. */
-function Barras({ items, unidad }) {
-  const filas = items;
-  const max = Math.max(1, ...filas.map((i) => i.valor));
-  if (!filas.length || filas.every((i) => !i.valor)) return <div className={s.muted}>Sin datos en el período.</div>;
+// Escribe el valor arriba de cada barra cuando entran (pocas columnas); si no, queda el tooltip y la tabla
+const valoresArriba = {
+  id: "valoresArriba",
+  afterDatasetsDraw(chart, _args, opts) {
+    if (!opts?.mostrar) return;
+    const { ctx } = chart;
+    const meta = chart.getDatasetMeta(0);
+    ctx.save();
+    ctx.fillStyle = TEXTO;
+    ctx.font = "600 11px Inter, system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "bottom";
+    meta.data.forEach((bar, k) => {
+      const v = chart.data.datasets[0].data[k];
+      if (v) ctx.fillText(num(v), bar.x, bar.y - 3);
+    });
+    ctx.restore();
+  },
+};
+
+/** Columnas por período (una sola medida). */
+function Columnas({ periodos, campo, color, unidad }) {
+  const pocos = periodos.length <= 16;
+  const total = periodos.reduce((a, p) => a + p[campo], 0);
+  const datos = {
+    labels: periodos.map((p) => p.corto),
+    datasets: [{ data: periodos.map((p) => p[campo]), backgroundColor: color, hoverBackgroundColor: color, borderRadius: 4, borderSkipped: "start", maxBarThickness: 44, minBarLength: 0 }],
+  };
+  const opciones = {
+    responsive: true,
+    maintainAspectRatio: false,
+    animation: false,
+    layout: { padding: { top: pocos ? 18 : 4 } },
+    interaction: { mode: "index", intersect: false },
+    plugins: {
+      legend: { display: false },
+      valoresArriba: { mostrar: pocos },
+      tooltip: {
+        displayColors: false,
+        backgroundColor: "#0b1220",
+        borderColor: "#334155",
+        borderWidth: 1,
+        padding: 10,
+        titleColor: "#f1f5f9",
+        bodyColor: TEXTO,
+        callbacks: {
+          title: (items) => periodos[items[0].dataIndex].largo,
+          label: (item) => {
+            const p = periodos[item.dataIndex];
+            if (p.futuro) return "Todavía no pasó";
+            return [`Pacientes internados: ${num(p.pacientes)}`, `Ingresos: ${num(p.ingresos)}`, `Días ocupados: ${num(p.dias)}`];
+          },
+        },
+      },
+    },
+    scales: {
+      x: { grid: { display: false }, border: { color: "#475569" }, ticks: { color: TEXTO_SUAVE, font: { size: 11 }, maxRotation: 0, autoSkip: true, autoSkipPadding: 6 } },
+      y: { beginAtZero: true, grid: { color: GRILLA }, border: { display: false }, ticks: { color: TEXTO_SUAVE, font: { size: 11 }, precision: 0, maxTicksLimit: 5 } },
+    },
+  };
   return (
-    <ul className={e.barras}>
-      {filas.map((i) => (
-        <li key={i.label} className={e.barra} title={`${i.label}: ${num(i.valor)} ${unidad}${i.detalle ? ` · ${i.detalle}` : ""}`}>
-          <span className={e.barraLabel}>{i.label}</span>
-          <span className={e.barraPista}><span className={e.barraFill} style={{ width: `${(i.valor / max) * 100}%` }} /></span>
-          <span className={e.barraValor}>{num(i.valor)}{i.detalle && <span className={e.barraDet}> · {i.detalle}</span>}</span>
-        </li>
-      ))}
-    </ul>
+    <div className={e.grafico} role="img" aria-label={`${unidad} por período: ${periodos.filter((p) => !p.futuro).map((p) => `${p.largo} ${p[campo]}`).join(", ")}`}>
+      {total === 0 && <div className={e.graficoVacio}>Sin {unidad} en este período</div>}
+      <Bar data={datos} options={opciones} plugins={[valoresArriba]} />
+    </div>
   );
 }
 
-/** Columnas por mes (internaciones). */
-function Columnas({ meses }) {
-  const max = Math.max(1, ...meses.map((m) => m.internaciones));
+/**
+ * Ranking legible: nombre, barra de proporción y los dos números escritos
+ * ("N pacientes · M días ocupados"). Sin gráfico: se lee de un vistazo en PC y celular.
+ */
+function Ranking({ items, sinDias = false, ordenFijo = false }) {
+  if (!items.length || items.every((i) => !i.pacientes)) return <div className={s.muted}>Sin datos en el período.</div>;
+  const campo = sinDias || ordenFijo ? "pacientes" : items.some((i) => i.dias) ? "dias" : "pacientes";
+  const max = Math.max(1, ...items.map((i) => i[campo] || 0));
   return (
-    <div className={e.cols} role="img" aria-label={`Internaciones por mes: ${meses.map((m) => `${MESES[m.fecha.getMonth()]} ${m.internaciones}`).join(", ")}`}>
-      {meses.map((m) => (
-        <div key={m.fecha.getTime()} className={e.col} title={`${MESES[m.fecha.getMonth()]} ${m.fecha.getFullYear()}: ${num(m.internaciones)} internaciones · ${textoDias(m.dias)} cobrables`}>
-          <span className={e.colValor}>{m.internaciones || ""}</span>
-          <span className={e.colPista}><span className={e.colFill} style={{ height: `${(m.internaciones / max) * 100}%` }} /></span>
-          <span className={e.colMes}>{MESES[m.fecha.getMonth()]}</span>
-        </div>
+    <ol className={e.ranking}>
+      {items.map((i) => (
+        <li key={i.label} className={e.rankFila}>
+          <div className={e.rankTexto}>
+            <span className={e.rankNombre}>{i.label}</span>
+            <span className={e.rankValores}>
+              <b style={{ color: COLOR.pacientes }}>{num(i.pacientes)}</b> {i.pacientes === 1 ? "paciente" : "pacientes"}
+              {!sinDias && <> · <b style={{ color: COLOR.dias }}>{num(i.dias)}</b> {i.dias === 1 ? "día" : "días"}</>}
+            </span>
+          </div>
+          <span className={e.rankPista} aria-hidden>
+            <span className={e.rankFill} style={{ width: `${((i[campo] || 0) / max) * 100}%`, background: campo === "dias" ? COLOR.dias : COLOR.pacientes }} />
+          </span>
+        </li>
       ))}
-    </div>
+    </ol>
   );
 }

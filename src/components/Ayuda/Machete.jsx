@@ -73,7 +73,7 @@ const HABITACIONES = (editaCroquis) => ({
     "\"Dar egreso\" está al final del cuadro de la cama, aparte: cierra el ingreso y deja la cama En limpieza. El historial de la cama está plegado; tocalo para verlo.",
     "\"Paciente sin cama\" registra un ingreso ambulatorio.",
     "\"Movimientos\" muestra el historial de ingresos, egresos, traslados y cambios, con filtros por fecha, tipo y búsqueda.",
-    "\"Estadísticas\" muestra ocupación y días de internación.",
+    "\"Estadísticas\": elegí ver por día (un mes), por mes (un año o los últimos 12 meses) o por año, y si son camas de piso, UTI o todas. Muestra pacientes internados y días ocupados por período, por cobertura y por habitación. \"Descargar Excel\" baja esos datos y el detalle de cada internación.",
     ...(editaCroquis ? ["\"Editar croquis\" agrega o cambia sectores, habitaciones y camas."] : []),
   ],
 });

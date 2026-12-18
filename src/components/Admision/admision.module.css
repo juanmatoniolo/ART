@@ -514,3 +514,16 @@
 @media (max-width: 640px) {
   .accionesPac > .checkGermen, .accionesPac > .chipEditar { flex: 1 1 auto; justify-content: center; }
 }
+
+/* Resumen de camas del croquis (2026-12-18): libres / ocupadas / total de un vistazo */
+.resumenHead { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.resumenTotal { font-size: 0.8rem; color: var(--cu-slate-400); }
+.resumenTotal b { color: var(--cu-slate-100); font-size: 0.95rem; }
+.resumenNums { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 18px; margin: 6px 0 8px; }
+.resumenNum { display: inline-flex; align-items: baseline; gap: 6px; font-size: 0.85rem; color: var(--cu-slate-300); font-weight: 600; }
+.resumenNum b { font-size: 1.7rem; line-height: 1; font-weight: 800; color: var(--estado); font-variant-numeric: tabular-nums; }
+.resumenNumChico b { font-size: 1.1rem; }
+.resumenBarra { display: flex; gap: 2px; height: 10px; border-radius: 5px; overflow: hidden; background: var(--cu-slate-700); }
+.resumenBarra > span { display: block; min-width: 4px; flex-shrink: 1; }
+.resumenExtra { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 8px; font-size: 0.78rem; color: var(--cu-slate-300); }
+.resumenExtra > span { display: inline-flex; align-items: center; gap: 5px; }

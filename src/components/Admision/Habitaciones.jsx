@@ -49,6 +49,40 @@ const estadoDe = (id) => ESTADOS.find((e) => e.id === id) || ESTADOS[0];
 
 // Aislamiento (gérmenes resistentes; el campo se llama `germenes`): la cama sigue "Ocupada" y suma esta marca
 const GERMENES = "Aislamiento";
+/**
+ * Resumen de un tipo de cama (pedido 2026-12-18: que se entienda de un vistazo cuántas hay libres,
+ * ocupadas y en total): números grandes con su nombre, barra repartida por estado y extras abajo.
+ */
+function ResumenCamas({ titulo, r }) {
+  const otras = ESTADOS.filter((x) => !["libre", "ocupada"].includes(x.id) && r.porEstado[x.id] > 0);
+  const total = Math.max(1, r.total);
+  return (
+    <section className={s.stat} aria-label={`${titulo}: ${r.libres} libres y ${r.ocupadas} ocupadas de ${r.total}`}>
+      <div className={s.resumenHead}>
+        <span className={s.statLabel}>{titulo}</span>
+        <span className={s.resumenTotal}><b>{r.total}</b> en total</span>
+      </div>
+      <div className={s.resumenNums}>
+        <span className={s.resumenNum} style={{ "--estado": estadoDe("libre").color }}><b>{r.libres}</b>{r.libres === 1 ? "libre" : "libres"}</span>
+        <span className={s.resumenNum} style={{ "--estado": estadoDe("ocupada").color }}><b>{r.ocupadas}</b>{r.ocupadas === 1 ? "ocupada" : "ocupadas"}</span>
+        {otras.map((x) => (
+          <span key={x.id} className={`${s.resumenNum} ${s.resumenNumChico}`} style={{ "--estado": x.color }}><b>{r.porEstado[x.id]}</b>{x.label.toLowerCase()}</span>
+        ))}
+      </div>
+      <div className={s.resumenBarra} aria-hidden>
+        {ESTADOS.filter((x) => r.porEstado[x.id] > 0).map((x) => (
+          <span key={x.id} style={{ flexGrow: r.porEstado[x.id], flexBasis: `${(r.porEstado[x.id] / total) * 100}%`, background: x.color }} title={`${x.label}: ${r.porEstado[x.id]}`} />
+        ))}
+      </div>
+      <div className={s.resumenExtra}>
+        <span><span className={s.o2}>O₂</span> {r.libresO2} libres con oxígeno</span>
+        {r.respiradores > 0 && <span><span className={s.resp}><Wind size={11} aria-hidden /> Resp.</span> {r.libresResp} de {r.respiradores} libres</span>}
+        {r.germenes > 0 && <MarcaGermen texto={`${r.germenes} en aislamiento`} />}
+      </div>
+    </section>
+  );
+}
+
 const conGermenes = (c) => c?.estado === "ocupada" && c.paciente?.germenes === true;
 const MarcaGermen = ({ texto }) => (
   <span className={s.germen} title={`${GERMENES}: extremar cuidados`}>
@@ -187,6 +221,7 @@ export default function Habitaciones() {
         respiradores: cs.filter((c) => c.respirador === true).length,
         germenes: cs.filter(conGermenes).length,
         libresResp: cs.filter((c) => (c.estado || "libre") === "libre" && c.respirador === true).length,
+        porEstado: Object.fromEntries(ESTADOS.map((x) => [x.id, cs.filter((c) => (c.estado || "libre") === x.id).length])),
       };
     }
     return r;
@@ -375,15 +410,7 @@ export default function Habitaciones() {
       {vista === "croquis" && (<>
       <div className={s.stats}>
         {["PISO", "UTI"].map((t) => (
-          <div key={t} className={s.stat}>
-            <div className={s.statLabel}>{t === "PISO" ? "Camas de piso" : "Camas UTI"}</div>
-            <div className={s.statValue}>{resumen[t].libres} / {resumen[t].total}</div>
-            <div className={s.muted}>
-              libres · {resumen[t].ocupadas} ocupadas · {resumen[t].libresO2} libres con O₂
-              {resumen[t].respiradores > 0 && ` · ${resumen[t].libresResp} de ${resumen[t].respiradores} con respirador libres`}
-              {resumen[t].germenes > 0 && <> · <MarcaGermen texto={`${resumen[t].germenes} en aislamiento`} /></>}
-            </div>
-          </div>
+          <ResumenCamas key={t} titulo={t === "PISO" ? "Camas de piso" : "Camas UTI"} r={resumen[t]} />
         ))}
       </div>
 
