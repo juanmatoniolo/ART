@@ -151,11 +151,14 @@ export default function ClavesPami({ claves, onSave, onDelete }) {
   return (
     <section className={s.card}>
       <div className={s.cabecera}>
-        <h3 className={s.titulo}>🔐 Mis claves</h3>
+        <div className={s.tituloBloque}>
+          <h3 className={s.titulo}>🔐 Mis claves</h3>
+          <p className={s.subtitulo}>Usuarios, contraseñas y links de los sistemas. Tocá &quot;Copiar&quot; y pegalo donde lo necesites.</p>
+        </div>
         <div className={s.acciones}>
           <label className={s.buscar}>
             <Search size={15} aria-hidden />
-            <input type="search" placeholder="Buscar nombre, usuario o link…" value={q} onChange={(e) => setQ(e.target.value)} />
+            <input type="search" placeholder="Buscar sistema, usuario o link…" value={q} onChange={(e) => setQ(e.target.value)} />
           </label>
           <button type="button" className={`${s.btn} ${s.btnPrimario}`} onClick={() => { reset(); setShowForm(true); }}>
             <Plus size={15} aria-hidden /> Nueva clave
@@ -165,8 +168,12 @@ export default function ClavesPami({ claves, onSave, onDelete }) {
 
       {showForm && (
         <form onSubmit={enviar} className={s.form} autoComplete="off">
+          <div className={`${s.ancho} ${s.formTitulo}`}>
+            <strong>{editingId ? "Editar clave" : "Nueva clave"}</strong>
+            <span>Se guarda tal cual lo escribís: respeta mayúsculas y minúsculas.</span>
+          </div>
           <label className={s.campoForm}>
-            <span>Nombre</span>
+            <span>Nombre del sistema</span>
             <input value={form.nombre} onChange={(e) => setForm({ ...form, nombre: e.target.value })} placeholder="Ej: CUP GUERRICO" autoFocus />
           </label>
           <label className={s.campoForm}>
@@ -196,7 +203,6 @@ export default function ClavesPami({ claves, onSave, onDelete }) {
             <span>Notas (opcional)</span>
             <input value={form.notas} onChange={(e) => setForm({ ...form, notas: e.target.value })} />
           </label>
-          <p className={`${s.ancho} ${s.ayuda}`}>Se guarda tal cual lo escribís: respeta mayúsculas y minúsculas.</p>
           <div className={`${s.ancho} ${s.accionesForm}`}>
             <button type="submit" className={`${s.btn} ${s.btnPrimario}`}>{editingId ? "Guardar cambios" : "Agregar"}</button>
             <button type="button" className={s.btn} onClick={reset}>Cancelar</button>
@@ -217,9 +223,17 @@ export default function ClavesPami({ claves, onSave, onDelete }) {
             return (
               <li key={c.id} className={s.item}>
                 <div className={s.itemCabecera}>
-                  <strong className={s.nombre}>{c.nombre}</strong>
+                  <span className={s.inicial} aria-hidden>{String(c.nombre || "?").trim().charAt(0).toUpperCase()}</span>
+                  <div className={s.nombreBloque}>
+                    <strong className={s.nombre}>{c.nombre}</strong>
+                    {href && (
+                      <a className={s.abrir} href={href} target="_blank" rel="noopener noreferrer">
+                        {linkCorto(c.link)} <ExternalLink size={13} aria-hidden />
+                      </a>
+                    )}
+                  </div>
                   <div className={s.botones}>
-                    <button type="button" className={s.btnChico} onClick={() => editar(c)}><Pencil size={14} aria-hidden /> Editar</button>
+                    <button type="button" className={s.btnChico} onClick={() => editar(c)} title="Editar"><Pencil size={14} aria-hidden /> Editar</button>
                     <button type="button" className={`${s.btnChico} ${s.peligro}`} onClick={() => onDelete(c)} aria-label={`Eliminar ${c.nombre}`} title="Eliminar">
                       <Trash2 size={14} aria-hidden />
                     </button>
@@ -239,7 +253,7 @@ export default function ClavesPami({ claves, onSave, onDelete }) {
                   />
                   <Campo etiqueta="Link" valor={c.link} idCampo={`${c.id}:l`} copiadoId={copiadoId} onCopiar={onCopiar} href={href} />
                 </div>
-                {c.notas && <p className={s.notas}>{c.notas}</p>}
+                {c.notas && <p className={s.notas}>📝 {c.notas}</p>}
               </li>
             );
           })}

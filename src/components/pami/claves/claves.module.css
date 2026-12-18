@@ -341,3 +341,231 @@
   color: var(--muted);
   overflow-wrap: anywhere;
 }
+
+/* ---------- REDISEÑO 2026-12-18: tarjetas en grilla y campos en filas ---------- */
+.card {
+  border-color: var(--cu-slate-700, var(--border));
+  background: var(--cu-slate-850, var(--surface));
+}
+
+.tituloBloque {
+  display: grid;
+  gap: 0.2rem;
+  min-width: 0;
+  flex: 1 1 260px;
+}
+
+.titulo {
+  font-size: 1.15rem;
+  color: var(--cu-slate-50, var(--text));
+}
+
+.subtitulo {
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--muted);
+}
+
+.form {
+  border-color: rgba(96, 165, 250, 0.45);
+  background: rgba(37, 99, 235, 0.08);
+}
+
+.formTitulo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.3rem 0.75rem;
+  padding-bottom: 0.4rem;
+  border-bottom: 1px solid var(--cu-slate-700, var(--border));
+}
+
+.formTitulo strong {
+  font-size: 1rem;
+  color: var(--cu-slate-50, var(--text));
+}
+
+.formTitulo span {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.lista {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr));
+  gap: 0.9rem;
+}
+
+.item {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0.9rem;
+  border-color: var(--cu-slate-700, var(--border));
+  border-radius: 14px;
+  background: var(--cu-slate-800, var(--surface-2));
+  transition: border-color 0.15s;
+}
+
+.item:hover {
+  border-color: rgba(96, 165, 250, 0.45);
+}
+
+.itemCabecera {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: 0.7rem;
+  margin-bottom: 0.75rem;
+}
+
+.inicial {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  background: rgba(37, 99, 235, 0.18);
+  border: 1px solid rgba(96, 165, 250, 0.4);
+  color: #bfdbfe;
+  font-size: 1.05rem;
+  font-weight: 800;
+}
+
+.nombreBloque {
+  display: grid;
+  gap: 0.15rem;
+  flex: 1;
+  min-width: 0;
+}
+
+.nombre {
+  font-size: 1.02rem;
+  line-height: 1.25;
+  color: var(--cu-slate-50, var(--text));
+}
+
+.abrir {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  justify-self: start;
+  max-width: 100%;
+  font-size: 0.8rem;
+  color: #93c5fd;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.abrir:hover {
+  text-decoration: underline;
+}
+
+.campos {
+  grid-template-columns: 1fr;
+  gap: 0;
+  border: 1px solid var(--cu-slate-700, var(--border));
+  border-radius: 10px;
+  background: var(--cu-slate-900, var(--field));
+  overflow: hidden;
+}
+
+.campo {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.65rem;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.campo + .campo {
+  border-top: 1px solid var(--cu-slate-700, var(--border));
+}
+
+.etiqueta {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+}
+
+.valor {
+  font-size: 0.95rem;
+  color: var(--cu-slate-100, var(--text));
+}
+
+.copiar {
+  min-width: 92px;
+  justify-content: center;
+  border-color: rgba(96, 165, 250, 0.55);
+  color: #93c5fd;
+}
+
+.copiar:hover {
+  border-color: var(--cu-brand-500, var(--accent));
+  background: var(--cu-brand-600, var(--accent));
+  color: #fff;
+}
+
+.copiado,
+.copiado:hover {
+  border-color: #16a34a;
+  background: #16a34a;
+  color: #fff;
+}
+
+.notas {
+  margin-top: 0.7rem;
+  padding: 0.5rem 0.65rem;
+  border-radius: 9px;
+  background: rgba(148, 163, 184, 0.08);
+  font-size: 0.84rem;
+  color: var(--cu-slate-300, var(--muted));
+}
+
+.contador {
+  margin-bottom: 0.75rem;
+}
+
+@media (max-width: 520px) {
+  .campo {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.25rem;
+  }
+
+  .valorFila {
+    flex-wrap: wrap;
+  }
+
+  .valorFila .botones {
+    margin-left: auto;
+  }
+
+  .buscar {
+    max-width: none;
+  }
+
+  .acciones .btn {
+    flex: 1 1 auto;
+  }
+}
+
+.campo .link {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow-wrap: normal;
+}
+
+.abrir {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow-wrap: normal;
+}
+
+.abrir svg {
+  vertical-align: -2px;
+}

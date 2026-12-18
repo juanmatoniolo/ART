@@ -19,6 +19,13 @@ export default function PasoMedico({ medico, setMedico }) {
     );
   }, [doctors, search]);
 
+  // Médico elegido de la lista (para mostrar matrícula, especialidad y teléfono)
+  const elegido = useMemo(() => {
+    const m = String(medico || "").trim().toLowerCase();
+    if (!m) return null;
+    return doctors.find((d) => `${d.apellido || ""}, ${d.nombre || ""}`.trim().toLowerCase() === m) || null;
+  }, [doctors, medico]);
+
   const handleSelect = (doc) => {
     const nombreCompleto = `${doc.apellido}, ${doc.nombre}`;
     setMedico(nombreCompleto);
@@ -61,6 +68,17 @@ export default function PasoMedico({ medico, setMedico }) {
         )}
       </div>
 
+      {/* Datos del médico elegido, igual que el paciente */}
+      {elegido && (
+        <div className={styles.pacienteSel}>
+          <span className={styles.pacienteSelArt}>🩺 {elegido.especialidad || "Sin especialidad cargada"}</span>
+          <span className={styles.pacienteSelDato}><small>Matrícula</small> {elegido.matricula || "sin número"}</span>
+          {elegido.telefono && (
+            <span className={styles.pacienteSelDato}><small>Teléfono</small> {elegido.telefono}</span>
+          )}
+        </div>
+      )}
+
       {showList && (
         <div className={styles.dropdown}>
           {filtrados.length > 0 ? (
@@ -85,7 +103,7 @@ export default function PasoMedico({ medico, setMedico }) {
               ))}
             </>
           ) : search ? (
-            <div className={styles.emptyState}>No se encontró "{search}"</div>
+            <div className={styles.emptyState}>No se encontró &quot;{search}&quot;</div>
           ) : null}
         </div>
       )}
