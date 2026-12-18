@@ -104,6 +104,14 @@ export default function PresupuestoTab({ items, pacientesDb = [], initialPacient
         pageStyle: `@page { size: A4 portrait; margin: 10mm; } @media print { body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }`,
     });
 
+    // Impresión compacta: la medicación va en un solo renglón con su total
+    const printCompactoRef = useRef(null);
+    const imprimirCompacto = useReactToPrint({
+        contentRef: printCompactoRef,
+        documentTitle: `Presupuesto-${paciente.nombreCompleto || "PAMI"}`,
+        pageStyle: `@page { size: A4 portrait; margin: 10mm; } @media print { body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }`,
+    });
+
     const mostrarFlash = (m, ms = 3500) => { setFlash(m); setTimeout(() => setFlash(""), ms); };
 
     useEffect(() => {
@@ -511,7 +519,8 @@ export default function PresupuestoTab({ items, pacientesDb = [], initialPacient
             <div className={styles.pasoNav}>
                 <button type="button" className={styles.btn} onClick={() => setPaso(3)}>← Volver</button>
                 <div className={styles.accionesFinal}>
-                    <button type="button" className={styles.btn} onClick={imprimir} disabled={total === 0}>🖨️ Imprimir</button>
+                    <button type="button" className={styles.btn} onClick={imprimir} disabled={total === 0} title="Con el detalle de cada medicamento y descartable">🖨️ Imprimir</button>
+                    <button type="button" className={styles.btn} onClick={imprimirCompacto} disabled={total === 0} title="La medicación y los descartables van en un solo renglón con el total">🖨️ Imprimir compacto</button>
                     {draftActivo?.id ? (
                         <>
                             <button type="button" className={styles.btn} onClick={() => guardarTodo(true)} disabled={saving || total === 0}>{saving ? "Guardando..." : "Guardar como nuevo"}</button>
@@ -525,6 +534,7 @@ export default function PresupuestoTab({ items, pacientesDb = [], initialPacient
 
             <div style={{ display: "none" }}>
                 <PresupuestoImprimible ref={printRef} paciente={paciente} items={carrito} codigos={codigos} total={total} oncoplan={oncoplan} nro={draftActivo?.id ? draftActivo.id.slice(-6).toUpperCase() : "NUEVO"} />
+                <PresupuestoImprimible ref={printCompactoRef} compacto paciente={paciente} items={carrito} codigos={codigos} total={total} oncoplan={oncoplan} nro={draftActivo?.id ? draftActivo.id.slice(-6).toUpperCase() : "NUEVO"} />
             </div>
         </section>
     );
