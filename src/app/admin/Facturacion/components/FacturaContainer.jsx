@@ -132,7 +132,9 @@ function Modal({ open, title, message, onClose, onConfirm, confirmText = 'Acepta
 }
 
 // ─── Modal "Guardar borrador" con switch de PACIENTE ──────────────────────
-function GuardarBorradorModal({ open, onClose, nombreInicial, pacienteCerradoActualmente, onConfirm, saving }) {
+// comoNuevo: "Guardar como nuevo" crea un borrador aparte (CX, prácticas ambulatorias,
+// rehabilitación...) y también permite cerrar al paciente.
+function GuardarBorradorModal({ open, onClose, nombreInicial, pacienteCerradoActualmente, onConfirm, saving, comoNuevo = false }) {
   const [nombre, setNombre] = useState(nombreInicial || '');
   const [cerrarPaciente, setCerrarPaciente] = useState(false);
 
@@ -162,7 +164,7 @@ function GuardarBorradorModal({ open, onClose, nombreInicial, pacienteCerradoAct
     <div className={styles.modalOverlay} onClick={saving ? undefined : onClose}>
       <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
         <div className={styles.modalHeader}>
-          <h3 className={styles.modalTitle}>Guardar borrador</h3>
+          <h3 className={styles.modalTitle}>{comoNuevo ? 'Guardar como nuevo borrador' : 'Guardar borrador'}</h3>
           <button
             type="button"
             className={styles.modalClose}
@@ -174,7 +176,15 @@ function GuardarBorradorModal({ open, onClose, nombreInicial, pacienteCerradoAct
           </button>
         </div>
         <div className={styles.modalBody}>
-          <p className={styles.modalText}>Ingresá un nombre para el siniestro:</p>
+          {comoNuevo && (
+            <p className={styles.modalText}>
+              Se crea un <b>borrador aparte</b> con lo cargado (por ejemplo, uno para la CX, otro para prácticas
+              ambulatorias y otro para rehabilitación). El borrador que tenías abierto no cambia.
+            </p>
+          )}
+          <p className={styles.modalText}>
+            {comoNuevo ? 'Nombre del nuevo borrador (ej.: "PEREZ JUAN - REHABILITACIÓN"):' : 'Ingresá un nombre para el siniestro:'}
+          </p>
           <input
             className={styles.modalInput}
             value={nombre}
@@ -242,7 +252,7 @@ function GuardarBorradorModal({ open, onClose, nombreInicial, pacienteCerradoAct
             onClick={handleConfirm}
             disabled={saving || !nombre?.trim()}
           >
-            {saving ? '⏳ Guardando…' : '💾 Guardar'}
+            {saving ? '⏳ Guardando…' : comoNuevo ? '💾 Guardar como nuevo' : '💾 Guardar'}
           </button>
         </div>
       </div>
@@ -292,6 +302,7 @@ export default function FacturaContainer() {
 
   // ─── Guardar borrador ─────────────────────────────────────────────────
   const [showGuardarModal, setShowGuardarModal] = useState(false);
+  const [guardarComoNuevo, setGuardarComoNuevo] = useState(false);
   const [savingGuardar, setSavingGuardar] = useState(false);
   const savingGuardarRef = useRef(false);
 
@@ -931,6 +942,7 @@ export default function FacturaContainer() {
   // ─── Abrir modal guardar ─────────────────────────────────────────────
   const abrirGuardar = useCallback(() => {
     if (!isClient) return;
+    setGuardarComoNuevo(false);
     setShowGuardarModal(true);
   }, [isClient]);
 
@@ -946,21 +958,26 @@ export default function FacturaContainer() {
       try {
         // La factura SIEMPRE se guarda como borrador.
         // El switch solo decide si además cerramos al PACIENTE.
-        await guardarEnRTDB({
+        const saved = await guardarEnRTDB({
           nombre,
           estado: 'borrador',
-          cierreOverride: EMPTY_CIERRE,
+          cierreOverride: guardarComoNuevo ? null : EMPTY_CIERRE,
+          forceNew: guardarComoNuevo,
           cerrarPaciente: !!marcarPacienteCerrado,
         });
 
         setShowGuardarModal(false);
+        const queBorrador = guardarComoNuevo ? 'El nuevo borrador' : 'El borrador';
         setModalConfirm({
-          title: marcarPacienteCerrado ? '✅ Guardado y paciente cerrado' : '✅ Borrador guardado',
+          title: marcarPacienteCerrado
+            ? '✅ Guardado y paciente cerrado'
+            : guardarComoNuevo ? '✅ Nuevo borrador guardado' : '✅ Borrador guardado',
           message: marcarPacienteCerrado
-            ? `El borrador fue guardado y el PACIENTE quedó marcado como cerrado.\nNombre: ${nombre}`
-            : `El borrador fue guardado. El paciente sigue activo.\nNombre: ${nombre}`,
+            ? `${queBorrador} fue guardado y el PACIENTE quedó marcado como cerrado.\nNombre: ${nombre}`
+            : `${queBorrador} fue guardado. El paciente sigue activo.\nNombre: ${nombre}`,
           onConfirm: () => setModalConfirm(null),
         });
+        if (guardarComoNuevo) router.replace(`/admin/Facturacion/Nuevo?draft=${saved.id}`);
       } catch (e) {
         console.error(e);
         setModalConfirm({
@@ -973,37 +990,16 @@ export default function FacturaContainer() {
         setSavingGuardar(false);
       }
     },
-    [guardarEnRTDB, lockMsg]
+    [guardarEnRTDB, lockMsg, guardarComoNuevo, router]
   );
 
   // ─── Guardar como copia nueva ────────────────────────────────────────
+  // Abre el mismo cuadro de guardado, en modo "nuevo": pide nombre y permite cerrar al paciente.
   const guardarSiniestroNuevo = useCallback(() => {
     if (!isClient) return;
-    setModalConfirm({
-      title: 'Guardar como nuevo',
-      message: 'Se creará una copia nueva del siniestro. ¿Continuar?',
-      onConfirm: async () => {
-        setModalConfirm(null);
-        if (savingGuardarRef.current) return;
-        savingGuardarRef.current = true;
-        setSavingGuardar(true);
-        try {
-          const saved = await guardarEnRTDB({
-            estado: 'borrador',
-            nombre: paciente?.nombreCompleto || 'Siniestro',
-            forceNew: true,
-          });
-          router.replace(`/admin/Facturacion/Nuevo?draft=${saved.id}`);
-        } catch (e) {
-          console.error(e);
-          notify(e?.message || 'Error al guardar la copia.');
-        } finally {
-          savingGuardarRef.current = false;
-          setSavingGuardar(false);
-        }
-      },
-    });
-  }, [isClient, paciente, guardarEnRTDB, router]);
+    setGuardarComoNuevo(true);
+    setShowGuardarModal(true);
+  }, [isClient]);
 
   // ─── Limpiar factura ──────────────────────────────────────────────────
   const limpiarFactura = useCallback(() => {
@@ -1076,6 +1072,7 @@ export default function FacturaContainer() {
         pacienteCerradoActualmente={pacienteCerrado}
         onConfirm={confirmarGuardar}
         saving={savingGuardar}
+        comoNuevo={guardarComoNuevo}
       />
 
       <header className={styles.header}>
