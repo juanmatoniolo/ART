@@ -69,57 +69,63 @@ export function PresupuestoCompacto({ presupuesto }) {
                 </div>
             </div>
 
-            {codigos.length > 0 && (
-                <section className={s.seccion}>
-                    <h3>Prácticas realizadas</h3>
-                    <ul className={s.practicas}>
-                        {codigos.map((c, i) => {
-                            const cant = num(c.cantidad) || 1;
-                            const subtotal = num(c.monto) * cant;
-                            const quienes = participantes(c);
-                            return (
-                                <li key={c.id ?? `c-${i}`} className={s.practica}>
-                                    <div className={s.practicaFila}>
-                                        <span className={s.codigo}>{c.codigo || "—"}</span>
-                                        <span className={s.descripcion}>
-                                            {cant > 1 && <b>{cant} x </b>}
-                                            {c.descripcion || "Sin descripción"}
-                                        </span>
-                                        <span className={s.importe}>{subtotal > 0 ? formatCurrency(subtotal) : "—"}</span>
+            <table className={s.tabla}>
+                <thead>
+                    <tr>
+                        <th className={s.cant}>Cant.</th>
+                        <th>Práctica</th>
+                        <th className={s.num}>Valor</th>
+                        <th className={s.num}>Total</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {codigos.map((c, i) => {
+                        const cant = num(c.cantidad) || 1;
+                        const valor = num(c.monto);
+                        const quienes = participantes(c);
+                        return (
+                            <tr key={c.id ?? `c-${i}`}>
+                                <td className={s.cant}>{cant}</td>
+                                <td>
+                                    <div>
+                                        {c.codigo && <span className={s.codigo}>{c.codigo}</span>}
+                                        {c.descripcion || "Sin descripción"}
                                     </div>
                                     {quienes.length > 0 && (
                                         <div className={s.equipo}>
                                             {quienes.map(([rol, quien]) => (
-                                                <span key={rol}><em>{rol}:</em> {quien}</span>
+                                                <span key={rol}>{rol}: {quien}</span>
                                             ))}
                                         </div>
                                     )}
-                                </li>
-                            );
-                        })}
-                    </ul>
-                </section>
-            )}
-
-            {items.length > 0 && (
-                <section className={s.seccion}>
-                    <div className={s.medicacion}>
-                        <div>
-                            <strong>Medicación y descartables</strong>
-                            <span>
-                                {items.length} {items.length === 1 ? "producto" : "productos"}, {unidades}{" "}
-                                {unidades === 1 ? "unidad" : "unidades"}
-                            </span>
-                        </div>
-                        <span className={s.importe}>{formatCurrency(totalMed)}</span>
-                    </div>
-                </section>
-            )}
-
-            <footer className={s.total}>
-                <span>TOTAL DEL PRESUPUESTO</span>
-                <strong>{formatCurrency(total)}</strong>
-            </footer>
+                                </td>
+                                <td className={s.num}>{valor > 0 ? formatCurrency(valor) : "—"}</td>
+                                <td className={s.num}>{valor > 0 ? formatCurrency(valor * cant) : "—"}</td>
+                            </tr>
+                        );
+                    })}
+                    {items.length > 0 && (
+                        <tr>
+                            <td className={s.cant}>{unidades}</td>
+                            <td>
+                                <div>Medicación y descartables</div>
+                                <div className={s.equipo}>
+                                    {items.length} {items.length === 1 ? "producto" : "productos"}, {unidades}{" "}
+                                    {unidades === 1 ? "unidad" : "unidades"}
+                                </div>
+                            </td>
+                            <td className={s.num}>—</td>
+                            <td className={s.num}>{formatCurrency(totalMed)}</td>
+                        </tr>
+                    )}
+                </tbody>
+                <tfoot>
+                    <tr>
+                        <td colSpan={3}>Total del presupuesto</td>
+                        <td className={s.num}>{formatCurrency(total)}</td>
+                    </tr>
+                </tfoot>
+            </table>
         </article>
     );
 }
