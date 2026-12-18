@@ -80,7 +80,7 @@ export async function cambiarEstadoOP(
 	const snap = await get(refOp);
 	if (!snap.exists()) throw new Error("OP no encontrada");
 	const op = snap.val();
-	const historial = Array.isArray(op.historial) ? [...op.historial] : [];
+	const historial = Object.values(op.historial || {});
 	historial.push({ estado: nuevoEstado, fecha: Date.now(), usuario, nota });
 	const patch = {
 		estado: nuevoEstado,

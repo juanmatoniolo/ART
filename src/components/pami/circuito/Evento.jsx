@@ -18,6 +18,7 @@ const NODO = { op: "ops", cirugia: "cirugias", internacion: "internaciones", not
 
 export default function Evento({ ev, dni, usuario, ingreso, puedeCargar, abrir, correr }) {
   const op = ev.tipo === "op" ? ev.raw : null;
+  const opActivacion = ev.tipo === "activacion" ? ev.raw : null;
   const visible = op && ESTADO_OP_VISIBLE[ev.estado];
   const etiqueta = visible ? [visible.label, visible.tono] : ESTADO_ATENCION[ev.estado];
   const pendiente = !!op && ev.estado === "pendiente";
@@ -30,8 +31,8 @@ export default function Evento({ ev, dni, usuario, ingreso, puedeCargar, abrir, 
   const realizada = () => confirm("¿Marcar la cirugía como realizada?") && correr(() => cerrarCirugiaPami(dni, ev.raw.id, { usuario }), "Cirugía realizada.");
   const egreso = () => confirm("¿Registrar el egreso con fecha de hoy?") && correr(() => cerrarInternacionPami(dni, ev.raw.id, { usuario }), "Egreso registrado.");
   const rechazar = () => confirm("¿Marcar la OP como rechazada por PAMI?") && correr(() => cambiarEstadoOP(dni, op.id, "rechazado", { usuario }), "OP rechazada.");
-  const volverPendiente = () => confirm("¿Volver la OP a pendiente de activación?")
-    && correr(() => cambiarEstadoOP(dni, op.id, op.nroOP ? "cargado" : "solicitado", { usuario, nota: "Vuelve a pendiente" }), "La OP quedó pendiente.");
+  const volverPendiente = (o = op) => confirm(`¿Volver la OP ${o.nroOP || "sin número"} a pendiente de activación? Se borra la fecha de activación.`)
+    && correr(() => cambiarEstadoOP(dni, o.id, o.nroOP ? "cargado" : "solicitado", { usuario, nota: "Vuelve a pendiente (activada por error)" }), "La OP volvió a pendiente.");
   const borrar = () => confirm(`¿Eliminar "${ev.titulo}" de la línea de tiempo? No se puede deshacer.`)
     && correr(() => remove(ref(db, `PAMI/pacientes/${dni}/${NODO[ev.tipo]}/${ev.raw.id}`)), "Registro eliminado.", "No se pudo eliminar");
 
@@ -64,9 +65,20 @@ export default function Evento({ ev, dni, usuario, ingreso, puedeCargar, abrir, 
           </div>
         )}
 
+        {opActivacion && estadoOP(opActivacion) === "activada" && (
+
+          <div className={s.evAcciones}>
+
+            <button type="button" className={s.btn} onClick={() => volverPendiente(opActivacion)}>Volver a pendiente</button>
+
+          </div>
+
+        )}
+
         {(propio || (atencion && ingreso)) && (
           <div className={s.evAcciones}>
             {pendiente && <button type="button" className={`${s.btn} ${s.btnOk}`} onClick={() => abrir({ tipo: "activar", op })}>Marcar activada</button>}
+            {op && ev.estado === "activada" && <button type="button" className={s.btn} onClick={() => volverPendiente()}>Volver a pendiente</button>}
             {op && <button type="button" className={s.btn} onClick={() => abrir({ tipo: "op", op })}>{op.nroOP ? "Corregir" : "Cargar N°"}</button>}
             {propio && ev.estado === "programada" && <button type="button" className={s.btn} onClick={realizada}>Marcar realizada</button>}
             {propio && ev.estado === "activa" && <button type="button" className={s.btn} onClick={egreso}>Dar egreso</button>}
@@ -81,7 +93,7 @@ export default function Evento({ ev, dni, usuario, ingreso, puedeCargar, abrir, 
                 <summary>Más</summary>
                 <div>
                   {op && ev.estado !== "rechazada" && <button type="button" className={s.btn} onClick={rechazar}>Rechazada</button>}
-                  {op && !pendiente && <button type="button" className={s.btn} onClick={volverPendiente}>Volver a pendiente</button>}
+                  {op && ev.estado === "rechazada" && <button type="button" className={s.btn} onClick={() => volverPendiente()}>Volver a pendiente</button>}
                   <button type="button" className={`${s.btn} ${s.btnPeligro}`} onClick={borrar}>Eliminar</button>
                   {historial.length > 0 && (
                     <ul className={s.evHistorial}>
