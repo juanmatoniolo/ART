@@ -17,6 +17,23 @@ import s from "./circuito.module.css";
 
 export default function PamiNuevoPaciente({ basePath }) {
   const router = useRouter();
+  const ficha = (key) => router.push(`${basePath}/pami/pacientes/${key}`);
+  return (
+    <div className={s.pantalla}>
+      <header className={s.cabecera}>
+        <button type="button" className={s.btn} onClick={() => router.push(`${basePath}/pami`)}>← Volver</button>
+        <h1 className={s.titulo}>Nuevo paciente PAMI</h1>
+      </header>
+      <NuevoPacienteForm onGuardado={ficha} onExistente={ficha} textoGuardar="Guardar y abrir ficha" />
+    </div>
+  );
+}
+
+/**
+ * Formulario de alta (página "nuevo-paciente" y modal de la lista). onGuardado(dni) después de guardar;
+ * onExistente(dni) si el DNI ya es paciente PAMI y se quiere ir a él.
+ */
+export function NuevoPacienteForm({ onGuardado, onExistente, textoGuardar = "Guardar" }) {
   const { usuario } = useSession();
   const { data } = useLiveNode("PAMI/pacientes");
   const [f, setF] = useState(VACIO);
@@ -48,7 +65,7 @@ export default function PamiNuevoPaciente({ basePath }) {
       const hc = { piso: piso.match?.historia_clinica, uti: uti.match?.historia_clinica };
       await asegurarPacientePami({ ...aRegistro(f, hc), ...(oncoplan ? { oncoplan: true, oncoplanEstado: existente?.oncoplanEstado || "pendiente" } : {}) }, { usuario: usuario?.nombre || "sistema" });
       notify.success("Paciente guardado.");
-      router.push(`${basePath}/pami/pacientes/${key}`);
+      onGuardado(key);
     } catch (e) {
       console.error(e);
       notify.error("No se pudo guardar el paciente: " + e.message);
@@ -57,23 +74,19 @@ export default function PamiNuevoPaciente({ basePath }) {
   });
 
   return (
-    <div className={s.pantalla}>
-      <header className={s.cabecera}>
-        <button type="button" className={s.btn} onClick={() => router.push(`${basePath}/pami`)}>← Volver</button>
-        <h1 className={s.titulo}>Nuevo paciente PAMI</h1>
-      </header>
+    <div className={s.altaForm}>
       <BuscadorPersona titulo="¿Ya se atendió en la clínica? Buscalo para no cargar todo de nuevo" onElegir={completar} />
       <form className={s.panel} onSubmit={(e) => { e.preventDefault(); guardar(); }}>
         {existente && (
           <p className={`${s.cartel} ${s.espera}`}>Este DNI ya es paciente PAMI: {existente.apellido} {existente.nombre}.{" "}
-            <button type="button" className={s.btn} onClick={() => router.push(`${basePath}/pami/pacientes/${key}`)}>Abrir su ficha</button></p>
+            <button type="button" className={s.btn} onClick={() => onExistente(key)}>Ver este paciente</button></p>
         )}
         {nombreHC && !f.apellido && !existente && (
           <p className={s.cartel}>En la historia clínica figura como {nombreHC}. <button type="button" className={s.btn} onClick={() => set(partirNombre(nombreHC))}>Usar ese nombre</button></p>
         )}
         <CamposPaciente f={f} set={set} piso={piso} uti={uti} />
         <label className={s.tilde}><input type="checkbox" checked={oncoplan} onChange={(e) => setOncoplan(e.target.checked)} /> Es paciente ONCOPLAN</label>
-        <div className={s.dialogoPie}><button type="submit" className={`${s.btn} ${s.btnPrimario}`} disabled={guardando}>{guardando ? "Guardando…" : "Guardar y abrir ficha"}</button></div>
+        <div className={s.dialogoPie}><button type="submit" className={`${s.btn} ${s.btnPrimario}`} disabled={guardando}>{guardando ? "Guardando…" : textoGuardar}</button></div>
       </form>
     </div>
   );

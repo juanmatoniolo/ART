@@ -67,6 +67,8 @@ export function diasOP(op, hoy = hoyISO()) {
 }
 
 export const opsDe = (p) => lista(p?.ops);
+/** Reclamos enviados a PAMI por una OP (PAMI/pacientes/{dni}/ops/{id}/reclamos/{push}: { at, por, a }), el último al final. */
+export const reclamosOP = (op) => lista(op?.reclamos).sort((a, b) => (a.at || 0) - (b.at || 0));
 export const opsPendientes = (p) => opsDe(p).filter((o) => estadoOP(o) === "pendiente").sort((a, b) => fechaOP(a).localeCompare(fechaOP(b)));
 
 /* ───────────── Circuito ───────────── */
@@ -94,7 +96,7 @@ export function ingresosDeOtrasPantallas(p, dni, ingresos) {
 /**
  * Todo lo que pasó con el paciente, de lo más nuevo a lo más viejo, por la fecha REAL del hecho
  * (no por cuándo se cargó). Cada evento: { key, tipo, fecha (ISO), orden, titulo, texto, estado, tono, raw }.
- * Tipos: op, activacion, cirugia, internacion, nota, presupuesto, circuito, alta.
+ * Tipos: op, activacion, reclamo, cirugia, internacion, nota, presupuesto, circuito, alta.
  */
 export function lineaDeTiempo(p, dni, ingresos = {}) {
   const out = [];
@@ -107,6 +109,7 @@ export function lineaDeTiempo(p, dni, ingresos = {}) {
     const e = estadoOP(op);
     poner({ key: `op:${op.id}`, tipo: "op", fecha: fechaOP(op), orden: op.createdAt, titulo: op.nroOP ? `OP ${op.nroOP}` : "OP sin número", texto: textoOP(op), estado: e, raw: op });
     const fa = fechaActivacion(op);
+    for (const r of reclamosOP(op)) poner({ key: `rec:${op.id}:${r.id}`, tipo: "reclamo", fecha: normalizarFecha(r.at), orden: r.at, titulo: `Reclamo de la OP ${op.nroOP || "sin número"}`, texto: r.a ? `Enviado a ${r.a}` : "", detalle: r.por, raw: r });
     if (fa) poner({ key: `act:${op.id}`, tipo: "activacion", fecha: fa, orden: Number.MAX_SAFE_INTEGER, titulo: `OP ${op.nroOP || "sin número"} activada`, texto: diasOP(op) > 0 ? `Tardó ${diasTexto(diasOP(op))}` : "", raw: op });
   }
   for (const c of lista(p?.cirugias)) {
@@ -168,4 +171,52 @@ export function filasPendientes(pacientes, hcPorDni = () => ({}), hoy = hoyISO()
     op.diagnostico, op.medicoSolicitante, hc.piso, hc.uti, fechaTexto(p.fechaNacimiento), edadTexto(p.fechaNacimiento), p.sexo, p.telefono, p.domicilio, p.localidad, p.provincia,
     f.nombre, f.parentezco || f.parentesco, f.telefono, p.oncoplan ? "SÍ" : "NO",
   ].map((v) => v ?? ""));
+}
+
+/* ───────────── Reclamo de OP pendientes (mail a PAMI) ───────────── */
+
+/** Columnas del reclamo (pedido del usuario, 2026-12-18). Son las 10 primeras del Excel completo. */
+export const COLUMNAS_RECLAMO = COLUMNAS_EXCEL.slice(0, 10);
+
+/**
+ * OP pendientes para reclamar, la más vieja primero: { id: "dni:opId", dni, opId, valores: [10 columnas],
+ * fecha (ISO), dias, reclamos }. Los valores van como texto (la fecha dd/mm/aaaa).
+ */
+export function opsParaReclamo(pacientes, hoy = hoyISO()) {
+  return pacientes.filter(esperaActivacion).flatMap((p) => opsPendientes(p).map((op) => {
+    const fecha = fechaOP(op);
+    const dias = diasOP(op, hoy);
+    return {
+      id: `${p.dni}:${op.id}`, dni: p.dni, opId: op.id, fecha, dias, reclamos: reclamosOP(op),
+      valores: [p.apellido, p.nombre, p.dni, p.afiliado, op.nroOP || "FALTA N°", fechaTexto(fecha), dias ?? "", textoOP(op),
+        codigosOP(op).map((c) => `${c.codigo} ${c.descripcion || ""}${Number(c.cantidad) > 1 ? ` x${c.cantidad}` : ""}`.trim()).join("; "), op.diagnostico]
+        .map((v) => (v === null || v === undefined ? "" : String(v))),
+    };
+  })).sort((a, b) => a.fecha.localeCompare(b.fecha));
+}
+
+/** Texto del mail: un bloque por OP con las 10 columnas. */
+export function textoReclamo(filas, { firma = "Clínica de la Unión S.A. - Chajarí, Entre Ríos" } = {}) {
+  const bloques = filas.map((f, i) => {
+    const [ape, nom, dni, afil, nro, fecha, dias, pedido, codigos, diag] = f.valores;
+    return [
+      `${i + 1}) ${[ape, nom].filter(Boolean).join(", ")} - DNI ${dni} - Afiliado ${afil || "sin dato"}`,
+      `   OP: ${nro} - Solicitada el ${fecha || "sin fecha"}${dias !== "" ? ` (${diasTexto(Number(dias))})` : ""}`,
+      pedido && `   Qué se pidió: ${pedido}`,
+      codigos && `   Códigos: ${codigos}`,
+      diag && `   Diagnóstico: ${diag}`,
+    ].filter(Boolean).join("\n");
+  });
+  return [
+    "Estimados:",
+    "",
+    `Por medio del presente solicitamos la activación de ${filas.length === 1 ? "la siguiente orden de prestación (OP), que se encuentra pendiente" : `las siguientes ${filas.length} órdenes de prestación (OP), que se encuentran pendientes`}:`,
+    "",
+    bloques.join("\n\n"),
+    "",
+    "Adjuntamos la planilla con el detalle.",
+    "",
+    "Saludos cordiales,",
+    firma,
+  ].join("\n");
 }

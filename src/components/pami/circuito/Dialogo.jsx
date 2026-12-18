@@ -37,3 +37,29 @@ export function Campo({ label, ancho, children, grupo }) {
   const Etq = grupo ? "div" : "label";
   return <Etq className={`${s.campo} ${ancho ? s.ancho : ""}`}><span>{label}</span>{children}</Etq>;
 }
+
+/**
+ * Ventana modal sin formulario (para ver datos o envolver un formulario propio).
+ * Mismo <dialog> nativo que Dialogo: Esc o el botón cerrar llaman a onCerrar.
+ */
+export function Ventana({ titulo, subtitulo, onCerrar, ancho = false, children }) {
+  const refDialogo = useRef(null);
+  const id = useId();
+  useEffect(() => {
+    const d = refDialogo.current;
+    if (!d.open) d.showModal();
+    return () => d.close();
+  }, []);
+  return (
+    <dialog ref={refDialogo} className={`${s.dialogo} ${ancho ? s.dialogoAncho : ""}`} aria-labelledby={id} onCancel={(e) => { e.preventDefault(); onCerrar(); }}>
+      <div className={s.ventanaCabeza}>
+        <div className={s.ventanaTitulos}>
+          <h1 id={id} className={s.dialogoTitulo}>{titulo}</h1>
+          {subtitulo}
+        </div>
+        <button type="button" className={s.btn} onClick={onCerrar} aria-label="Cerrar">✕</button>
+      </div>
+      {children}
+    </dialog>
+  );
+}
