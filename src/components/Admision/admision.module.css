@@ -496,3 +496,21 @@
   .trasladoPanel { padding: 10px; }
 }
 @media (prefers-reduced-motion: reduce) { .plegableIcono { transition: none; } }
+
+/* Fila compacta de la cama ocupada: aislamiento, editar datos y HC, cada uno con su color suave (2026-12-18) */
+.accionesPac { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; }
+.accionesPac > * { min-height: 40px; }
+.accionesPac .checkGermen { align-self: stretch; }
+.accionesPac .checkGermen:not(.checkGermenOn) { background: rgb(217 70 239 / 0.08); border-color: rgb(217 70 239 / 0.4); }
+.chipEditar { background: rgb(59 130 246 / 0.1); border-color: rgb(96 165 250 / 0.45); color: #bfdbfe; }
+.chipEditar:hover { border-color: #60a5fa; }
+.accionesPac .hcBox { flex: 1 1 190px; gap: 8px; padding: 5px 6px 5px 10px; background: rgb(34 197 94 / 0.07); border-color: rgb(74 222 128 / 0.35); justify-content: center; }
+.accionesPac .hcBoxAbierto { flex-basis: 100%; padding: 10px 12px; }
+.accionesPac .hcFila { gap: 8px; }
+.accionesPac .hcIcono { color: #86efac; }
+.accionesPac .hcEtiqueta { font-size: 0.66rem; }
+.accionesPac .hcNumero { font-size: 0.95rem; line-height: 1.15; }
+.btnMini { padding: 4px 9px; font-size: 0.74rem; font-weight: 600; background: transparent; border-color: var(--cu-slate-600); color: var(--cu-slate-300); }
+@media (max-width: 640px) {
+  .accionesPac > .checkGermen, .accionesPac > .chipEditar { flex: 1 1 auto; justify-content: center; }
+}

@@ -70,16 +70,16 @@ export function HcCama({ paciente: p, tipo, onGuardar }) {
   };
 
   return (
-    <div className={s.hcBox}>
+    <div className={`${s.hcBox} ${abierto ? s.hcBoxAbierto : ""}`}>
       <div className={s.hcFila}>
-        <FileText size={18} aria-hidden className={s.hcIcono} />
+        <FileText size={16} aria-hidden className={s.hcIcono} />
         <div className={s.hcDato}>
-          <span className={s.hcEtiqueta}>Historia clínica {tipo === "UTI" ? "UTI" : "piso"}</span>
+          <span className={s.hcEtiqueta}>HC {tipo === "UTI" ? "UTI" : "piso"}</span>
           <span className={actual ? s.hcNumero : s.hcFalta}>{actual ? `N° ${actual}` : "Sin HC asignada"}</span>
         </div>
         {!abierto && (
-          <button type="button" className={`${s.btn} ${actual ? s.btnGhost : ""}`} onClick={() => setAbierto(true)}>
-            {actual ? "Corregir HC" : "Asignar HC"}
+          <button type="button" className={`${s.btn} ${s.btnMini}`} onClick={() => setAbierto(true)} title={actual ? "Corregir la HC (pide verificar y motivo)" : undefined}>
+            {actual ? "Corregir" : "Asignar"}
           </button>
         )}
       </div>

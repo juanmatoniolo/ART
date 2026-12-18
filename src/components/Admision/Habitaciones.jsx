@@ -794,16 +794,14 @@ function CamaModal({ cama, hab, ubicacion, tipo, tipoCamaDe, camas, destinos, ge
                 onListo={() => setEditandoDatos(false)} onCancelar={() => setEditandoDatos(false)} />
             )}
             {puedeOcupar && !editandoDatos && (
-              <>
+              <div className={s.accionesPac}>
                 <label className={`${s.checkGermen} ${p.germenes ? s.checkGermenOn : ""}`}>
                   <input type="checkbox" checked={p.germenes === true} onChange={cambiarGermenes} />
                   🦠 {GERMENES}
                 </label>
-                <div className={s.row}>
-                  <button type="button" className={s.btn} onClick={() => setEditandoDatos(true)}>Editar datos / cobertura</button>
-                </div>
+                <button type="button" className={`${s.btn} ${s.chipEditar}`} onClick={() => setEditandoDatos(true)}>Editar datos / cobertura</button>
                 <HcCama key={p.hc || ""} paciente={p} tipo={tipo} onGuardar={guardarHC} />
-              </>
+              </div>
             )}
           </div>
         )}
