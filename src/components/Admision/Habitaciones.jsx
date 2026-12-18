@@ -30,6 +30,7 @@ import { singleFlight } from "@/lib/singleFlight";
 import { cerrarIngreso, moverIngreso, siglaCobertura, pacienteMov, movimientoCambios, asignarHC } from "@/lib/ingresoUnico";
 import IngresoForm from "./IngresoForm";
 import EditarPacienteCama from "./EditarPacienteCama";
+import { HcCama, TrasladoCama, EgresoCama } from "./CamaAcciones";
 import Movimientos from "./Movimientos";
 import EstadisticasCamas from "./EstadisticasCamas";
 import { diasCorridos, diasPorTipo, textoDias, clavePaciente, UNION_MS } from "@/lib/diasInternacion";
@@ -609,7 +610,6 @@ function CamaModal({ cama, hab, ubicacion, tipo, tipoCamaDe, camas, destinos, ge
   const [asignando, setAsignando] = useState(false);
   const [editandoDatos, setEditandoDatos] = useState(false);
   const abierto = asignando || editandoDatos; // formulario abierto: el modal se ensancha y no se cierra al tocar afuera
-  const [destino, setDestino] = useState("");
   const hist = lista(historial).sort((a, b) => (b.hasta || 0) - (a.hasta || 0));
   const p = cama.paciente;
   // Internación completa del paciente actual (camas anteriores si vino trasladado): días de piso y UTI
@@ -635,7 +635,6 @@ function CamaModal({ cama, hab, ubicacion, tipo, tipoCamaDe, camas, destinos, ge
     }
     return { estadias: cadena, dias: diasPorTipo(cadena) };
   }, [p, historialTodo, camas, tipoCamaDe, tipo, ahoraMs]);
-  const [hc, setHc] = useState(p?.hc || "");
   // Destinos del traslado: todas las camas de UTI juntas y después las de piso por sector
   // (si el paciente está en piso, UTI va primero; si está en UTI, piso primero)
   const gruposDestino = useMemo(() => {
@@ -657,14 +656,16 @@ function CamaModal({ cama, hab, ubicacion, tipo, tipoCamaDe, camas, destinos, ge
       { ...base, tipo: "estado", estado: estadoDe(estado).label }
     );
 
-  const guardarHC = singleFlight("hab-hc", async () => {
+  const guardarHC = async ({ hc, anterior, motivo }) => {
     try {
-      const n = await asignarHC({ paciente: p, hc, usuario: quien, camaId: cama.id, cama: ubicacion, tipoHC: tipo });
-      notify.success(`HC ${n} asignada.`);
+      const n = await asignarHC({ paciente: p, hc, anterior, motivo, usuario: quien, camaId: cama.id, cama: ubicacion, tipoHC: tipo });
+      notify.success(anterior ? `HC cambiada a ${n}.` : `HC ${n} asignada.`);
+      return true;
     } catch (err) {
-      notify.error("No se pudo asignar la HC: " + (err.message || err));
+      notify.error("No se pudo guardar la HC: " + (err.message || err));
+      return false;
     }
-  });
+  };
 
   // Marcar o quitar aislamiento (queda en Movimientos). Quitar pide confirmación.
   const cambiarGermenes = singleFlight("hab-germenes", async () => {
@@ -714,10 +715,9 @@ function CamaModal({ cama, hab, ubicacion, tipo, tipoCamaDe, camas, destinos, ge
     onClose();
   });
 
-  const trasladar = singleFlight("hab-traslado", async () => {
-    const d = destinos.find((x) => x.id === destino);
+  // El paso de confirmación (desde -> hacia) está en TrasladoCama
+  const trasladar = singleFlight("hab-traslado", async (d) => {
     if (!d) return notify.warning("Elegí la cama de destino.");
-    if (!window.confirm(`¿Trasladar a ${p?.nombre} de ${hab?.nombre || ""} ${cama.nombre} a ${d.label}?`)) return;
     const hid = push(ref(db, `${ROOT}/historial/${cama.id}`)).key;
     await escribir(
       {
@@ -802,29 +802,14 @@ function CamaModal({ cama, hab, ubicacion, tipo, tipoCamaDe, camas, destinos, ge
                 <div className={s.row}>
                   <button type="button" className={s.btn} onClick={() => setEditandoDatos(true)}>Editar datos / cobertura</button>
                 </div>
-                <div className={s.row}>
-                  <input className={s.input} style={{ flex: "1 1 140px", width: "auto" }} value={hc} placeholder="N° de HC" aria-label="Número de historia clínica"
-                    onChange={(ev) => setHc(ev.target.value)} />
-                  <button type="button" className={s.btn} disabled={!hc.trim() || hc.trim() === (p.hc || "")} onClick={guardarHC}>
-                    {p.hc ? "Cambiar HC" : "Asignar HC"}
-                  </button>
-                </div>
-                <div className={s.row}>
-                  <select className={s.select} style={{ flex: "1 1 220px", width: "auto" }} value={destino} onChange={(ev) => setDestino(ev.target.value)} aria-label="Cama de destino">
-                    <option value="">Trasladar a...</option>
-                    {gruposDestino.map((g) => (
-                      <optgroup key={g.label} label={g.label}>
-                        {[...g.camas].sort((a, b) => a.corto.localeCompare(b.corto, "es", { numeric: true })).map((d) => <option key={d.id} value={d.id}>{d.corto}</option>)}
-                      </optgroup>
-                    ))}
-                  </select>
-                  <button type="button" className={s.btn} onClick={trasladar} disabled={!destino}>Trasladar</button>
-                  <button type="button" className={`${s.btn} ${s.btnDanger}`} onClick={egreso}>Dar egreso</button>
-                </div>
-                {destinos.length === 0 && <div className={s.muted}>No hay camas libres o reservadas para trasladar.</div>}
+                <HcCama key={p.hc || ""} paciente={p} tipo={tipo} onGuardar={guardarHC} />
               </>
             )}
           </div>
+        )}
+
+        {ocupada && p && !p.oculto && puedeOcupar && !editandoDatos && (
+          <TrasladoCama grupos={gruposDestino} origen={`${hab?.nombre ? `${hab.nombre} · ` : ""}${cama.nombre}`} onTrasladar={trasladar} />
         )}
 
         {puedeOcupar && !ocupada && (
@@ -890,8 +875,8 @@ function CamaModal({ cama, hab, ubicacion, tipo, tipoCamaDe, camas, destinos, ge
               </div>
             )}
 
-            <div className={s.section}>
-              <h3 className={s.sectionTitle}>Historial ({hist.length})</h3>
+            <details className={s.plegable}>
+              <summary><h3 className={s.sectionTitle}>Historial ({hist.length})</h3><ChevronDown size={16} aria-hidden className={s.plegableIcono} /></summary>
               {hist.length === 0 ? (
                 <div className={s.muted}>Sin egresos registrados.</div>
               ) : (
@@ -908,7 +893,9 @@ function CamaModal({ cama, hab, ubicacion, tipo, tipoCamaDe, camas, destinos, ge
                   ))}
                 </ul>
               )}
-            </div>
+            </details>
+
+            {ocupada && p && !p.oculto && puedeOcupar && <EgresoCama nombre={p.nombre} onEgreso={egreso} />}
           </>
         )}
       </div>

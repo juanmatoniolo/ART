@@ -431,3 +431,68 @@
 .checkGermen { display: inline-flex; align-items: center; align-self: flex-start; gap: 8px; min-height: 38px; padding: 6px 12px; border-radius: var(--cu-radius-sm); border: 1px solid var(--cu-slate-600); background: var(--cu-slate-900); font-size: 0.86rem; font-weight: 700; cursor: pointer; }
 .checkGermen input { width: 18px; height: 18px; accent-color: #d946ef; }
 .checkGermenOn { border-color: #e879f9; background: rgb(162 28 175 / 0.35); }
+
+/* ---------- Modal de cama ocupada: HC, traslado, historial y egreso (2026-12-18) ---------- */
+.btnGhost { background: transparent; border-color: var(--cu-slate-700); color: var(--cu-slate-300); font-weight: 600; }
+.btnBloque { width: 100%; justify-content: center; min-height: 42px; }
+.accionesFin { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.campo { display: flex; flex-direction: column; gap: 4px; font-size: 0.8rem; font-weight: 600; color: var(--cu-slate-300); min-width: 0; }
+.campoFila { display: flex; gap: 8px; min-width: 0; }
+.campoFila .input { flex: 1 1 auto; min-width: 0; width: auto; }
+.check { display: inline-flex; align-items: center; gap: 8px; font-size: 0.85rem; cursor: pointer; }
+.check input { width: 18px; height: 18px; accent-color: var(--cu-brand-500); }
+
+/* HC: dato fijo; corregirla abre un panel con verificación y motivo */
+.hcBox { display: flex; flex-direction: column; gap: 10px; padding: 10px 12px; border-radius: var(--cu-radius-sm); background: var(--cu-slate-900); border: 1px solid var(--cu-slate-700); }
+.hcFila { display: flex; align-items: center; gap: 10px; }
+.hcIcono { flex: none; color: var(--cu-slate-400); }
+.hcDato { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; }
+.hcEtiqueta { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--cu-slate-400); }
+.hcNumero { font-size: 1.05rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.hcFalta { font-weight: 700; color: #fbbf24; }
+.hcPanel { display: flex; flex-direction: column; gap: 10px; padding-top: 10px; border-top: 1px dashed var(--cu-slate-700); }
+.hcAdvertencia { display: flex; gap: 8px; align-items: flex-start; margin: 0; font-size: 0.82rem; color: #fcd34d; }
+.hcAdvertencia svg { flex: none; margin-top: 1px; }
+.hcAviso { margin: 0; padding: 8px 10px; border-radius: var(--cu-radius-sm); font-size: 0.82rem; border: 1px solid; }
+.hcAvisoMal { border-color: var(--cu-danger); background: rgb(239 68 68 / 0.12); color: #fca5a5; }
+.hcAvisoAtento { border-color: #f59e0b; background: rgb(245 158 11 / 0.12); color: #fcd34d; }
+.hcAvisoOk { border-color: var(--cu-success-strong); background: rgb(34 197 94 / 0.12); color: #86efac; }
+
+/* Traslado: elegir la cama en botones, ver "desde -> hacia" y confirmar */
+.trasladoPanel { display: flex; flex-direction: column; gap: 12px; padding: 12px; border-radius: var(--cu-radius-md); border: 1px solid var(--cu-slate-700); background: var(--cu-slate-900); }
+.destinos { margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.destinosTitulo { padding: 0; font-size: 0.82rem; font-weight: 700; color: var(--cu-slate-200); }
+.destinoGrupo { display: flex; flex-direction: column; gap: 6px; }
+.destinoGrupoNombre { font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--cu-slate-400); }
+.destinoGrilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 96px), 1fr)); gap: 6px; }
+.destino { position: relative; display: flex; align-items: center; justify-content: center; min-height: 40px; padding: 6px 8px; border-radius: var(--cu-radius-sm); border: 1px solid var(--cu-slate-600); background: var(--cu-slate-800); font-size: 0.85rem; font-weight: 700; text-align: center; cursor: pointer; overflow-wrap: anywhere; }
+.destino input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.destino:hover { border-color: var(--cu-brand-400); }
+.destino:has(input:focus-visible) { outline: 2px solid var(--cu-brand-400); outline-offset: 2px; }
+.destinoUti { border-style: dashed; }
+.destinoOn { background: var(--cu-brand-700); border-color: var(--cu-brand-400); border-style: solid; color: #fff; }
+.trasladoResumen { display: flex; flex-direction: column; gap: 6px; }
+.trasladoRuta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.trasladoCama { padding: 6px 10px; border-radius: var(--cu-radius-sm); background: var(--cu-slate-800); border: 1px solid var(--cu-slate-600); font-weight: 700; font-size: 0.9rem; }
+.trasladoCamaOn { border-color: var(--cu-brand-400); color: #fff; background: var(--cu-brand-700); }
+.trasladoFlecha { color: var(--cu-slate-400); }
+
+/* Historial plegado */
+.plegable { border-top: 1px solid var(--cu-slate-700); padding-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+.plegable > summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer; list-style: none; min-height: 32px; }
+.plegable > summary::-webkit-details-marker { display: none; }
+.plegable[open] > summary { margin-bottom: 8px; }
+.plegableIcono { color: var(--cu-slate-400); transition: transform 0.15s; }
+.plegable[open] .plegableIcono { transform: rotate(180deg); }
+
+/* Egreso: separado, al final */
+.zonaEgreso { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-top: 4px; padding: 12px; border-radius: var(--cu-radius-md); border: 1px solid rgb(239 68 68 / 0.45); background: rgb(239 68 68 / 0.06); }
+.zonaEgreso > div { flex: 1 1 240px; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.zonaEgreso p { margin: 0; }
+
+@media (max-width: 640px) {
+  .accionesFin > .btn, .zonaEgreso > .btn { flex: 1 1 auto; justify-content: center; min-height: 42px; }
+  .destinoGrilla { grid-template-columns: repeat(auto-fill, minmax(min(100%, 84px), 1fr)); }
+  .trasladoPanel { padding: 10px; }
+}
+@media (prefers-reduced-motion: reduce) { .plegableIcono { transition: none; } }

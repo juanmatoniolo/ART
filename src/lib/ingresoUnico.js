@@ -587,7 +587,8 @@ export function siglaCobertura(p) {
  * Asigna a mano el número de HC: en el ingreso, en la ficha del paciente (no ART),
  * en la cama si sigue internado y deja el movimiento. Todo en una sola escritura.
  */
-export async function asignarHC({ paciente, hc, usuario, camaId = null, cama = "", tipoHC = "PISO" }) {
+/** anterior y motivo (opcionales) quedan en el movimiento cuando se corrige una HC ya asignada. */
+export async function asignarHC({ paciente, hc, usuario, camaId = null, cama = "", tipoHC = "PISO", anterior = "", motivo = "" }) {
   const numero = up(hc);
   if (!numero) throw new Error("Falta el número de HC");
   const now = Date.now();
@@ -614,7 +615,7 @@ export async function asignarHC({ paciente, hc, usuario, camaId = null, cama = "
   }
   Object.assign(
     cambios,
-    movimientoCambios({ tipo: "hc", por: usuario, paciente: pacienteMov({ ...paciente, hc: numero }), camaId, cama, detalle: `HC ${numero}` })
+    movimientoCambios({ tipo: "hc", por: usuario, paciente: pacienteMov({ ...paciente, hc: numero }), camaId, cama, detalle: [anterior ? `HC ${anterior} -> ${numero}` : `HC ${numero}`, motivo && `motivo: ${motivo}`].filter(Boolean).join(" · ") })
   );
   await update(ref(db), cambios);
   return numero;
