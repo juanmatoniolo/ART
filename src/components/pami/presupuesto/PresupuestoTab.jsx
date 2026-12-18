@@ -311,11 +311,36 @@ export default function PresupuestoTab({ items, pacientesDb = [], initialPacient
 
     const total = carrito.reduce((s, c) => s + c.precio * parseNum(c.cantidad), 0) + codigos.reduce((s, c) => s + ((Number(c.monto) || 0) * parseNum(c.cantidad)), 0);
 
-    const renderPaso1 = () => (
-        <div className={styles.card}>
-            <h3 className={styles.cardTitle}>Paso 1: Datos del Paciente</h3>
+    const cambiarCant = (lista, setLista, id, delta) => setLista(lista.map((x) => (x.id === id ? { ...x, cantidad: String(Math.max(0, parseNum(x.cantidad) + delta)).replace(".", ",") } : x)));
+    const escribirCant = (lista, setLista, id, valor) => setLista(lista.map((x) => (x.id === id ? { ...x, cantidad: valor } : x)));
+    const totalCodigos = codigos.reduce((s, c) => s + ((Number(c.monto) || 0) * parseNum(c.cantidad)), 0);
+    const totalCarrito = carrito.reduce((s, c) => s + c.precio * parseNum(c.cantidad), 0);
+    const hecho = { 1: (paciente.dni || "").length >= 7, 2: codigos.length > 0, 3: carrito.length > 0, 4: false };
+    const PASOS = [
+        [1, "Paciente", paciente.nombreCompleto || (paciente.dni ? `DNI ${paciente.dni}` : "Sin cargar")],
+        [2, "Prestaciones", `${codigos.length} ${codigos.length === 1 ? "código" : "códigos"}`],
+        [3, "Medicación", `${carrito.length} ${carrito.length === 1 ? "ítem" : "ítems"} (med. y descartables)`],
+        [4, "Total", formatCurrency(total)],
+    ];
 
-            {/* 👇 LE PASAMOS LA NUEVA FUNCIÓN AL FORMULARIO 👇 */}
+    const cantidad = (item, lista, setLista) => (
+        <div className={styles.qtyGroup}>
+            <button type="button" className={styles.qtyBtn} aria-label="Restar uno" onClick={() => cambiarCant(lista, setLista, item.id, -1)}>−</button>
+            <input className={styles.qtyInput} type="text" inputMode="decimal" aria-label="Cantidad" value={item.cantidad} onChange={(e) => escribirCant(lista, setLista, item.id, e.target.value)} />
+            <button type="button" className={styles.qtyBtn} aria-label="Sumar uno" onClick={() => cambiarCant(lista, setLista, item.id, 1)}>+</button>
+        </div>
+    );
+
+    const navegar = ({ atras, adelante, textoAdelante, onAdelante }) => (
+        <div className={styles.pasoNav}>
+            {atras ? <button type="button" className={styles.btn} onClick={() => setPaso(atras)}>← Volver</button> : <span />}
+            {adelante && <button type="button" className={`${styles.btn} ${styles.btnPrimary}`} onClick={onAdelante || (() => setPaso(adelante))}>{textoAdelante} →</button>}
+        </div>
+    );
+
+    const renderPaso1 = () => (
+        <section className={styles.card}>
+            <h3 className={styles.cardTitle}><span className={styles.pasoNum}>1</span> Datos del paciente</h3>
             <PacienteFormBasico
                 key={formKey}
                 paciente={paciente}
@@ -328,58 +353,50 @@ export default function PresupuestoTab({ items, pacientesDb = [], initialPacient
             />
 
             {borradores.length > 0 && (
-                <div style={{ marginTop: "2rem" }}>
-                    <h4 className={styles.sub}>Borradores existentes</h4>
+                <div className={styles.bloque}>
+                    <div className={styles.bloqueCabeza}>
+                        <h4 className={styles.sub}>Presupuestos guardados de este paciente ({borradores.length})</h4>
+                        <button type="button" className={`${styles.btn} ${styles.btnSm}`} onClick={iniciarNuevoBorrador}>+ Empezar uno nuevo</button>
+                    </div>
                     <BorradoresList borradores={borradores.map((b) => ({ ...b, pacienteDni: paciente.dni, raw: b }))} onAbrir={cargarBorrador} onEliminar={() => { }} showPaciente={false} />
                 </div>
             )}
-            <div style={{ display: "flex", gap: "1rem", marginTop: "2rem", justifyContent: "flex-end" }}>
-                {borradores.length > 0 && <button type="button" className={styles.btn} onClick={iniciarNuevoBorrador}>+ Crear Nuevo Borrador</button>}
-                <button type="button" className={`${styles.btn} ${styles.btnPrimary}`} onClick={() => { if (!paciente.dni || paciente.dni.length < 7) return notify("Ingresá un DNI válido."); setPaso(2); }}>Ir a Prestaciones →</button>
-            </div>
-        </div>
+            {navegar({ adelante: 2, textoAdelante: "Seguir con prestaciones", onAdelante: () => { if (!paciente.dni || paciente.dni.length < 7) return notify("Ingresá un DNI válido."); setPaso(2); } })}
+        </section>
     );
 
-    // ... (Los pasos 2, 3 y 4 se mantienen exactamente igual que en tu código anterior) ...
     const renderPaso2 = () => (
-        <div className={styles.card}>
-            <h3 className={styles.cardTitle}>Paso 2: Prestaciones (Códigos)</h3>
+        <section className={styles.card}>
+            <h3 className={styles.cardTitle}><span className={styles.pasoNum}>2</span> Prestaciones (códigos)</h3>
 
-            <div style={{ marginBottom: "1.5rem", padding: "0.75rem", background: "rgba(255,255,255,0.02)", borderRadius: "8px", border: "1px solid var(--border)" }}>
-                <label style={{ display: "flex", alignItems: "center", gap: "10px", cursor: "pointer", fontSize: "0.95rem", fontWeight: "bold" }}>
-                    <input type="checkbox" checked={formCodigo.esCX} onChange={(e) => setFormCodigo({ ...formCodigo, esCX: e.target.checked })} style={{ width: "18px", height: "18px", cursor: "pointer" }} />
-                    ¿Es Cirugía (CX)? (Buscar en Nomenclador Unimedical)
-                </label>
+            <div className={styles.seg} role="group" aria-label="Dónde buscar el código">
+                <button type="button" aria-pressed={!formCodigo.esCX} onClick={() => setFormCodigo({ ...formCodigo, esCX: false })}>Práctica (Nacional / PAMI)</button>
+                <button type="button" aria-pressed={!!formCodigo.esCX} onClick={() => setFormCodigo({ ...formCodigo, esCX: true })}>Cirugía (Unimedical)</button>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 130px), 1fr))", gap: "0.5rem", alignItems: "end", marginBottom: "1.5rem" }}>
-                <label className={styles.field} style={{ position: "relative", gridColumn: "1 / -1", marginBottom: "0.5rem" }}>
-                    <span>Buscar en Nomencladores (Código o Palabra)</span>
-                    <input className={styles.input} value={busquedaCodigo} onChange={e => setBusquedaCodigo(e.target.value)} placeholder={formCodigo.esCX ? "Ej: 10.91.01 (Unimedical)..." : "Ej: 65.00.01, 'Consulta'..."} />
+            <div className={styles.codigoGrid}>
+                <label className={`${styles.field} ${styles.buscadorCodigo}`}>
+                    <span>Buscar en el nomenclador (código o palabra)</span>
+                    <input className={styles.input} value={busquedaCodigo} onChange={e => setBusquedaCodigo(e.target.value)} placeholder={formCodigo.esCX ? "Ej: 10.91.01 o rodilla" : "Ej: 42.01.01 o consulta"} />
                     {busquedaCodigo.trim().length >= 2 && (
-                        <ul style={{ position: "absolute", top: "100%", left: 0, right: 0, zIndex: 50, background: "var(--surface)", border: "1px solid var(--border)", borderRadius: "8px", listStyle: "none", padding: ".4rem", margin: ".2rem 0 0 0", boxShadow: "var(--shadow)", maxHeight: "250px", overflowY: "auto" }}>
-                            {sugerenciasCodigos.length > 0 ? (
-                                sugerenciasCodigos.map((c, idx) => (
-                                    <li key={`${c.origen}-${c.codigo}-${idx}`}>
-                                        <div onMouseDown={(e) => { e.preventDefault(); seleccionarCodigoNomenclador(c); }} style={{ padding: ".5rem", cursor: "pointer", borderBottom: "1px solid var(--border)", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px" }} onMouseEnter={(e) => e.currentTarget.style.background = "var(--surface-2)"} onMouseLeave={(e) => e.currentTarget.style.background = "transparent"}>
-                                            <div>
-                                                <span style={{ fontSize: "0.65rem", padding: "2px 4px", borderRadius: "4px", background: c.origen === "PAMI" ? "#e11d48" : c.origen === "UNIMEDICAL" ? "#8b5cf6" : "#2563eb", color: "#fff", marginRight: "8px", fontWeight: "bold" }}>
-                                                    {c.origen} {c.especialidad && `- ${c.especialidad}`}
-                                                </span>
-                                                <strong>{c.codigo}</strong> - {c.descripcion}
-                                            </div>
-                                        </div>
-                                    </li>
-                                ))
-                            ) : (<li style={{ padding: ".5rem", fontSize: ".85rem", color: "var(--muted)" }}>No se encontraron resultados.</li>)}
+                        <ul className={styles.sugerencias}>
+                            {sugerenciasCodigos.length > 0 ? sugerenciasCodigos.map((c, idx) => (
+                                <li key={`${c.origen}-${c.codigo}-${idx}`}>
+                                    <button type="button" className={styles.sugerencia} onMouseDown={(e) => { e.preventDefault(); seleccionarCodigoNomenclador(c); }}>
+                                        <span className={`${styles.origen} ${styles[`origen${c.origen}`] || ""}`}>{c.origen}{c.especialidad ? ` · ${c.especialidad}` : ""}</span>
+                                        <strong>{c.codigo}</strong>
+                                        <span className={styles.sugerenciaDesc}>{c.descripcion}</span>
+                                    </button>
+                                </li>
+                            )) : <li className={styles.sinResultados}>No se encontraron resultados.</li>}
                         </ul>
                     )}
                 </label>
 
                 <label className={styles.field}><span>Código</span><input className={styles.input} value={formCodigo.codigo} onChange={e => setFormCodigo({ ...formCodigo, codigo: e.target.value.toUpperCase() })} /></label>
-                <label className={styles.field} style={{ gridColumn: "span 2" }}><span>Descripción</span><input className={styles.input} value={formCodigo.descripcion} onChange={e => setFormCodigo({ ...formCodigo, descripcion: e.target.value.toUpperCase() })} maxLength={100} /></label>
-                <label className={styles.field}><span>Monto</span><input className={styles.input} type="number" value={formCodigo.monto} onChange={e => setFormCodigo({ ...formCodigo, monto: e.target.value })} placeholder="0.00" /></label>
-                <label className={styles.field}><span>Cant.</span><input className={styles.input} type="text" inputMode="decimal" value={formCodigo.cantidad} onChange={e => setFormCodigo({ ...formCodigo, cantidad: e.target.value })} /></label>
+                <label className={`${styles.field} ${styles.ancho2}`}><span>Descripción</span><input className={styles.input} value={formCodigo.descripcion} onChange={e => setFormCodigo({ ...formCodigo, descripcion: e.target.value.toUpperCase() })} maxLength={100} /></label>
+                <label className={styles.field}><span>Monto unitario</span><input className={styles.input} type="number" value={formCodigo.monto} onChange={e => setFormCodigo({ ...formCodigo, monto: e.target.value })} placeholder="0.00" /></label>
+                <label className={styles.field}><span>Cantidad</span><input className={styles.input} type="text" inputMode="decimal" value={formCodigo.cantidad} onChange={e => setFormCodigo({ ...formCodigo, cantidad: e.target.value })} /></label>
 
                 {formCodigo.esCX && (
                     <>
@@ -389,137 +406,119 @@ export default function PresupuestoTab({ items, pacientesDb = [], initialPacient
                         <label className={styles.field}><span>Anestesista</span><input className={styles.input} value={formCodigo.anestesista} onChange={e => setFormCodigo({ ...formCodigo, anestesista: e.target.value.toUpperCase() })} placeholder="DR. APELLIDO" /></label>
                     </>
                 )}
-
-                <button type="button" className={`${styles.btn} ${styles.btnPrimary}`} onClick={agregarCodigo} style={{ height: "42px", gridColumn: formCodigo.esCX ? "1 / -1" : "auto", marginTop: formCodigo.esCX ? "0.5rem" : "0" }}>+ Agregar</button>
+                <button type="button" className={`${styles.btn} ${styles.btnPrimary} ${styles.agregar}`} onClick={agregarCodigo}>+ Agregar código</button>
             </div>
 
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.5rem" }}>
-                <h4 style={{ margin: 0, fontSize: "0.9rem", color: "var(--muted)" }}>Códigos Agregados</h4>
-                {codigos.length > 0 && (
-                    <button type="button" className={styles.btn} style={{ color: "var(--danger)", borderColor: "transparent", padding: "0.25rem 0.5rem", minHeight: "auto", fontSize: "0.8rem" }} onClick={limpiarCodigos}>🗑️ Limpiar códigos</button>
-                )}
+            <div className={styles.bloqueCabeza}>
+                <h4 className={styles.sub}>Códigos agregados ({codigos.length})</h4>
+                {codigos.length > 0 && <button type="button" className={`${styles.btn} ${styles.btnSm} ${styles.btnQuitar}`} onClick={limpiarCodigos}>Quitar todos</button>}
             </div>
-
-            <div className={styles.cartList}>
-                {codigos.map((c) => (
-                    <div key={c.id} className={styles.cartItem} style={{ padding: "0.75rem", flexDirection: "column", alignItems: "flex-start", gap: "0.5rem" }}>
-                        <div style={{ display: "flex", justifyContent: "space-between", width: "100%", alignItems: "flex-start" }}>
-                            <div>
-                                <div className={styles.cartItemName}>{c.codigo || "PRÁCTICA"} - {c.descripcion}</div>
-                                {c.esCX && (<div style={{ fontSize: "0.75rem", color: "var(--muted)", marginTop: "4px", lineHeight: 1.4 }}><b>Cirujano:</b> {c.cirujano || "—"} | <b>Ayudantes:</b> {c.ayudante1 || "—"}, {c.ayudante2 || "—"} | <b>Anestesista:</b> {c.anestesista || "—"}</div>)}
+            {codigos.length === 0 ? <div className={styles.empty}>Todavía no agregaste códigos.</div> : (
+                <ul className={styles.items}>
+                    {codigos.map((c) => (
+                        <li key={c.id} className={styles.item}>
+                            <div className={styles.itemTexto}>
+                                <span className={styles.itemNombre}><span className={styles.codigoChip}>{c.codigo || "PRÁCTICA"}</span> {c.descripcion}</span>
+                                {c.esCX && <span className={styles.itemMeta}>Cirujano: {c.cirujano || "-"} · Ayudantes: {[c.ayudante1, c.ayudante2].filter(Boolean).join(", ") || "-"} · Anestesista: {c.anestesista || "-"}</span>}
                             </div>
-                            <strong style={{ minWidth: 80, textAlign: "right" }}>{formatCurrency((c.monto || 0) * parseNum(c.cantidad))}</strong>
-                        </div>
-                        <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap", justifyContent: "flex-end", width: "100%" }}>
-                            {!c.esCX && (<input className={styles.input} style={{ width: 150, minHeight: 32, padding: "4px", fontSize: "0.8rem" }} placeholder="Médico..." value={c.medico || ""} onChange={(e) => { setCodigos(codigos.map(x => x.id === c.id ? { ...x, medico: e.target.value.toUpperCase() } : x)); }} />)}
-                            <label style={{ fontSize: "0.75rem", color: "var(--muted)" }}>CANT:</label>
-                            <input className={styles.input} style={{ width: 60, minHeight: 32, padding: "4px", textAlign: "center" }} type="text" inputMode="decimal" value={c.cantidad} onChange={(e) => { setCodigos(codigos.map(x => x.id === c.id ? { ...x, cantidad: e.target.value } : x)); }} />
-                            <label style={{ fontSize: "0.75rem", color: "var(--muted)", marginLeft: "0.5rem" }}>MONTO:</label>
-                            <input className={styles.input} style={{ width: 90, minHeight: 32, padding: "4px", textAlign: "center" }} type="number" value={c.monto || ""} onChange={(e) => { const val = Number(e.target.value) || 0; setCodigos(codigos.map(x => x.id === c.id ? { ...x, monto: val } : x)); }} placeholder="$ 0" />
-                            <button className={styles.btn} style={{ color: "var(--danger)", borderColor: "transparent", padding: "0.25rem 0.5rem", minHeight: 32 }} onClick={() => setCodigos(codigos.filter(x => x.id !== c.id))}>🗑️</button>
-                        </div>
-                    </div>
-                ))}
-            </div>
-
-            <div style={{ display: "flex", gap: "1rem", marginTop: "2rem", justifyContent: "flex-end" }}>
-                <button type="button" className={styles.btn} onClick={() => setPaso(1)}>← Volver</button>
-                <button type="button" className={`${styles.btn} ${styles.btnPrimary}`} onClick={() => setPaso(3)}>Ir a Medicamentos →</button>
-            </div>
-        </div>
+                            <div className={styles.itemEdicion}>
+                                {!c.esCX && <label className={styles.mini}><span>Médico</span><input className={styles.input} placeholder="APELLIDO" value={c.medico || ""} onChange={(e) => setCodigos(codigos.map(x => x.id === c.id ? { ...x, medico: e.target.value.toUpperCase() } : x))} /></label>}
+                                <label className={styles.mini}><span>Cant.</span><input className={styles.input} type="text" inputMode="decimal" value={c.cantidad} onChange={(e) => escribirCant(codigos, setCodigos, c.id, e.target.value)} /></label>
+                                <label className={styles.mini}><span>Monto</span><input className={styles.input} type="number" value={c.monto || ""} placeholder="0" onChange={(e) => { const val = Number(e.target.value) || 0; setCodigos(codigos.map(x => x.id === c.id ? { ...x, monto: val } : x)); }} /></label>
+                                <strong className={styles.itemSubtotal}>{formatCurrency((c.monto || 0) * parseNum(c.cantidad))}</strong>
+                                <button type="button" className={styles.btnQuitarIcono} aria-label={`Quitar ${c.codigo}`} title="Quitar" onClick={() => setCodigos(codigos.filter(x => x.id !== c.id))}>✕</button>
+                            </div>
+                        </li>
+                    ))}
+                </ul>
+            )}
+            {navegar({ atras: 1, adelante: 3, textoAdelante: "Seguir con medicación" })}
+        </section>
     );
 
     const renderPaso3 = () => (
-        <div className={styles.card}>
-            <h3 className={styles.cardTitle}>Paso 3: Medicación y Descartables</h3>
-            <div style={{ paddingBottom: "1rem" }}>
-                <CatalogoProductos items={items} onAgregar={(item, qty) => {
-                    setCarrito(prev => {
-                        const existing = prev.find(x => x.id === `${item.categoria}:${item.key}`);
-                        if (existing) {
-                            const currentQty = parseNum(existing.cantidad);
-                            return prev.map(x => x.id === existing.id ? { ...x, cantidad: String(currentQty + qty).replace(".", ",") } : x);
-                        }
-                        return [...prev, { id: `${item.categoria}:${item.key}`, nombre: item.nombre.toUpperCase(), precio: item.precioFacturacion, cantidad: String(qty).replace(".", ",") }];
-                    });
-                }} />
-            </div>
-            <div style={{ display: "flex", gap: "1rem", marginTop: "2rem", justifyContent: "flex-end" }}>
-                <button type="button" className={styles.btn} onClick={() => setPaso(2)}>← Volver</button>
-                <button type="button" className={`${styles.btn} ${styles.btnPrimary}`} onClick={() => setPaso(4)}>Ver Total →</button>
-            </div>
-        </div>
+        <section className={styles.card}>
+            <h3 className={styles.cardTitle}><span className={styles.pasoNum}>3</span> Medicación y descartables</h3>
+            <CatalogoProductos items={items} onAgregar={(item, qty) => {
+                setCarrito(prev => {
+                    const existing = prev.find(x => x.id === `${item.categoria}:${item.key}`);
+                    if (existing) {
+                        const currentQty = parseNum(existing.cantidad);
+                        return prev.map(x => x.id === existing.id ? { ...x, cantidad: String(currentQty + qty).replace(".", ",") } : x);
+                    }
+                    return [...prev, { id: `${item.categoria}:${item.key}`, nombre: item.nombre.toUpperCase(), precio: item.precioFacturacion, cantidad: String(qty).replace(".", ",") }];
+                });
+            }} />
+            {navegar({ atras: 2, adelante: 4, textoAdelante: "Ver el total" })}
+        </section>
     );
 
     const renderPaso4 = () => (
-        <div className={styles.card}>
-            <h3 className={styles.cardTitle}>Paso 4: Total y Resumen</h3>
+        <section className={styles.card}>
+            <h3 className={styles.cardTitle}><span className={styles.pasoNum}>4</span> Total y resumen</h3>
 
-            <div className={styles.cartList}>
-                {carrito.map(c => (
-                    <div key={c.id} className={styles.cartItem}>
-                        <div><div className={styles.cartItemName}>{c.nombre}</div></div>
-                        <div className={styles.cartItemQty}>
-                            <div className={styles.qtyGroup}>
-                                <button className={styles.qtyBtn} onClick={() => { const current = parseNum(c.cantidad); setCarrito(carrito.map(x => x.id === c.id ? { ...x, cantidad: String(Math.max(0, current - 1)).replace(".", ",") } : x)); }}>−</button>
-                                <input className={styles.qtyInput} type="text" inputMode="decimal" value={c.cantidad} onChange={e => setCarrito(carrito.map(x => x.id === c.id ? { ...x, cantidad: e.target.value } : x))} />
-                                <button className={styles.qtyBtn} onClick={() => { const current = parseNum(c.cantidad); setCarrito(carrito.map(x => x.id === c.id ? { ...x, cantidad: String(current + 1).replace(".", ",") } : x)); }}>+</button>
-                            </div>
-                        </div>
-                        <div className={styles.cartItemSubtotal} style={{ textAlign: "right" }}>{formatCurrency(c.precio * parseNum(c.cantidad))}</div>
-                        <button className={styles.btn} style={{ color: "var(--danger)", borderColor: "transparent", padding: "0.25rem 0.5rem", minHeight: "32px" }} onClick={() => setCarrito(carrito.filter(x => x.id !== c.id))}>🗑️</button>
-                    </div>
-                ))}
+            {carrito.length === 0 && codigos.length === 0 && <div className={styles.empty}>No hay ítems cargados.</div>}
 
-                {codigos.map(c => (
-                    <div key={c.id} className={styles.cartItem}>
-                        <div>
-                            <div className={styles.cartItemName}>CÓDIGO: {c.codigo}</div>
-                            <div className={styles.cartItemPrice}>
-                                {c.esCX ? (<><div>{c.descripcion}</div><div style={{ fontSize: "0.75rem" }}>Cirujano: {c.cirujano} | Ayudantes: {c.ayudante1}, {c.ayudante2} | Anestesista: {c.anestesista}</div></>) : (<>{c.medico ? `DR. ${c.medico} - ` : ""}{c.descripcion}</>)}
-                            </div>
-                        </div>
-                        <div className={styles.cartItemQty}>
-                            <div className={styles.qtyGroup}>
-                                <button className={styles.qtyBtn} onClick={() => { const current = parseNum(c.cantidad); setCodigos(codigos.map(x => x.id === c.id ? { ...x, cantidad: String(Math.max(0, current - 1)).replace(".", ",") } : x)); }}>−</button>
-                                <input className={styles.qtyInput} type="text" inputMode="decimal" value={c.cantidad} onChange={e => setCodigos(codigos.map(x => x.id === c.id ? { ...x, cantidad: e.target.value } : x))} />
-                                <button className={styles.qtyBtn} onClick={() => { const current = parseNum(c.cantidad); setCodigos(codigos.map(x => x.id === c.id ? { ...x, cantidad: String(current + 1).replace(".", ",") } : x)); }}>+</button>
-                            </div>
-                        </div>
-                        <div className={styles.cartItemSubtotal} style={{ textAlign: "right" }}>{formatCurrency((c.monto || 0) * parseNum(c.cantidad))}</div>
-                        <button className={styles.btn} style={{ color: "var(--danger)", borderColor: "transparent", padding: "0.25rem 0.5rem", minHeight: "32px" }} onClick={() => setCodigos(codigos.filter(x => x.id !== c.id))}>🗑️</button>
-                    </div>
-                ))}
+            {codigos.length > 0 && (
+                <div className={styles.bloque}>
+                    <div className={styles.bloqueCabeza}><h4 className={styles.sub}>Prestaciones</h4><span className={styles.subtotal}>{formatCurrency(totalCodigos)}</span></div>
+                    <ul className={styles.items}>
+                        {codigos.map(c => (
+                            <li key={c.id} className={styles.item}>
+                                <div className={styles.itemTexto}>
+                                    <span className={styles.itemNombre}><span className={styles.codigoChip}>{c.codigo || "PRÁCTICA"}</span> {c.descripcion}</span>
+                                    {c.esCX
+                                        ? <span className={styles.itemMeta}>Cirujano: {c.cirujano || "-"} · Ayudantes: {[c.ayudante1, c.ayudante2].filter(Boolean).join(", ") || "-"} · Anestesista: {c.anestesista || "-"}</span>
+                                        : c.medico && <span className={styles.itemMeta}>DR. {c.medico}</span>}
+                                </div>
+                                <div className={styles.itemEdicion}>
+                                    {cantidad(c, codigos, setCodigos)}
+                                    <strong className={styles.itemSubtotal}>{formatCurrency((c.monto || 0) * parseNum(c.cantidad))}</strong>
+                                    <button type="button" className={styles.btnQuitarIcono} aria-label={`Quitar ${c.codigo}`} title="Quitar" onClick={() => setCodigos(codigos.filter(x => x.id !== c.id))}>✕</button>
+                                </div>
+                            </li>
+                        ))}
+                    </ul>
+                </div>
+            )}
 
-                {carrito.length === 0 && codigos.length === 0 && <div className={styles.empty}>No hay ítems cargados.</div>}
-            </div>
+            {carrito.length > 0 && (
+                <div className={styles.bloque}>
+                    <div className={styles.bloqueCabeza}><h4 className={styles.sub}>Medicación y descartables</h4><span className={styles.subtotal}>{formatCurrency(totalCarrito)}</span></div>
+                    <ul className={styles.items}>
+                        {carrito.map(c => (
+                            <li key={c.id} className={styles.item}>
+                                <div className={styles.itemTexto}>
+                                    <span className={styles.itemNombre}>{c.nombre}</span>
+                                    <span className={styles.itemMeta}>{formatCurrency(c.precio)} c/u</span>
+                                </div>
+                                <div className={styles.itemEdicion}>
+                                    {cantidad(c, carrito, setCarrito)}
+                                    <strong className={styles.itemSubtotal}>{formatCurrency(c.precio * parseNum(c.cantidad))}</strong>
+                                    <button type="button" className={styles.btnQuitarIcono} aria-label={`Quitar ${c.nombre}`} title="Quitar" onClick={() => setCarrito(carrito.filter(x => x.id !== c.id))}>✕</button>
+                                </div>
+                            </li>
+                        ))}
+                    </ul>
+                </div>
+            )}
 
             <div className={styles.cartTotalBox}>
-                <span>Total Presupuesto:</span>
-                <span style={{ color: "var(--accent)" }}>{formatCurrency(total)}</span>
+                <span>Total del presupuesto</span>
+                <span className={styles.totalValor}>{formatCurrency(total)}</span>
             </div>
 
-            <div style={{ display: "flex", gap: "1rem", marginTop: "2rem", justifyContent: "space-between", flexWrap: "wrap" }}>
-                <div style={{ display: "flex", gap: "1rem" }}>
-                    <button type="button" className={styles.btn} onClick={() => setPaso(3)}>← Volver</button>
-                </div>
-
-                <div style={{ display: "flex", gap: "1rem", flexWrap: "wrap" }}>
+            <div className={styles.pasoNav}>
+                <button type="button" className={styles.btn} onClick={() => setPaso(3)}>← Volver</button>
+                <div className={styles.accionesFinal}>
                     <button type="button" className={styles.btn} onClick={imprimir} disabled={total === 0}>🖨️ Imprimir</button>
-
                     {draftActivo?.id ? (
                         <>
-                            <button type="button" className={`${styles.btn} ${styles.btnPrimary}`} onClick={() => guardarTodo(false)} disabled={saving || total === 0}>
-                                {saving ? "Guardando..." : "Actualizar Borrador"}
-                            </button>
-                            <button type="button" className={styles.btn} onClick={() => guardarTodo(true)} disabled={saving || total === 0}>
-                                {saving ? "Guardando..." : "Guardar como Nuevo"}
-                            </button>
+                            <button type="button" className={styles.btn} onClick={() => guardarTodo(true)} disabled={saving || total === 0}>{saving ? "Guardando..." : "Guardar como nuevo"}</button>
+                            <button type="button" className={`${styles.btn} ${styles.btnPrimary}`} onClick={() => guardarTodo(false)} disabled={saving || total === 0}>{saving ? "Guardando..." : "Actualizar presupuesto"}</button>
                         </>
                     ) : (
-                        <button type="button" className={`${styles.btn} ${styles.btnPrimary}`} onClick={() => guardarTodo(false)} disabled={saving || total === 0}>
-                            {saving ? "Guardando..." : "Guardar Nuevo Borrador"}
-                        </button>
+                        <button type="button" className={`${styles.btn} ${styles.btnPrimary}`} onClick={() => guardarTodo(false)} disabled={saving || total === 0}>{saving ? "Guardando..." : "Guardar presupuesto"}</button>
                     )}
                 </div>
             </div>
@@ -527,7 +526,7 @@ export default function PresupuestoTab({ items, pacientesDb = [], initialPacient
             <div style={{ display: "none" }}>
                 <PresupuestoImprimible ref={printRef} paciente={paciente} items={carrito} codigos={codigos} total={total} oncoplan={oncoplan} nro={draftActivo?.id ? draftActivo.id.slice(-6).toUpperCase() : "NUEVO"} />
             </div>
-        </div>
+        </section>
     );
 
     if (!hasMounted) return null;
@@ -535,12 +534,31 @@ export default function PresupuestoTab({ items, pacientesDb = [], initialPacient
     return (
         <>
             {flash && <div className={styles.toast}>{flash}</div>}
-            <div className={styles.wizardNav}>
-                <div className={`${styles.wizardStep} ${paso === 1 ? styles.wizardStepActive : styles.wizardStepDone}`} onClick={() => setPaso(1)}>1. Paciente</div>
-                <div className={`${styles.wizardStep} ${paso === 2 ? styles.wizardStepActive : (paso > 2 ? styles.wizardStepDone : "")}`} onClick={() => setPaso(2)}>2. Prestaciones</div>
-                <div className={`${styles.wizardStep} ${paso === 3 ? styles.wizardStepActive : (paso > 3 ? styles.wizardStepDone : "")}`} onClick={() => setPaso(3)}>3. Med y Desc</div>
-                <div className={`${styles.wizardStep} ${paso === 4 ? styles.wizardStepActive : ""}`} onClick={() => setPaso(4)}>4. Total</div>
+
+            <div className={styles.resumenBar}>
+                <div className={styles.resumenPaciente}>
+                    <strong>{paciente.nombreCompleto || "Paciente sin cargar"}</strong>
+                    <span>{paciente.dni ? `DNI ${paciente.dni}` : "Cargá el DNI en el paso 1"}{oncoplan ? " · ONCOPLAN" : ""}{draftActivo?.id ? ` · Presupuesto N° ${draftActivo.id.slice(-6).toUpperCase()}` : " · Nuevo"}</span>
+                </div>
+                <div className={styles.resumenTotal}>
+                    <span>Total</span>
+                    <strong>{formatCurrency(total)}</strong>
+                </div>
             </div>
+
+            <ol className={styles.wizardNav} aria-label="Pasos del presupuesto">
+                {PASOS.map(([n, label, detalle]) => (
+                    <li key={n}>
+                        <button type="button" aria-current={paso === n ? "step" : undefined}
+                            className={`${styles.wizardStep} ${paso === n ? styles.wizardStepActive : hecho[n] ? styles.wizardStepDone : ""}`}
+                            onClick={() => setPaso(n)}>
+                            <span className={styles.wizardNum}>{paso !== n && hecho[n] ? "✓" : n}</span>
+                            <span className={styles.wizardTexto}><b>{label}</b><small>{detalle}</small></span>
+                        </button>
+                    </li>
+                ))}
+            </ol>
+
             <div className={styles.wizardContent}>
                 {paso === 1 && renderPaso1()}
                 {paso === 2 && renderPaso2()}
@@ -548,25 +566,8 @@ export default function PresupuestoTab({ items, pacientesDb = [], initialPacient
                 {paso === 4 && renderPaso4()}
             </div>
 
-            <div style={{ marginTop: "2.5rem", paddingTop: "1.5rem", borderTop: "1px solid var(--border)", display: "flex", justifyContent: "center", paddingBottom: "2rem" }}>
-                <button
-                    type="button"
-                    className={styles.btn}
-                    style={{
-                        color: "var(--danger)",
-                        borderColor: "var(--danger)",
-                        background: "rgba(229, 83, 75, 0.05)",
-                        padding: "0.75rem 2.5rem",
-                        fontSize: "0.95rem",
-                        fontWeight: "bold",
-                        display: "flex",
-                        alignItems: "center",
-                        gap: "8px"
-                    }}
-                    onClick={limpiarTodo}
-                >
-                    🗑️ Borrar todo y empezar de cero
-                </button>
+            <div className={styles.borrarTodo}>
+                <button type="button" className={`${styles.btn} ${styles.btnSm} ${styles.btnQuitar}`} onClick={limpiarTodo}>Borrar todo y empezar de cero</button>
             </div>
         </>
     );

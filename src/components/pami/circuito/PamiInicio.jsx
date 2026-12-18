@@ -31,6 +31,7 @@ import WhatsApp from "./WhatsApp";
 import s from "./circuito.module.css";
 
 const PacienteLinea = dynamic(() => import("./PacienteLinea"), { ssr: false });
+const Anotaciones = dynamic(() => import("@/components/pami/anotaciones/Anotaciones"), { ssr: false, loading: () => <p className={s.tenue}>Cargando…</p> });
 const ReclamoOp = dynamic(() => import("./ReclamoOp"), { ssr: false });
 const NuevoPacienteForm = dynamic(() => import("./PamiNuevoPaciente").then((m) => m.NuevoPacienteForm), { ssr: false, loading: () => <p className={s.tenue}>Cargando…</p> });
 
@@ -135,21 +136,22 @@ export default function PamiInicio({ basePath }) {
 
   if (vista !== "pacientes") {
     const claves = Object.entries(clavesData || {}).map(([id, c]) => ({ id, ...c }));
-    const titulo = { presupuestos: "Presupuestos", claves: "Mis claves", estadisticas: "Estadísticas" }[vista];
+    const titulo = { presupuestos: "Presupuestos", claves: "Mis claves", estadisticas: "Estadísticas", anotaciones: "Mis anotaciones" }[vista];
     return (
-      <div className={`${presup.wrapper} ${presup.dark}`}>
+      <div className={s.pantalla}>
         <header className={s.cabecera}>
           <button type="button" className={s.btn} onClick={() => setVista("pacientes")}>← Volver a pacientes</button>
           <h1 className={s.titulo}>{titulo}</h1>
           {vista === "presupuestos" && <Link href={ir("presupuestos")} className={`${s.btn} ${s.btnPrimario}`}>+ Presupuesto</Link>}
         </header>
-        {vista === "presupuestos" && <BorradoresList borradores={listarBorradoresGlobales(pacientes)} onAbrir={() => router.push(ir("presupuestos"))} showPaciente
+        {vista === "presupuestos" && <div className={`${presup.wrapper} ${presup.dark} ${presup.incrustado}`}><BorradoresList borradores={listarBorradoresGlobales(pacientes)} onAbrir={() => router.push(ir("presupuestos"))} showPaciente
           onEliminar={async (b) => {
             if (!confirm(`¿Eliminar el presupuesto de ${b.pacienteNombre || b.pacienteDni}? No se puede deshacer.`)) return;
             await eliminarPresupuestoPami(b.pacienteDni, b.id).catch((e) => notify.error("No se pudo eliminar: " + e.message));
-          }} />}
-        {vista === "claves" && <ClavesPami claves={claves} onSave={guardarClave} onDelete={eliminarClave} />}
-        {vista === "estadisticas" && <EstadisticasPanel pacientesDb={pacientes} />}
+          }} /></div>}
+        {vista === "anotaciones" && <Anotaciones />}
+        {vista === "claves" && <div className={`${presup.wrapper} ${presup.dark} ${presup.incrustado}`}><ClavesPami claves={claves} onSave={guardarClave} onDelete={eliminarClave} /></div>}
+        {vista === "estadisticas" && <div className={`${presup.wrapper} ${presup.dark} ${presup.incrustado}`}><EstadisticasPanel pacientesDb={pacientes} /></div>}
       </div>
     );
   }
@@ -162,6 +164,8 @@ export default function PamiInicio({ basePath }) {
         <button type="button" className={`${s.btn} ${s.btnPrimario}`} onClick={() => setAlta(true)}>+ Paciente</button>
         <button type="button" className={s.btn} onClick={excel} disabled={descargando || !loaded}>{descargando ? "Generando…" : `Descargar OP pendientes (${cuenta.pendientes})`}</button>
         <button type="button" className={`${s.btn} ${s.btnAviso}`} onClick={() => setReclamo(true)} disabled={!loaded || !cuenta.pendientes}>Reclamar OP pendientes</button>
+        <button type="button" className={s.btn} onClick={() => setVista("anotaciones")}>📝 Anotaciones</button>
+        <Link href={ir("presupuestos")} className={s.btn}>🛒 Presupuestos</Link>
         <details className={s.menu}>
           <summary className={s.btn}>Más ▾</summary>
           <div className={s.menuLista}>

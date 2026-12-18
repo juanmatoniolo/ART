@@ -1246,3 +1246,144 @@ select.input {
         margin-top: 0.5rem;
     }
 }
+
+/* ═════════════════════════════════════════════
+   REDISEÑO 2026-12-18: mismos colores y fondo que el resto de la app.
+   Va al final para ganarle a las reglas de arriba.
+   ═════════════════════════════════════════════ */
+.wrapper {
+    background-color: transparent;
+    min-height: 0;
+    max-width: 1180px;
+    padding: 1.25rem clamp(.75rem, 2vw, 1.5rem) 3rem;
+}
+.wrapper.dark {
+    --bg: transparent;
+    --surface: var(--cu-slate-850);
+    --surface-2: var(--cu-slate-800);
+    --border: var(--cu-slate-700);
+    --text: #e6edf3;
+    --muted: #a3adbb;
+    --field: var(--cu-slate-900);
+    --field-2: var(--cu-slate-900);
+    --shadow: none;
+    --shadow-sm: none;
+}
+/* Dentro de otra pantalla (inicio de PAMI): sin márgenes propios */
+.incrustado { padding: 0; max-width: none; margin: 0; }
+
+/* Cabecera */
+.headerBar { flex-direction: row; align-items: center; gap: .75rem 1rem; margin-bottom: 1rem; }
+.headerTitulo { flex: 1 1 260px; min-width: 0; }
+.headerTitulo .title { color: var(--text); font-size: 1.5rem; font-weight: 800; }
+.headerTitulo .headerHint { margin: .2rem 0 0; }
+
+/* Solapas */
+.tabs { margin: 0 0 1.25rem; border-radius: var(--cu-radius-md); grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); }
+.tab { border-radius: var(--cu-radius-sm); min-height: 52px; padding: .55rem .8rem; }
+.tabActive { background: var(--surface-2); border-color: var(--cu-brand-500); box-shadow: inset 0 -3px 0 var(--cu-brand-500); }
+.tabActive > span { color: #fff; }
+
+/* Tarjetas */
+.card { border-radius: var(--cu-radius-md); box-shadow: none; display: flex; flex-direction: column; gap: 1rem; }
+.cardTitle { margin: 0; display: flex; align-items: center; gap: .6rem; font-size: 1.1rem; }
+.pasoNum { display: inline-grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 50%; background: var(--cu-brand-600); color: #fff; font-size: .85rem; font-weight: 800; }
+.sub { margin: 0; padding: 0; border: 0; font-size: .82rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.bloque { display: flex; flex-direction: column; gap: .6rem; }
+.bloqueCabeza { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; padding-bottom: .35rem; border-bottom: 1px solid var(--border); }
+.subtotal { font-weight: 800; font-variant-numeric: tabular-nums; }
+
+/* Resumen fijo arriba: paciente y total */
+.resumenBar {
+    position: sticky; top: calc(60px + env(safe-area-inset-top) + .5rem); z-index: 20; /* debajo de la barra del AppShell */
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem;
+    margin-bottom: 1rem; padding: .7rem 1rem;
+    border: 1px solid var(--border); border-left: 4px solid var(--cu-brand-500); border-radius: var(--cu-radius-md);
+    background: color-mix(in srgb, var(--cu-slate-850) 94%, transparent);
+    backdrop-filter: blur(6px);
+}
+.resumenPaciente { display: flex; flex-direction: column; gap: .1rem; min-width: 0; }
+.resumenPaciente strong { font-size: 1rem; overflow-wrap: anywhere; }
+.resumenPaciente span { font-size: .8rem; color: var(--muted); }
+.resumenTotal { display: flex; flex-direction: column; align-items: flex-end; }
+.resumenTotal span { font-size: .7rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.resumenTotal strong { font-size: 1.35rem; font-weight: 800; color: #86efac; font-variant-numeric: tabular-nums; }
+
+/* Pasos */
+.wizardNav { list-style: none; margin: 0 0 1rem; padding: 0; overflow: visible; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: .5rem; }
+.wizardStep { width: 100%; min-width: 0; justify-content: flex-start; gap: .65rem; padding: .6rem .75rem; border-radius: var(--cu-radius-sm); text-transform: none; text-align: left; font: inherit; box-shadow: none; }
+.wizardStep:hover { border-color: var(--cu-slate-500); }
+.wizardNum { display: inline-grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 50%; border: 2px solid var(--cu-slate-600); color: var(--muted); font-weight: 800; font-size: .85rem; }
+.wizardTexto { display: flex; flex-direction: column; min-width: 0; }
+.wizardTexto b { font-size: .9rem; color: var(--text); }
+.wizardTexto small { font-size: .75rem; color: var(--muted); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wizardStepActive { background: color-mix(in srgb, var(--cu-brand-500) 14%, var(--surface)); border-color: var(--cu-brand-500); color: var(--text); }
+.wizardStepActive .wizardNum { background: var(--cu-brand-600); border-color: var(--cu-brand-600); color: #fff; }
+.wizardStepDone .wizardNum { border-color: var(--cu-brand-500); color: #86efac; }
+
+/* Botones */
+.btn { border-radius: var(--cu-radius-sm); }
+.btnPrimary { background: var(--cu-brand-600); border-color: var(--cu-brand-500); color: #fff; }
+.btnPrimary:hover:not(:disabled) { background: var(--cu-brand-500); }
+.btnQuitar { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 50%, transparent); background: transparent; }
+.btnQuitarIcono { display: inline-grid; place-items: center; width: 32px; height: 32px; flex: none; border: 1px solid transparent; border-radius: var(--cu-radius-sm); background: transparent; color: var(--muted); font: inherit; font-weight: 700; cursor: pointer; }
+.btnQuitarIcono:hover { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 50%, transparent); }
+.pasoNav { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; padding-top: .75rem; border-top: 1px solid var(--border); }
+.accionesFinal { display: flex; flex-wrap: wrap; gap: .5rem; justify-content: flex-end; }
+.borrarTodo { display: flex; justify-content: center; margin-top: 1.5rem; }
+
+/* Paso 2: buscador y formulario de códigos */
+.seg { display: inline-flex; flex-wrap: wrap; gap: 3px; padding: 3px; border: 1px solid var(--border); border-radius: var(--cu-radius-sm); background: var(--field); align-self: flex-start; }
+.seg button { padding: .45rem .85rem; border: 0; border-radius: 5px; background: transparent; color: var(--muted); font: inherit; font-size: .86rem; font-weight: 700; cursor: pointer; }
+.seg button:hover { color: var(--text); background: var(--surface-2); }
+.seg button[aria-pressed="true"] { background: var(--cu-slate-700); color: #fff; }
+.codigoGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: .6rem .75rem; align-items: end; }
+.buscadorCodigo { position: relative; grid-column: 1 / -1; }
+.ancho2 { grid-column: span 2; }
+.agregar { grid-column: 1 / -1; justify-self: end; min-width: 200px; }
+.sugerencias { position: absolute; top: 100%; left: 0; right: 0; z-index: 50; margin: .25rem 0 0; padding: .3rem; list-style: none; max-height: 300px; overflow-y: auto; background: var(--cu-slate-850); border: 1px solid var(--cu-slate-600); border-radius: var(--cu-radius-sm); box-shadow: 0 10px 30px rgba(0, 0, 0, .45); }
+.sugerencia { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .5rem; width: 100%; padding: .5rem .6rem; border: 0; border-radius: 6px; background: transparent; color: var(--text); text-align: left; font: inherit; font-size: .86rem; cursor: pointer; }
+.sugerencia:hover, .sugerencia:focus-visible { background: var(--surface-2); }
+.sugerenciaDesc { flex: 1 1 200px; min-width: 0; color: var(--text); }
+.sinResultados { padding: .5rem; font-size: .85rem; color: var(--muted); }
+.origen { padding: .05rem .45rem; border-radius: 999px; font-size: .68rem; font-weight: 800; background: #2563eb33; color: #93c5fd; }
+.origenPAMI { background: #e11d4833; color: #fda4af; }
+.origenUNIMEDICAL { background: #8b5cf633; color: #c4b5fd; }
+
+/* Listas de ítems (pasos 2 y 4) */
+.items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .5rem; }
+.item { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; padding: .7rem .85rem; border: 1px solid var(--border); border-radius: var(--cu-radius-sm); background: var(--surface-2); }
+.itemTexto { display: flex; flex-direction: column; gap: .2rem; flex: 1 1 280px; min-width: 0; }
+.itemNombre { font-weight: 700; overflow-wrap: anywhere; line-height: 1.35; }
+.itemMeta { font-size: .78rem; color: var(--muted); }
+.itemEdicion { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .5rem; margin-left: auto; }
+.itemSubtotal { min-width: 110px; text-align: right; font-variant-numeric: tabular-nums; align-self: center; }
+.codigoChip { display: inline-block; margin-right: .25rem; padding: .05rem .45rem; border-radius: 5px; background: var(--cu-slate-700); font-family: var(--font-mono), var(--font-mono-fallback); font-size: .8rem; }
+.mini { display: flex; flex-direction: column; gap: .15rem; }
+.mini > span { font-size: .68rem; font-weight: 700; text-transform: uppercase; color: var(--muted); }
+.mini .input { min-height: 34px; padding: .25rem .45rem; width: 100px; }
+.mini:first-child .input { width: 150px; }
+.qtyGroup { align-self: center; }
+
+/* Total */
+.cartTotalBox { margin-top: 0; padding: 1rem 1.1rem; border: 1px solid color-mix(in srgb, var(--cu-brand-500) 55%, transparent); border-radius: var(--cu-radius-md); background: color-mix(in srgb, var(--cu-brand-500) 10%, var(--surface)); font-size: 1.15rem; }
+.totalValor { font-size: 1.6rem; color: #86efac; font-variant-numeric: tabular-nums; }
+
+/* Campos */
+.input { background: var(--field); border-color: var(--border); }
+.field > span { font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); }
+
+@media (max-width: 640px) {
+    .ancho2 { grid-column: 1 / -1; }
+    .agregar { justify-self: stretch; }
+    .itemEdicion { width: 100%; justify-content: flex-end; }
+    .resumenTotal strong { font-size: 1.15rem; }
+    .headerBar > .btnPrimary { width: 100%; }
+    .tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .tab { min-height: 44px; padding: .4rem .3rem; align-items: center; text-align: center; }
+    .tab > span { font-size: .8rem; }
+    .tab > small { display: none; }
+    .wizardNav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .wizardStep { padding: .45rem .5rem; gap: .45rem; }
+    .wizardTexto b { font-size: .8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
