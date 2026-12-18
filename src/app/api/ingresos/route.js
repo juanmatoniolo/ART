@@ -5,7 +5,7 @@ import path from "path";
 import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
 import { paginasPorTipo } from "@/lib/formularioPaginas";
 import { generarFrente, generarDorso } from "@/lib/server/formularioInternacion";
-import { camposInternacion, textosInternacion, tipoNormalizado } from "@/lib/server/camposInternacion";
+import { camposInternacion, tipoNormalizado } from "@/lib/server/camposInternacion";
 
 export const runtime = "nodejs";
 
@@ -287,7 +287,7 @@ async function postHandler(req) {
 		const outBytes =
 			cara === "dorso"
 				? await generarDorso({ fields, paginas })
-				: await generarFrente({ fields, paginas, textos: textosInternacion(datos) });
+				: await generarFrente({ fields, paginas });
 
 		const safeName = cleanFileName(fileName || "INGRESO.pdf");
 

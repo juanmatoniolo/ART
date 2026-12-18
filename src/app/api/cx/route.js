@@ -5,7 +5,7 @@ import path from "path";
 import { PDFDocument } from "pdf-lib";
 import { PAGINAS_FORMULARIO } from "@/lib/formularioPaginas";
 import { generarFrente, generarDorso } from "@/lib/server/formularioInternacion";
-import { camposInternacion, textosInternacion } from "@/lib/server/camposInternacion";
+import { camposInternacion } from "@/lib/server/camposInternacion";
 
 export const runtime = "nodejs";
 
@@ -89,7 +89,7 @@ async function postHandler(req) {
 		const outBytes =
 			type === "Dorso"
 				? await generarDorso({ fields, paginas })
-				: await generarFrente({ fields, paginas, textos: textosInternacion(datos) });
+				: await generarFrente({ fields, paginas });
 
 		const safeName = String(fileName || `CX_${type}.pdf`).replace(
 			/[^a-zA-Z0-9._-]/g,
