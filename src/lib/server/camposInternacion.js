@@ -173,7 +173,10 @@ export function camposInternacion(d = {}) {
 export function textosInternacion(d = {}) {
   const tipo = tipoNormalizado(d.tipo);
   const diagnostico = texto(d.diagnostico);
-  const procedimiento = texto(d.procedimiento) || (tipo === "CX" ? diagnostico : "");
+  // El procedimiento solo se escribe si es distinto del diagnóstico (pedido del usuario 2026-12-18:
+  // el diagnóstico no tiene que repetirse en "3. Procedimiento quirúrgico").
+  const proc = texto(d.procedimiento);
+  const procedimiento = proc && proc !== diagnostico ? proc : "";
   const fi = d.fechaIngreso || {};
   const dia = dosDigitos(fi.dia);
   const mes = dosDigitos(fi.mes);
