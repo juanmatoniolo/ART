@@ -96,7 +96,7 @@ export function ingresosDeOtrasPantallas(p, dni, ingresos) {
 /**
  * Todo lo que pasó con el paciente, de lo más nuevo a lo más viejo, por la fecha REAL del hecho
  * (no por cuándo se cargó). Cada evento: { key, tipo, fecha (ISO), orden, titulo, texto, estado, tono, raw }.
- * Tipos: op, activacion, reclamo, cirugia, internacion, nota, presupuesto, circuito, alta.
+ * Tipos: op, activacion, reclamo, cirugia, internacion, nota, presupuesto, circuito, oncoplan, alta.
  */
 export function lineaDeTiempo(p, dni, ingresos = {}) {
   const out = [];
@@ -138,6 +138,12 @@ export function lineaDeTiempo(p, dni, ingresos = {}) {
   for (const c of lista(p?.circuito)) {
     const cierre = c.tipo === "cierre";
     poner({ key: `cir:${c.id}`, tipo: "circuito", fecha: normalizarFecha(c.at), orden: c.at, titulo: cierre ? "Circuito cerrado" : "Circuito reabierto", texto: [c.motivo, c.nota].filter(Boolean).join(" · "), detalle: c.por, raw: c });
+  }
+  if (p?.oncoplan) {
+    const pedido = Number(p["fechaSolicitudOncoplán"]) || 0;
+    if (pedido) poner({ key: "onco:pedido", tipo: "oncoplan", fecha: normalizarFecha(pedido), orden: pedido, titulo: "Pedido de alta ONCOPLAN", texto: [p.diagnosticoOncologico, p.tipoCancer].filter(Boolean).join(" · ") });
+    const hab = p.oncoplanEstado === "habilitado" ? p.oncoplanHabilitado : null;
+    if (hab?.fecha) poner({ key: "onco:habilitado", tipo: "oncoplan", fecha: normalizarFecha(hab.fecha), orden: hab.at, titulo: "ONCOPLAN habilitado por PAMI", detalle: hab.por });
   }
   if (p?.createdAt) poner({ key: "alta", tipo: "alta", fecha: normalizarFecha(p.createdAt), orden: p.createdAt, titulo: "Paciente cargado en PAMI", detalle: p.createdBy });
 

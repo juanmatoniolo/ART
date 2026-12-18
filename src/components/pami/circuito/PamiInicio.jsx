@@ -26,6 +26,8 @@ import presup from "@/components/pami/presupuesto/presupuesto.module.css";
 import Copiar from "./Copiar";
 import { ActivarDialogo } from "./Dialogos";
 import { Ventana } from "./Dialogo";
+import { estadoOnco, fechaPedidoOnco } from "@/lib/pami/oncoplan";
+import WhatsApp from "./WhatsApp";
 import s from "./circuito.module.css";
 
 const PacienteLinea = dynamic(() => import("./PacienteLinea"), { ssr: false });
@@ -56,7 +58,7 @@ function Fila({ p, href, onActivar, onVer }) {
       <div className={s.filaCabeza}>
         <button type="button" className={s.filaNombre} onClick={() => onVer(p.dni)} title="Ver la línea de tiempo">{nombreDe(p)}</button>
         {cerrado && <span className={`${s.etiqueta} ${s.neutro}`}>Cerrado</span>}
-        {p.oncoplan && <span className={`${s.etiqueta} ${s.onco}`}>ONCOPLAN</span>}
+        {p.oncoplan && <span className={`${s.etiqueta} ${s.onco}`}>{estadoOnco(p) === "habilitado" ? "ONCOPLAN" : `ONCOPLAN sin habilitar${fechaPedidoOnco(p) ? ` · pedido el ${fechaTexto(fechaPedidoOnco(p))}` : ""}`}</span>}
         {internado && <span className={`${s.etiqueta} ${s.info}`}>Internado desde {fechaTexto(internado.fechaIngreso)}</span>}
         {programadas.map((c, i) => <span key={i} className={`${s.etiqueta} ${s.info}`}>Cirugía {fechaTexto(c.fechaCirugia)}</span>)}
       </div>
@@ -78,6 +80,7 @@ function Fila({ p, href, onActivar, onVer }) {
         <Link href={href} className={`${s.btn} ${s.btnPrimario}`}>Abrir ficha</Link>
         <button type="button" className={s.btn} onClick={() => onVer(p.dni)}>Línea de tiempo</button>
         {p.estado !== "fallecido" && <Link href={`${href}?accion=op`} className={s.btn}>+ OP</Link>}
+        <WhatsApp p={p} familiar={false} />
       </div>
     </li>
   );

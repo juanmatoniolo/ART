@@ -184,3 +184,18 @@ textarea.input { resize: vertical; }
 @media (max-width: 560px) {
   .reclamoAcciones .btn, .reclamoConfirmar .btn { flex: 1 1 100%; }
 }
+
+/* ONCOPLAN en la ficha y en el modal */
+.oncoCaja { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem 1rem; margin-top: .75rem; padding: .7rem .85rem; border: 1px solid color-mix(in srgb, var(--rosa) 45%, transparent); border-left: 4px solid var(--rosa); border-radius: var(--cu-radius-sm); background: color-mix(in srgb, var(--rosa) 8%, var(--surface)); }
+.oncoOk { border-color: color-mix(in srgb, var(--verde) 45%, transparent); border-left-color: var(--verde); background: color-mix(in srgb, var(--verde) 8%, var(--surface)); }
+.oncoTexto { display: flex; flex-direction: column; gap: .15rem; min-width: 0; flex: 1 1 260px; }
+.oncoTexto strong { font-size: .95rem; }
+.oncoOk .oncoTexto strong { color: #a5dcbd; }
+.oncoTexto span { color: var(--text); font-size: .85rem; overflow-wrap: anywhere; }
+
+/* WhatsApp siempre a la vista */
+.btnWa { border-color: #25d366; background: color-mix(in srgb, #25d366 14%, var(--surface-2)); color: #b9f5cf; }
+.btnWa:hover { background: color-mix(in srgb, #25d366 24%, var(--surface-2)); }
+.btnWaSin { border-style: dashed; color: var(--muted); }
+span.btnWaSin { cursor: default; }
+.btnChico { min-height: 30px; padding: .2rem .6rem; font-size: .8rem; }

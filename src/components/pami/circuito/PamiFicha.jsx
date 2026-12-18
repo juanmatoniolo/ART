@@ -10,7 +10,7 @@ import { useLiveNode } from "@/lib/dbCache";
 import { useSession } from "@/context/SessionContext";
 import { edadTexto, fechaTexto } from "@/lib/fechas";
 import { asegurarPacientePami, dniKey, eliminarPacientePami } from "@/lib/pami";
-import { estadoDef, setOncoplanPaciente, habilitarOncoplan, puedeGenerarEventos } from "@/lib/pami/pacientes";
+import { estadoDef, puedeGenerarEventos } from "@/lib/pami/pacientes";
 import { reabrirCircuito } from "@/lib/pami/ficha";
 import { circuitoCerrado, diasOP, diasTexto, lineaDeTiempo, opsPendientes } from "@/lib/pami/circuito";
 import { useHcPorDni } from "@/components/HcBuscador/useHcPorDni";
@@ -20,6 +20,8 @@ import Evento from "./Evento";
 import OpDialogo from "./OpDialogo";
 import CamposPaciente, { aFormulario, aRegistro } from "./CamposPaciente";
 import { ActivarDialogo, CerrarDialogo, InternacionDialogo, NotaDialogo } from "./Dialogos";
+import { OncoplanCaja, OncoplanHabilitarDialogo, OncoplanPedirDialogo } from "./Oncoplan";
+import WhatsApp from "./WhatsApp";
 import s from "./circuito.module.css";
 
 const limpiarHC = (v) => String(v || "").replace(/\D/g, "").replace(/^0+/, "");
@@ -108,7 +110,6 @@ export default function PamiFicha({ basePath, dni: crudo, accion = "" }) {
   const puedeCargar = puedeGenerarEventos(p);
   const pendientes = opsPendientes(p);
   const nombre = [p.apellido, p.nombre].filter(Boolean).join(" ") || `DNI ${dni}`;
-  const tel = String(p.telefono || "").replace(/\D/g, "");
   const fam = p.familiar || {};
   const abierta = eventos.find((e) => e.tipo === "internacion" && e.estado === "activa");
   const vinculables = eventos.filter((e) => (e.tipo === "cirugia" || e.tipo === "internacion") && !e.op);
@@ -123,8 +124,6 @@ export default function PamiFicha({ basePath, dni: crudo, accion = "" }) {
 
   const corregirHC = () => correr(() => asegurarPacientePami({ dni, historiaClinica: hc.piso, historiaClinicaPiso: hc.piso, historiaClinicaUti: hc.uti }, { usuario }), "HC corregida en la ficha.");
   const reabrir = () => confirm("¿Reabrir el circuito? El paciente vuelve a Activos.") && correr(() => reabrirCircuito(dni, {}, usuario), "Circuito reabierto.");
-  const habilitar = () => confirm("¿PAMI ya habilitó el ONCOPLAN?") && correr(() => habilitarOncoplan(dni, { usuario }), "ONCOPLAN habilitado.");
-  const marcarOnco = () => confirm(p.oncoplan ? "¿Quitar la marca ONCOPLAN?" : "¿Marcar como paciente ONCOPLAN?") && correr(() => setOncoplanPaciente(dni, !p.oncoplan, { usuario }), "Listo.");
   const eliminar = () => confirm(`¿Eliminar a ${nombre} de PAMI?\nSe borran también sus OP, cirugías, internaciones y notas. Si ya terminó, conviene cerrar el circuito.`)
     && correr(async () => { await eliminarPacientePami(dni); router.push(`${basePath}/pami`); }, "Paciente eliminado.", "No se pudo eliminar");
 
@@ -144,7 +143,9 @@ export default function PamiFicha({ basePath, dni: crudo, accion = "" }) {
           <Copiar etiqueta="DNI" valor={dni} />
           <Copiar etiqueta="HC piso" valor={hc.piso} vacio={lista ? "no tiene" : "buscando…"} />
           <Copiar etiqueta="HC UTI" valor={hc.uti} vacio={lista ? "no tiene" : "buscando…"} />
+          <WhatsApp p={p} onSinTelefono={() => setDialogo({ tipo: "editar" })} />
         </div>
+        <OncoplanCaja p={p} dni={dni} usuario={usuario} correr={correr} abrir={setDialogo} />
         {distintas.length > 0 && (
           <p className={s.cartel}>
             En la ficha estaba anotada otra HC de {distintas.map(([t, , f]) => `${t} (${f})`).join(" y ")}. La de este DNI es la que se muestra arriba.{" "}
@@ -169,9 +170,7 @@ export default function PamiFicha({ basePath, dni: crudo, accion = "" }) {
             <div className={s.menuLista}>
               <button type="button" onClick={delMenu(() => setDialogo({ tipo: "editar" }))}>Corregir datos</button>
               <Link href={`${basePath}/pami/presupuestos`}>Presupuestos</Link>
-              {tel && <a href={`https://web.whatsapp.com/send?phone=${tel.startsWith("54") ? tel : `549${tel}`}`} target="_blank" rel="noopener noreferrer">WhatsApp al paciente</a>}
-              {p.oncoplan && p.oncoplanEstado !== "habilitado" && <button type="button" onClick={delMenu(habilitar)}>ONCOPLAN habilitado</button>}
-              <button type="button" onClick={delMenu(marcarOnco)}>{p.oncoplan ? "Quitar ONCOPLAN" : "Marcar ONCOPLAN"}</button>
+              {!p.oncoplan && <button type="button" onClick={delMenu(() => setDialogo({ tipo: "oncoPedir" }))}>Pedir ONCOPLAN</button>}
               <button type="button" className={s.menuPeligro} onClick={delMenu(eliminar)}>Eliminar paciente</button>
             </div>
           </details>
@@ -200,6 +199,8 @@ export default function PamiFicha({ basePath, dni: crudo, accion = "" }) {
       {dialogo?.tipo === "op" && (dialogo.op || puedeCargar) && <OpDialogo dni={dni} paciente={p} op={dialogo.op} vinculo={dialogo.vinculo} vinculables={vinculables} usuario={usuario} onCerrar={cerrarDialogo} />}
       {dialogo?.tipo === "activar" && <ActivarDialogo dni={dni} op={dialogo.op} usuario={usuario} onCerrar={cerrarDialogo} />}
       {dialogo?.tipo === "internacion" && puedeCargar && <InternacionDialogo dni={dni} paciente={p} hc={hc} hcs={{ PISO: hcPiso, UTI: hcUti }} abierta={abierta} usuario={usuario} onCerrar={cerrarDialogo} />}
+      {dialogo?.tipo === "oncoPedir" && <OncoplanPedirDialogo p={p} dni={dni} usuario={usuario} onCerrar={cerrarDialogo} />}
+      {dialogo?.tipo === "oncoHabilitar" && <OncoplanHabilitarDialogo p={p} dni={dni} usuario={usuario} onCerrar={cerrarDialogo} />}
       {dialogo?.tipo === "nota" && <NotaDialogo dni={dni} usuario={usuario} onCerrar={cerrarDialogo} />}
       {dialogo?.tipo === "cerrar" && <CerrarDialogo dni={dni} pendientes={pendientes.length} internado={!!abierta} usuario={usuario} onCerrar={cerrarDialogo} />}
       {dialogo?.tipo === "editar" && <EditarDialogo dni={dni} p={p} piso={hcPiso.hcLookup} uti={hcUti.hcLookup} hc={base} usuario={usuario} onCerrar={cerrarDialogo} />}

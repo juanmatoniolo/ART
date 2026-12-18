@@ -15,6 +15,8 @@ import Copiar from "./Copiar";
 import Evento from "./Evento";
 import { ActivarDialogo } from "./Dialogos";
 import { Ventana } from "./Dialogo";
+import { OncoplanCaja, OncoplanHabilitarDialogo, OncoplanPedirDialogo } from "./Oncoplan";
+import WhatsApp from "./WhatsApp";
 import s from "./circuito.module.css";
 
 export default function PacienteLinea({ dni, href, usuario, onCerrar }) {
@@ -22,6 +24,7 @@ export default function PacienteLinea({ dni, href, usuario, onCerrar }) {
   const { data } = useLiveNode("PAMI/pacientes");
   const { data: ingresos, loaded: ingresosListos } = useLiveNode("ingresos-pacientes");
   const [activar, setActivar] = useState(null);
+  const [onco, setOnco] = useState(null);
   const p = data?.[dni];
   const eventos = useMemo(() => (p ? lineaDeTiempo(p, dni, ingresos || {}) : []), [p, dni, ingresos]);
 
@@ -38,6 +41,7 @@ export default function PacienteLinea({ dni, href, usuario, onCerrar }) {
   };
   // Lo que necesita un formulario (cargar o corregir OP, internación, nota) se abre en la ficha
   const abrir = (d) => {
+    if (d?.tipo === "oncoPedir" || d?.tipo === "oncoHabilitar") return setOnco(d.tipo);
     if (d?.tipo === "activar") return setActivar(d.op);
     router.push(d?.tipo === "op" && !d.op ? `${href}?accion=op` : href);
   };
@@ -68,7 +72,9 @@ export default function PacienteLinea({ dni, href, usuario, onCerrar }) {
         <Copiar etiqueta="DNI" valor={dni} />
         <Copiar etiqueta="HC piso" valor={p.historiaClinicaPiso || p.historiaClinica} vacio="sin cargar" />
         <Copiar etiqueta="HC UTI" valor={p.historiaClinicaUti} vacio="sin cargar" />
+        <WhatsApp p={p} />
       </div>
+      <OncoplanCaja p={p} dni={dni} usuario={usuario} correr={correr} abrir={abrir} />
       <div className={s.acciones}>
         <Link href={href} className={`${s.btn} ${s.btnPrimario}`}>Abrir ficha completa</Link>
         {puedeCargar && <Link href={`${href}?accion=op`} className={s.btn}>+ OP</Link>}
@@ -83,6 +89,8 @@ export default function PacienteLinea({ dni, href, usuario, onCerrar }) {
         </ol>
       )}
 
+      {onco === "oncoPedir" && <OncoplanPedirDialogo p={p} dni={dni} usuario={usuario} onCerrar={() => setOnco(null)} />}
+      {onco === "oncoHabilitar" && <OncoplanHabilitarDialogo p={p} dni={dni} usuario={usuario} onCerrar={() => setOnco(null)} />}
       {activar && <ActivarDialogo dni={dni} op={activar} usuario={usuario} onCerrar={() => setActivar(null)} />}
     </Ventana>
   );

@@ -12,7 +12,7 @@ import { formatCurrency } from "@/app/farmacia/utils/farmacia";
 import Copiar from "./Copiar";
 import s from "./circuito.module.css";
 
-const ICONO = { op: "📄", activacion: "✅", reclamo: "📧", cirugia: "🔪", internacion: "🏥", nota: "📝", presupuesto: "🛒", circuito: "🔒", alta: "👤" };
+const ICONO = { op: "📄", activacion: "✅", reclamo: "📧", cirugia: "🔪", internacion: "🏥", nota: "📝", presupuesto: "🛒", circuito: "🔒", oncoplan: "🎗️", alta: "👤" };
 const ESTADO_ATENCION = { programada: ["Programada", "info"], realizada: ["Realizada", "ok"], activa: ["Internado", "info"], cerrada: ["Con egreso", "neutro"] };
 const NODO = { op: "ops", cirugia: "cirugias", internacion: "internaciones", nota: "notas" };
 
