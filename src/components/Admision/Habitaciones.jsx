@@ -421,6 +421,9 @@ export default function Habitaciones() {
           ahora={ahoraMs}
           ubicacionDe={(id) => { const c = camas.find((x) => x.id === id); return c ? ubicacion(c) : ""; }}
           habNombreDe={(id) => lista(data?.habs).find((h) => h.id === id)?.nombre || ""}
+          puedeEditar={puedeEditar}
+          puedeBorrar={canUse(roles, [])}
+          escribir={escribir}
         />
       )}
 

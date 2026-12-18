@@ -115,3 +115,60 @@
 .leyenda li { display: inline-flex; align-items: center; }
 .rankValores b { color: var(--cu-slate-100); }
 .rankFill { background: var(--cu-slate-400); }
+
+/* ---------- 2026-12-18: un solo gráfico con explicación, lista de pacientes y detalle tocable ---------- */
+.graficoHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.graficoHead .leyenda { margin: 0; }
+.explica { border-top: 1px solid var(--cu-slate-700); padding-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+.explicaResumen { margin: 0; font-size: 0.9rem; line-height: 1.5; color: var(--cu-slate-200); }
+.explicaResumen b { color: var(--cu-slate-100); }
+.cIngreso { color: #f4a271 !important; }
+.cVenian { color: #7cb7f5 !important; }
+.explicaComo > summary { cursor: pointer; font-size: 0.8rem; font-weight: 600; color: var(--cu-slate-400); width: fit-content; }
+.explicaComo ul { margin: 6px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 0.8rem; line-height: 1.45; color: var(--cu-slate-300); }
+.tocaAviso { margin: 0; font-size: 0.8rem; color: var(--cu-slate-400); }
+
+/* Ranking tocable */
+.rankBtn { appearance: none; background: none; border: 0; color: inherit; font: inherit; text-align: left; box-sizing: border-box; cursor: pointer; border-radius: 8px; padding: 4px 6px; margin: -4px -6px; width: calc(100% + 12px); }
+.rankBtn:hover { background: var(--cu-slate-800); }
+.rankBtn:focus-visible { outline: 2px solid var(--cu-brand-400); outline-offset: 1px; }
+.rankVer { color: var(--cu-slate-400); font-weight: 700; }
+
+/* Pacientes con más días */
+.pacLista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.pacLista > li + li { border-top: 1px solid color-mix(in srgb, var(--cu-slate-700) 70%, transparent); }
+.pacFila {
+  all: unset; box-sizing: border-box; width: 100%; cursor: pointer;
+  display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.6fr) auto; gap: 6px 16px; align-items: center;
+  padding: 10px 8px; border-radius: 8px;
+}
+.pacFila:hover { background: var(--cu-slate-800); }
+.pacFila:focus-visible { outline: 2px solid var(--cu-brand-400); outline-offset: -2px; }
+.pacPrin, .pacFechas { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.pacNombre { font-weight: 700; color: var(--cu-slate-100); font-size: 0.9rem; overflow-wrap: anywhere; }
+.pacSub { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 0.78rem; color: var(--cu-slate-400); font-variant-numeric: tabular-nums; }
+.cobChip { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 0.7rem; font-weight: 700; letter-spacing: 0.02em; background: var(--cu-slate-800); border: 1px solid var(--cu-slate-600); color: var(--cu-slate-200); width: fit-content; }
+.pacFechas { font-size: 0.8rem; color: var(--cu-slate-200); font-variant-numeric: tabular-nums; }
+.pacFechas small, .detEstadias small { color: var(--cu-slate-400); font-size: 0.72rem; }
+.pacFechas > span:not(.pacCamas) small { display: inline-block; min-width: 3.6em; }
+.pacCamas { color: var(--cu-slate-400); font-size: 0.76rem; overflow-wrap: anywhere; }
+.pacDias { display: flex; flex-direction: column; align-items: flex-end; text-align: right; font-size: 0.8rem; color: var(--cu-slate-400); white-space: nowrap; }
+.pacDias b { font-size: 1.5rem; line-height: 1.1; color: var(--cu-slate-100); font-variant-numeric: tabular-nums; }
+.pacDias small { font-size: 0.72rem; }
+@container (max-width: 560px) {
+  .pacFila { grid-template-columns: minmax(0, 1fr) auto; }
+  .pacFechas { grid-column: 1 / -1; grid-row: 2; }
+}
+
+/* Detalle de internaciones (modal) */
+.detLista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.detItem { border: 1px solid var(--cu-slate-700); border-radius: var(--cu-radius-md); padding: 12px; display: flex; flex-direction: column; gap: 10px; background: var(--cu-slate-900, #0f172a); }
+.detHead { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 8px 12px; }
+.detPac { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.detPac b { color: var(--cu-slate-100); overflow-wrap: anywhere; }
+.detAcciones { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.detEstadias { list-style: none; margin: 0; padding: 0 0 0 12px; border-left: 2px solid var(--cu-slate-600); display: flex; flex-direction: column; gap: 8px; }
+.detEstadias > li { display: flex; flex-direction: column; gap: 2px; font-size: 0.8rem; color: var(--cu-slate-200); font-variant-numeric: tabular-nums; }
+.detCama { font-weight: 700; color: var(--cu-slate-100); }
+.detForm { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 10px; border-top: 1px solid var(--cu-slate-700); padding-top: 10px; }
+.detFormAcc { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
