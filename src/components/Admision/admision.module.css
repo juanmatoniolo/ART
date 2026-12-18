@@ -527,3 +527,22 @@
 .resumenBarra > span { display: block; min-width: 4px; flex-shrink: 1; }
 .resumenExtra { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 8px; font-size: 0.78rem; color: var(--cu-slate-300); }
 .resumenExtra > span { display: inline-flex; align-items: center; gap: 5px; }
+
+/* Resumen de camas: casillas iguales en las dos tarjetas (2026-12-18) */
+.stats > .stat { display: flex; flex-direction: column; gap: 8px; }
+.resumenCasillas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.resumenCasilla { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 7px 9px; border-radius: var(--cu-radius-sm); background: var(--cu-slate-900); border: 1px solid var(--cu-slate-700); border-top: 3px solid var(--estado); min-width: 0; }
+.resumenCasilla b { font-size: 1.6rem; line-height: 1.05; font-weight: 800; color: var(--estado); font-variant-numeric: tabular-nums; }
+.resumenCasilla span { font-size: 0.78rem; font-weight: 700; color: var(--cu-slate-200); }
+.resumenCasilla small { font-size: 0.68rem; color: var(--cu-slate-400); line-height: 1.25; overflow-wrap: anywhere; }
+.resumenCero b { color: var(--cu-slate-500); }
+.resumenCero { border-top-color: var(--cu-slate-600); }
+.stats > .stat .resumenExtra { margin-top: auto; }
+.resumenExtra > span, .resumenExtra > .germen { min-height: 22px; }
+@media (max-width: 400px) {
+  .resumenCasilla { padding: 6px 7px; }
+  .resumenCasilla b { font-size: 1.35rem; }
+}
+.stats { grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); }
+.resumenCasilla small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.resumenCasilla span { white-space: nowrap; }

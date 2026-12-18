@@ -53,20 +53,37 @@ const GERMENES = "Aislamiento";
  * Resumen de un tipo de cama (pedido 2026-12-18: que se entienda de un vistazo cuántas hay libres,
  * ocupadas y en total): números grandes con su nombre, barra repartida por estado y extras abajo.
  */
+// Singular / plural de cada estado para el resumen
+const ESTADO_TXT = { libre: ["libre", "libres"], ocupada: ["ocupada", "ocupadas"], reservada: ["reservada", "reservadas"], limpieza: ["en limpieza", "en limpieza"], bloqueada: ["bloqueada", "bloqueadas"] };
+const txtEstado = (id, n) => ESTADO_TXT[id]?.[n === 1 ? 0 : 1] || id;
+
+/**
+ * Resumen de un tipo de cama (2026-12-18): tres casillas iguales en todas las tarjetas
+ * (libres, ocupadas, no disponibles), barra repartida por estado y extras al pie.
+ */
 function ResumenCamas({ titulo, r }) {
   const otras = ESTADOS.filter((x) => !["libre", "ocupada"].includes(x.id) && r.porEstado[x.id] > 0);
+  const noDisp = otras.reduce((a, x) => a + r.porEstado[x.id], 0);
   const total = Math.max(1, r.total);
+  const casillas = [
+    { id: "libre", n: r.libres, label: txtEstado("libre", r.libres), color: estadoDe("libre").color },
+    { id: "ocupada", n: r.ocupadas, label: txtEstado("ocupada", r.ocupadas), color: estadoDe("ocupada").color },
+    { id: "otras", n: noDisp, label: noDisp === 1 ? "otra" : "otras", color: "#94a3b8",
+      detalle: otras.map((x) => `${r.porEstado[x.id]} ${txtEstado(x.id, r.porEstado[x.id])}`).join(" · ") },
+  ];
   return (
-    <section className={s.stat} aria-label={`${titulo}: ${r.libres} libres y ${r.ocupadas} ocupadas de ${r.total}`}>
+    <section className={s.stat} aria-label={`${titulo}: ${r.libres} libres, ${r.ocupadas} ocupadas y ${noDisp} no disponibles de ${r.total}`}>
       <div className={s.resumenHead}>
         <span className={s.statLabel}>{titulo}</span>
         <span className={s.resumenTotal}><b>{r.total}</b> en total</span>
       </div>
-      <div className={s.resumenNums}>
-        <span className={s.resumenNum} style={{ "--estado": estadoDe("libre").color }}><b>{r.libres}</b>{r.libres === 1 ? "libre" : "libres"}</span>
-        <span className={s.resumenNum} style={{ "--estado": estadoDe("ocupada").color }}><b>{r.ocupadas}</b>{r.ocupadas === 1 ? "ocupada" : "ocupadas"}</span>
-        {otras.map((x) => (
-          <span key={x.id} className={`${s.resumenNum} ${s.resumenNumChico}`} style={{ "--estado": x.color }}><b>{r.porEstado[x.id]}</b>{x.label.toLowerCase()}</span>
+      <div className={s.resumenCasillas}>
+        {casillas.map((c) => (
+          <div key={c.id} className={`${s.resumenCasilla} ${c.n ? "" : s.resumenCero}`} style={{ "--estado": c.color }}>
+            <b>{c.n}</b>
+            <span>{c.label}</span>
+            {c.detalle !== undefined && <small>{c.detalle || "\u00a0"}</small>}
+          </div>
         ))}
       </div>
       <div className={s.resumenBarra} aria-hidden>
@@ -75,8 +92,8 @@ function ResumenCamas({ titulo, r }) {
         ))}
       </div>
       <div className={s.resumenExtra}>
-        <span><span className={s.o2}>O₂</span> {r.libresO2} libres con oxígeno</span>
-        {r.respiradores > 0 && <span><span className={s.resp}><Wind size={11} aria-hidden /> Resp.</span> {r.libresResp} de {r.respiradores} libres</span>}
+        <span><span className={s.o2}>O₂</span> {r.libresO2} {r.libresO2 === 1 ? "libre" : "libres"} con oxígeno</span>
+        <span><span className={s.resp}><Wind size={11} aria-hidden /> Resp.</span> {r.respiradores ? `${r.libresResp} de ${r.respiradores} ${r.libresResp === 1 ? "libre" : "libres"}` : "sin respiradores"}</span>
         {r.germenes > 0 && <MarcaGermen texto={`${r.germenes} en aislamiento`} />}
       </div>
     </section>
