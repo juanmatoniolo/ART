@@ -1,244 +1,145 @@
 'use client';
 
-import React, { useMemo, useState, useEffect, useCallback } from 'react';
+import { useCallback, useDeferredValue, useMemo, useState } from 'react';
 import Link from 'next/link';
 import useDoctors from '../hooks/useDoctors';
 import useFacturas from '../hooks/useFacturas';
-import { money, safeNum } from '../../Facturacion/utils/calculos';
-import dashStyles from './dashboard.module.css';
-import styles from '../medicos.module.css';
+import { money } from '../../Facturacion/utils/calculos';
+import { notify } from '@/lib/notify';
+import {
+  analizarFacturas, facturasDeMedico, claveDeDoctor, nombreDoctor, mesLabel, SIN_MEDICO,
+} from './datos';
+import s from './dashboard.module.css';
 
-/* ---------- helpers ---------- */
-function getLocalDateStr() {
-  const now = new Date();
-  const offset = now.getTimezoneOffset();
-  const local = new Date(now.getTime() - offset * 60 * 1000);
-  return local.toISOString().split('T')[0];
+/* ---------- fechas ---------- */
+function isoLocal(d) {
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
-
-function normTs(fact) {
-  return Number(fact.cerradoAt ?? fact.updatedAt ?? fact.createdAt) || 0;
+function rangoRapido(id) {
+  const hoy = new Date();
+  if (id === 'mes') return [isoLocal(new Date(hoy.getFullYear(), hoy.getMonth(), 1)), isoLocal(hoy)];
+  if (id === 'mesAnt') {
+    return [isoLocal(new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1)), isoLocal(new Date(hoy.getFullYear(), hoy.getMonth(), 0))];
+  }
+  if (id === 'anio') return [isoLocal(new Date(hoy.getFullYear(), 0, 1)), isoLocal(hoy)];
+  return ['', ''];
 }
+const RANGOS = [
+  { id: 'mes', label: 'Este mes' },
+  { id: 'mesAnt', label: 'Mes anterior' },
+  { id: 'anio', label: 'Este año' },
+  { id: 'todo', label: 'Todo' },
+];
 
-function formatDate(ts) {
-  if (!ts) return '—';
+function fechaCorta(ts) {
+  if (!ts) return 'Sin fecha';
   const d = new Date(Number(ts));
-  if (isNaN(d.getTime())) return '—';
-  return d.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  return Number.isNaN(d.getTime()) ? 'Sin fecha' : d.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' });
 }
+const pesos = (n) => `$ ${money(n)}`;
+const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
 
 const TABS = [
-  { id: 'resumen', label: '📊 Resumen general' },
-  { id: 'balance', label: '👨‍⚕️ Balance por médico' },
-  { id: 'directorio', label: '📋 Directorio' },
+  { id: 'resumen', label: 'Resumen' },
+  { id: 'balance', label: 'Balance por médico' },
+  { id: 'directorio', label: 'Directorio' },
 ];
 
 export default function DashboardMedicosPage() {
   const { doctors, loading: loadingDoctors } = useDoctors();
   const { facturas, loading: loadingFacturas } = useFacturas();
-  const [activeTab, setActiveTab] = useState('resumen');
 
-  const today = useMemo(() => getLocalDateStr(), []);
-  const [fechaDesde, setFechaDesde] = useState('');
-  const [fechaHasta, setFechaHasta] = useState(today);
-
-  const [selectedDoctorForBalance, setSelectedDoctorForBalance] = useState('');
+  const [tab, setTab] = useState('resumen');
+  const [rango, setRango] = useState('todo');
+  const [desde, setDesde] = useState('');
+  const [hasta, setHasta] = useState('');
+  const [estado, setEstado] = useState('todas');
+  const [medicoSel, setMedicoSel] = useState('');
 
   const loading = loadingDoctors || loadingFacturas;
 
-  /* ---------- stats globales ---------- */
-  const statsGenerales = useMemo(() => {
-    const desdeTs = fechaDesde ? new Date(fechaDesde + 'T00:00:00').getTime() : null;
-    const hastaTs = fechaHasta ? new Date(fechaHasta + 'T23:59:59.999').getTime() : null;
+  const datos = useMemo(
+    () => analizarFacturas(facturas, doctors, { desde, hasta, estado }),
+    [facturas, doctors, desde, hasta, estado],
+  );
 
-    let totalHonorarios = 0;
-    let totalGastos = 0;
-    const porMedico = new Map();
-    const porArt = new Map();
-    const porMes = new Map();
-    const practicasCount = new Map();
-    const medicosCount = new Map();
+  const elegirRango = (id) => {
+    const [d, h] = rangoRapido(id);
+    setRango(id);
+    setDesde(d);
+    setHasta(h);
+  };
 
-    Object.values(facturas || {}).forEach((f) => {
-      if (!f || typeof f !== 'object') return;
-      const ts = normTs(f);
-      if (desdeTs !== null && ts < desdeTs) return;
-      if (hastaTs !== null && ts > hastaTs) return;
+  const verBalance = useCallback((clave) => {
+    setMedicoSel(clave);
+    setTab('balance');
+    if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
 
-      const art = f.paciente?.artSeguro?.trim() || f.artNombre?.trim() || f.artSeguro?.trim() || 'Sin ART';
-      const pacienteNombre = f.nombreCompleto || f.paciente?.nombreCompleto || '—';
-
-      let factHonorarios = 0;
-      let factGastos = 0;
-
-      const procesar = (items) => {
-        if (!Array.isArray(items)) return;
-        items.forEach((it) => {
-          const honor = safeNum(it?.honorarioMedico);
-          const gasto = safeNum(it?.gastoSanatorial);
-          factHonorarios += honor;
-          factGastos += gasto;
-          totalHonorarios += honor;
-          totalGastos += gasto;
-
-          const medicoNombre = it?.prestadorNombre?.trim();
-          if (medicoNombre) {
-            if (!porMedico.has(medicoNombre)) {
-              porMedico.set(medicoNombre, {
-                honorarios: 0, gastos: 0, total: 0,
-                pacientes: new Set(),
-                arts: new Map(),
-              });
-            }
-            const m = porMedico.get(medicoNombre);
-            m.honorarios += honor;
-            m.gastos += gasto;
-            m.total += honor + gasto;
-            m.pacientes.add(pacienteNombre);
-            m.arts.set(art, (m.arts.get(art) || 0) + 1);
-
-            if (!porArt.has(art)) {
-              porArt.set(art, { totalHonorarios: 0, totalGastos: 0, count: 0 });
-            }
-            const a = porArt.get(art);
-            a.totalHonorarios += honor;
-            a.totalGastos += gasto;
-            a.count += 1;
-
-            medicosCount.set(medicoNombre, (medicosCount.get(medicoNombre) || 0) + 1);
-          }
-
-          const codigo = it?.codigo || it?.descripcion || it?.nombre || 'Sin código';
-          practicasCount.set(codigo, (practicasCount.get(codigo) || 0) + 1);
-        });
-      };
-
-      procesar(f.practicas);
-      procesar(f.cirugias);
-      procesar(f.laboratorios);
-
-      const sumarGastosSimples = (items) => {
-        if (!Array.isArray(items)) return;
-        items.forEach((it) => {
-          const gasto = safeNum(it?.gastoSanatorial ?? it?.total);
-          factGastos += gasto;
-          totalGastos += gasto;
-        });
-      };
-      sumarGastosSimples(f.medicamentos);
-      sumarGastosSimples(f.descartables);
-
-      if (ts) {
-        const d = new Date(ts);
-        if (!isNaN(d.getTime())) {
-          const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-          if (!porMes.has(key)) porMes.set(key, { honorarios: 0, gastos: 0, total: 0 });
-          const m = porMes.get(key);
-          m.honorarios += factHonorarios;
-          m.gastos += factGastos;
-          m.total += factHonorarios + factGastos;
-        }
-      }
-    });
-
-    const porMedicoArray = Array.from(porMedico.entries()).map(([nombre, data]) => {
-      const artsSorted = Array.from(data.arts.entries()).sort((a, b) => b[1] - a[1]);
-      return {
-        nombre,
-        honorarios: data.honorarios,
-        gastos: data.gastos,
-        total: data.total,
-        pacientes: data.pacientes.size,
-        artPrincipal: artsSorted[0]?.[0] || '—',
-      };
-    }).sort((a, b) => b.total - a.total);
-
-    const porArtArray = Array.from(porArt.entries())
-      .map(([art, data]) => ({ art, ...data }))
-      .sort((a, b) => b.totalHonorarios - a.totalHonorarios);
-
-    const porMesArray = Array.from(porMes.entries())
-      .map(([mes, data]) => ({ mes, ...data }))
-      .sort((a, b) => b.mes.localeCompare(a.mes));
-
-    const topPracticas = Array.from(practicasCount.entries())
-      .map(([codigo, count]) => ({ codigo, count }))
-      .sort((a, b) => b.count - a.count)
-      .slice(0, 15);
-
-    const topMedicos = Array.from(medicosCount.entries())
-      .map(([nombre, count]) => ({ nombre, count }))
-      .sort((a, b) => b.count - a.count)
-      .slice(0, 10);
-
-    return {
-      totalHonorarios,
-      totalGastos,
-      totalGeneral: totalHonorarios + totalGastos,
-      porMedico: porMedicoArray,
-      porArt: porArtArray,
-      porMes: porMesArray,
-      topPracticas,
-      topMedicos,
-      cantMedicosActivos: porMedicoArray.length,
-    };
-  }, [facturas, fechaDesde, fechaHasta]);
-
-  const handleSelectMedico = useCallback((medicoNombre) => {
-    const doctor = doctors.find(d => `${d.apellido}, ${d.nombre}` === medicoNombre);
-    if (doctor) {
-      setSelectedDoctorForBalance(doctor.id);
-      setActiveTab('balance');
-    }
-  }, [doctors]);
+  const totalEstados = datos.conteoEstado.cerrado + datos.conteoEstado.borrador;
 
   return (
-    <div className={dashStyles.container}>
-      <header className={dashStyles.header}>
-        <h1>Dashboard de médicos</h1>
-        <Link href="/admin/medicos" className={styles.btnSecondary}>← Volver al listado</Link>
+    <div className={s.wrap}>
+      <header className={s.header}>
+        <div>
+          <h1 className={s.titulo}>Dashboard de médicos</h1>
+          <p className={s.sub}>Honorarios de cada médico según las facturas ART cargadas en Facturación.</p>
+        </div>
+        <Link href="/admin/medicos" className={s.btnSec}>Volver al listado</Link>
       </header>
 
-      <div className={dashStyles.filterBar}>
-        <div className={dashStyles.filterGroup}>
-          <label>Desde</label>
-          <input type="date" className={dashStyles.dateInput} value={fechaDesde} max={fechaHasta || undefined} onChange={(e) => setFechaDesde(e.target.value)} />
+      <section className={s.filtros} aria-label="Filtros">
+        <div className={s.filtroGrupo}>
+          <span className={s.filtroLabel}>Período</span>
+          <div className={s.seg}>
+            {RANGOS.map((r) => (
+              <button key={r.id} type="button" className={rango === r.id ? s.segOn : ''} onClick={() => elegirRango(r.id)}>
+                {r.label}
+              </button>
+            ))}
+          </div>
         </div>
-        <div className={dashStyles.filterGroup}>
-          <label>Hasta</label>
-          <input type="date" className={dashStyles.dateInput} value={fechaHasta} min={fechaDesde || undefined} onChange={(e) => setFechaHasta(e.target.value)} />
+        <label className={s.filtroGrupo}>
+          <span className={s.filtroLabel}>Desde</span>
+          <input type="date" className={s.input} value={desde} max={hasta || undefined}
+            onChange={(e) => { setDesde(e.target.value); setRango(''); }} />
+        </label>
+        <label className={s.filtroGrupo}>
+          <span className={s.filtroLabel}>Hasta</span>
+          <input type="date" className={s.input} value={hasta} min={desde || undefined}
+            onChange={(e) => { setHasta(e.target.value); setRango(''); }} />
+        </label>
+        <div className={s.filtroGrupo}>
+          <span className={s.filtroLabel}>Facturas</span>
+          <div className={s.seg}>
+            <button type="button" className={estado === 'todas' ? s.segOn : ''} onClick={() => setEstado('todas')}>Todas ({totalEstados})</button>
+            <button type="button" className={estado === 'cerrado' ? s.segOn : ''} onClick={() => setEstado('cerrado')}>Cerradas ({datos.conteoEstado.cerrado})</button>
+            <button type="button" className={estado === 'borrador' ? s.segOn : ''} onClick={() => setEstado('borrador')}>Borradores ({datos.conteoEstado.borrador})</button>
+          </div>
         </div>
-        {(fechaDesde || fechaHasta) && (
-          <button className={dashStyles.clearBtn} onClick={() => { setFechaDesde(''); setFechaHasta(today); }}>
-            Limpiar fechas
-          </button>
-        )}
-      </div>
+        <p className={s.filtroNota}>
+          Se toma la fecha de cierre de la factura; en los borradores, la de la última modificación.
+        </p>
+      </section>
 
-      <div className={dashStyles.tabs}>
+      <nav className={s.tabs} aria-label="Secciones">
         {TABS.map((t) => (
-          <button key={t.id} className={`${dashStyles.tab} ${activeTab === t.id ? dashStyles.tabActive : ''}`} onClick={() => setActiveTab(t.id)}>
+          <button key={t.id} type="button" className={`${s.tab} ${tab === t.id ? s.tabOn : ''}`} onClick={() => setTab(t.id)}>
             {t.label}
           </button>
         ))}
-      </div>
+      </nav>
 
       {loading ? (
-        <div className={dashStyles.loading}>Cargando datos...</div>
+        <div className={s.vacio}>Cargando datos...</div>
       ) : (
         <>
-          {activeTab === 'resumen' && <ResumenGeneral stats={statsGenerales} onSelectMedico={handleSelectMedico} />}
-          {activeTab === 'balance' && (
-            <BalanceMedico
-              doctors={doctors}
-              facturas={facturas}
-              fechaDesde={fechaDesde}
-              fechaHasta={fechaHasta}
-              preSelectedId={selectedDoctorForBalance}
-              onClearSelection={() => setSelectedDoctorForBalance('')}
-            />
+          {tab === 'resumen' && <Resumen datos={datos} onVer={verBalance} />}
+          {tab === 'balance' && (
+            <Balance datos={datos} doctors={doctors} clave={medicoSel} setClave={setMedicoSel} desde={desde} hasta={hasta} />
           )}
-          {activeTab === 'directorio' && <DirectorioMedicos doctors={doctors} facturas={facturas} />}
+          {tab === 'directorio' && <Directorio datos={datos} doctors={doctors} onVer={verBalance} />}
         </>
       )}
     </div>
@@ -246,507 +147,430 @@ export default function DashboardMedicosPage() {
 }
 
 /* ================================================================
-   COMPONENTE: Resumen General
+   Resumen
    ================================================================ */
-function ResumenGeneral({ stats, onSelectMedico }) {
-  if (!stats) return null;
+function Kpi({ label, valor, nota, tono }) {
   return (
-    <>
-      <div className={dashStyles.kpiGrid}>
-        <div className={dashStyles.kpiCard}>
-          <span className={dashStyles.kpiLabel}>Honorarios</span>
-          <strong className={dashStyles.kpiValueBlue}>$ {money(stats.totalHonorarios)}</strong>
-        </div>
-        <div className={dashStyles.kpiCard}>
-          <span className={dashStyles.kpiLabel}>Gastos</span>
-          <strong className={dashStyles.kpiValueAmber}>$ {money(stats.totalGastos)}</strong>
-        </div>
-        <div className={dashStyles.kpiCard}>
-          <span className={dashStyles.kpiLabel}>Total</span>
-          <strong className={dashStyles.kpiValueGreen}>$ {money(stats.totalGeneral)}</strong>
-        </div>
-        <div className={dashStyles.kpiCard}>
-          <span className={dashStyles.kpiLabel}>Médicos activos</span>
-          <strong className={dashStyles.kpiValue}>{stats.cantMedicosActivos}</strong>
-        </div>
-      </div>
-
-      <div className={dashStyles.section}>
-        <h2 className={dashStyles.sectionTitle}>Honorarios por médico</h2>
-        <div className={styles.tableWrapper}>
-          <table className={`${styles.table} ${dashStyles.table}`}>
-            <thead>
-              <tr><th>Médico</th><th>Honorarios</th><th>Gastos</th><th>Total</th><th>Pacientes</th><th>ART principal</th></tr>
-            </thead>
-            <tbody>
-              {stats.porMedico.map((m) => (
-                <tr key={m.nombre} className={dashStyles.clickableRow} onClick={() => onSelectMedico(m.nombre)} title="Ver balance detallado">
-                  <td style={{ fontWeight: 500 }}>{m.nombre}</td>
-                  <td className={dashStyles.numBlue}>$ {money(m.honorarios)}</td>
-                  <td className={dashStyles.numAmber}>$ {money(m.gastos)}</td>
-                  <td className={dashStyles.numGreen}>$ {money(m.total)}</td>
-                  <td>{m.pacientes}</td>
-                  <td><span className={dashStyles.artBadge}>{m.artPrincipal}</span></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      <div className={dashStyles.section}>
-        <h2 className={dashStyles.sectionTitle}>Honorarios por ART</h2>
-        <div className={styles.tableWrapper}>
-          <table className={`${styles.table} ${dashStyles.table}`}>
-            <thead>
-              <tr><th>ART</th><th>Honorarios</th><th>Gastos</th><th>% total</th><th>Apariciones</th></tr>
-            </thead>
-            <tbody>
-              {stats.porArt.map((a) => {
-                const pct = stats.totalHonorarios ? ((a.totalHonorarios / stats.totalHonorarios) * 100).toFixed(1) : 0;
-                return (
-                  <tr key={a.art}>
-                    <td><strong>{a.art}</strong></td>
-                    <td className={dashStyles.numBlue}>$ {money(a.totalHonorarios)}</td>
-                    <td className={dashStyles.numAmber}>$ {money(a.totalGastos)}</td>
-                    <td>{pct}%</td>
-                    <td>{a.count}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      <div className={dashStyles.section}>
-        <h2 className={dashStyles.sectionTitle}>Evolución mensual</h2>
-        <div className={styles.tableWrapper}>
-          <table className={`${styles.table} ${dashStyles.table}`}>
-            <thead>
-              <tr><th>Mes</th><th>Honorarios</th><th>Gastos</th><th>Total</th></tr>
-            </thead>
-            <tbody>
-              {stats.porMes.map((m) => (
-                <tr key={m.mes}>
-                  <td><strong>{m.mes}</strong></td>
-                  <td className={dashStyles.numBlue}>$ {money(m.honorarios)}</td>
-                  <td className={dashStyles.numAmber}>$ {money(m.gastos)}</td>
-                  <td className={dashStyles.numGreen}>$ {money(m.total)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      <div className={dashStyles.grid2col}>
-        <div className={dashStyles.section}>
-          <h2 className={dashStyles.sectionTitle}>Prácticas más frecuentes</h2>
-          <div className={dashStyles.compactList}>
-            {stats.topPracticas.map((p) => (
-              <div key={p.codigo} className={dashStyles.compactItem}>
-                <span>{p.codigo}</span>
-                <strong>{p.count}</strong>
-              </div>
-            ))}
-          </div>
-        </div>
-        <div className={dashStyles.section}>
-          <h2 className={dashStyles.sectionTitle}>Médicos que más atienden</h2>
-          <div className={dashStyles.compactList}>
-            {stats.topMedicos.map((m) => (
-              <div key={m.nombre} className={dashStyles.compactItem}>
-                <span>{m.nombre}</span>
-                <strong>{m.count}</strong>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-    </>
+    <div className={s.kpi}>
+      <span className={s.kpiLabel}>{label}</span>
+      <strong className={`${s.kpiValor} ${tono ? s[tono] : ''}`}>{valor}</strong>
+      {nota && <span className={s.kpiNota}>{nota}</span>}
+    </div>
   );
 }
 
-/* ================================================================
-   COMPONENTE: Balance por médico
-   ================================================================ */
-function BalanceMedico({ doctors, facturas, fechaDesde, fechaHasta, preSelectedId, onClearSelection }) {
-  const [selectedDoctor, setSelectedDoctor] = useState(preSelectedId || '');
-  const [sortBy, setSortBy] = useState('fecha');
-  const [sortDir, setSortDir] = useState('desc');
-  const [searchSiniestro, setSearchSiniestro] = useState('');
-  const [expandedSiniestro, setExpandedSiniestro] = useState(null);
-
-  useEffect(() => {
-    if (preSelectedId) {
-      setSelectedDoctor(preSelectedId);
-      if (onClearSelection) onClearSelection();
-    }
-  }, [preSelectedId, onClearSelection]);
-
-  const doctorName = useMemo(() => {
-    if (!selectedDoctor) return '';
-    const d = doctors.find((doc) => doc.id === selectedDoctor);
-    return d ? `${d.apellido}, ${d.nombre}` : '';
-  }, [selectedDoctor, doctors]);
-
-  const siniestros = useMemo(() => {
-    if (!selectedDoctor || !doctorName) return [];
-
-    const desdeTs = fechaDesde ? new Date(fechaDesde + 'T00:00:00').getTime() : null;
-    const hastaTs = fechaHasta ? new Date(fechaHasta + 'T23:59:59.999').getTime() : null;
-
-    const results = [];
-    Object.entries(facturas).forEach(([id, fact]) => {
-      if (!fact || typeof fact !== 'object') return;
-      const ts = normTs(fact);
-      if (desdeTs && ts < desdeTs) return;
-      if (hastaTs && ts > hastaTs) return;
-
-      const matchName = (n) => n && n.trim().toLowerCase() === doctorName.trim().toLowerCase();
-      const practicasDoc = (fact.practicas || []).filter((p) => matchName(p?.prestadorNombre));
-      const cirugiasDoc = (fact.cirugias || []).filter((c) => matchName(c?.prestadorNombre));
-      const labsDoc = (fact.laboratorios || []).filter((l) => matchName(l?.prestadorNombre));
-      const allItems = [...practicasDoc, ...cirugiasDoc, ...labsDoc];
-      if (allItems.length === 0) return;
-      if (searchSiniestro && !(fact.nroSiniestro || '').includes(searchSiniestro)) return;
-
-      const honorarios = allItems.reduce((acc, it) => acc + safeNum(it?.honorarioMedico), 0);
-      const gastos = allItems.reduce((acc, it) => acc + safeNum(it?.gastoSanatorial), 0);
-
-      results.push({
-        id,
-        nroSiniestro: fact.nroSiniestro || '—',
-        paciente: fact.nombreCompleto || fact.paciente?.nombreCompleto || '—',
-        art: fact.paciente?.artSeguro || fact.artSeguro || '—',
-        fecha: ts,
-        honorarios,
-        gastos,
-        total: honorarios + gastos,
-        practicas: practicasDoc,
-        cirugias: cirugiasDoc,
-        laboratorios: labsDoc,
-      });
-    });
-
-    results.sort((a, b) => {
-      const va = sortBy === 'fecha' ? a.fecha : sortBy === 'total' ? a.total : a.nroSiniestro;
-      const vb = sortBy === 'fecha' ? b.fecha : sortBy === 'total' ? b.total : b.nroSiniestro;
-      if (typeof va === 'string') return sortDir === 'asc' ? va.localeCompare(vb) : vb.localeCompare(va);
-      return sortDir === 'asc' ? va - vb : vb - va;
-    });
-    return results;
-  }, [selectedDoctor, doctorName, facturas, fechaDesde, fechaHasta, sortBy, sortDir, searchSiniestro]);
-
-  const totales = useMemo(() => ({
-    honorarios: siniestros.reduce((a, s) => a + s.honorarios, 0),
-    gastos: siniestros.reduce((a, s) => a + s.gastos, 0),
-    total: siniestros.reduce((a, s) => a + s.total, 0),
-    siniestros: siniestros.length,
-    practicas: siniestros.reduce((a, s) => a + s.practicas.length + s.cirugias.length + s.laboratorios.length, 0),
-  }), [siniestros]);
-
-  const toggleSort = (col) => {
-    if (sortBy === col) setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
-    else { setSortBy(col); setSortDir('desc'); }
-  };
-
-  const SortIcon = ({ col }) => (
-    <span className={dashStyles.sortIcon}>
-      {sortBy !== col ? '↕' : sortDir === 'asc' ? '↑' : '↓'}
+function Barra({ valor, max }) {
+  const pct = max > 0 ? Math.max(2, Math.round((valor / max) * 100)) : 0;
+  return (
+    <span className={s.pista} aria-hidden="true">
+      <span className={s.relleno} style={{ width: `${pct}%` }} />
     </span>
   );
-
-  return (
-    <>
-      <div className={dashStyles.filterBar}>
-        <div className={dashStyles.filterGroup}>
-          <label>Médico</label>
-          <select className={dashStyles.select} value={selectedDoctor} onChange={(e) => { setSelectedDoctor(e.target.value); setExpandedSiniestro(null); }}>
-            <option value="">— Seleccionar —</option>
-            {doctors.map((d, i) => (
-              <option key={d.id} value={d.id}>{i + 1} — {d.apellido}, {d.nombre}</option>
-            ))}
-          </select>
-        </div>
-        <div className={dashStyles.filterGroup}>
-          <label>N° siniestro</label>
-          <input type="text" className={dashStyles.textInput} placeholder="Buscar..." value={searchSiniestro} onChange={(e) => setSearchSiniestro(e.target.value)} />
-        </div>
-      </div>
-
-      {!selectedDoctor ? (
-        <div className={dashStyles.emptyState}>Seleccioná un médico para ver su balance</div>
-      ) : (
-        <>
-          <div className={dashStyles.kpiGrid}>
-            <div className={dashStyles.kpiCard}>
-              <span className={dashStyles.kpiLabel}>Siniestros</span>
-              <strong className={dashStyles.kpiValue}>{totales.siniestros}</strong>
-            </div>
-            <div className={dashStyles.kpiCard}>
-              <span className={dashStyles.kpiLabel}>Prácticas</span>
-              <strong className={dashStyles.kpiValue}>{totales.practicas}</strong>
-            </div>
-            <div className={dashStyles.kpiCard}>
-              <span className={dashStyles.kpiLabel}>Honorarios</span>
-              <strong className={dashStyles.kpiValueBlue}>$ {money(totales.honorarios)}</strong>
-            </div>
-            <div className={dashStyles.kpiCard}>
-              <span className={dashStyles.kpiLabel}>Gastos</span>
-              <strong className={dashStyles.kpiValueAmber}>$ {money(totales.gastos)}</strong>
-            </div>
-            <div className={dashStyles.kpiCard}>
-              <span className={dashStyles.kpiLabel}>Total</span>
-              <strong className={dashStyles.kpiValueGreen}>$ {money(totales.total)}</strong>
-            </div>
-          </div>
-
-          <div className={dashStyles.section}>
-            <h2 className={dashStyles.sectionTitle}>
-              Participación en siniestros — {doctorName}
-              {siniestros.length > 0 && <span className={dashStyles.badge}>{siniestros.length}</span>}
-            </h2>
-            {siniestros.length === 0 ? (
-              <div className={dashStyles.emptyState}>Sin resultados</div>
-            ) : (
-              <div className={styles.tableWrapper}>
-                <table className={`${styles.table} ${dashStyles.table}`}>
-                  <thead>
-                    <tr>
-                      <th className={dashStyles.thSortable} onClick={() => toggleSort('nroSiniestro')}>N° Siniestro <SortIcon col="nroSiniestro" /></th>
-                      <th>Paciente</th>
-                      <th>ART</th>
-                      <th className={dashStyles.thSortable} onClick={() => toggleSort('fecha')}>Fecha <SortIcon col="fecha" /></th>
-                      <th>Prácticas</th>
-                      <th className={dashStyles.thSortable} onClick={() => toggleSort('total')}>Honorarios / Total <SortIcon col="total" /></th>
-                      <th style={{ width: 32 }}></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {siniestros.map((s) => (
-                      <React.Fragment key={s.id}>
-                        <tr className={`${dashStyles.siniestroRow} ${expandedSiniestro === s.id ? dashStyles.expanded : ''}`} onClick={() => setExpandedSiniestro(expandedSiniestro === s.id ? null : s.id)}>
-                          <td><span className={dashStyles.nroSiniestro}>{s.nroSiniestro}</span></td>
-                          <td>{s.paciente}</td>
-                          <td><span className={dashStyles.artBadge}>{s.art}</span></td>
-                          <td>{formatDate(s.fecha)}</td>
-                          <td><span className={dashStyles.badgePill}>{s.practicas.length + s.cirugias.length + s.laboratorios.length}</span></td>
-                          <td>
-                            <div className={dashStyles.montoCell}>
-                              <span className={dashStyles.montoHon}>Hon: $ {money(s.honorarios)}</span>
-                              <span className={dashStyles.montoTotal}>Total: $ {money(s.total)}</span>
-                            </div>
-                          </td>
-                          <td><span className={dashStyles.expandIcon}>{expandedSiniestro === s.id ? '▲' : '▼'}</span></td>
-                        </tr>
-                        {expandedSiniestro === s.id && (
-                          <tr>
-                            <td colSpan={7} className={dashStyles.detailRow}>
-                              <div className={dashStyles.detailContent}>
-                                {[{ label: 'Prácticas', items: s.practicas }, { label: 'Cirugías', items: s.cirugias }, { label: 'Laboratorios', items: s.laboratorios }]
-                                  .filter((g) => g.items.length > 0)
-                                  .map((group) => (
-                                    <div key={group.label} className={dashStyles.detailGroup}>
-                                      <h4 className={dashStyles.detailGroupTitle}>{group.label}</h4>
-                                      <table className={dashStyles.detailTable}>
-                                        <thead>
-                                          <tr><th>Código</th><th>Descripción</th><th>Rol</th><th>Cant.</th><th>Honorario</th><th>Gasto</th><th>Total</th></tr>
-                                        </thead>
-                                        <tbody>
-                                          {group.items.map((p, i) => (
-                                            <tr key={i}>
-                                              <td className={dashStyles.detailCodigo}>{p.codigo || '—'}</td>
-                                              <td>{p.descripcion || p.nombre || '—'}</td>
-                                              <td>
-                                                <span className={dashStyles.rolPill} style={{ background: rolColor(p.prestadorRol) + '22', color: rolColor(p.prestadorRol), border: `1px solid ${rolColor(p.prestadorRol)}44` }}>
-                                                  {p.prestadorRol || 'Profesional'}
-                                                </span>
-                                              </td>
-                                              <td className={dashStyles.num}>{p.cantidad ?? 1}</td>
-                                              <td className={dashStyles.num}>$ {money(p.honorarioMedico ?? 0)}</td>
-                                              <td className={dashStyles.num}>$ {money(p.gastoSanatorial ?? 0)}</td>
-                                              <td className={`${dashStyles.num} ${dashStyles.detailTotal}`}>$ {money(safeNum(p.honorarioMedico) + safeNum(p.gastoSanatorial))}</td>
-                                            </tr>
-                                          ))}
-                                        </tbody>
-                                      </table>
-                                    </div>
-                                  ))}
-                                <div className={dashStyles.detailTotales}>
-                                  <span>Honorarios: <strong>$ {money(s.honorarios)}</strong></span>
-                                  <span>Gastos: <strong>$ {money(s.gastos)}</strong></span>
-                                  <span className={dashStyles.detailTotalFinal}>Total: <strong>$ {money(s.total)}</strong></span>
-                                </div>
-                              </div>
-                            </td>
-                          </tr>
-                        )}
-                      </React.Fragment>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-        </>
-      )}
-    </>
-  );
 }
 
-/* ================================================================
-   COMPONENTE: Directorio de médicos (con totales)
-   ================================================================ */
-function DirectorioMedicos({ doctors, facturas }) {
-  const [expandedDoc, setExpandedDoc] = useState(null);
-  const [busqueda, setBusqueda] = useState('');
+function Resumen({ datos, onVer }) {
+  const { tot, medicos, porArt, porMes, practicas } = datos;
+  const conMedico = medicos.filter((m) => !m.sinMedico);
+  const sinMedico = medicos.find((m) => m.sinMedico);
+  const fueraListado = conMedico.filter((m) => !m.enListado);
+  const maxHon = conMedico[0]?.honorarios || 0;
+  const maxArt = Math.max(0, ...porArt.map((a) => a.honorarios + a.gastos));
+  const maxMes = Math.max(0, ...porMes.map((m) => m.honorarios + m.gastos));
 
-  const statsporMedico = useMemo(() => {
-    const map = new Map();
-    Object.values(facturas).forEach((fact) => {
-      if (!fact || typeof fact !== 'object') return;
-      const paciente = fact.nombreCompleto || fact.paciente?.nombreCompleto || '—';
-      const nroSiniestro = fact.nroSiniestro || '—';
-      const art = fact.paciente?.artSeguro || fact.artSeguro || '—';
-      const fecha = normTs(fact);
-      const procesarItems = (items) => {
-        (items || []).forEach((it) => {
-          const nombre = it?.prestadorNombre?.trim();
-          if (!nombre) return;
-          if (!map.has(nombre)) map.set(nombre, { honorarios: 0, gastos: 0, gastoDetalle: [] });
-          const entry = map.get(nombre);
-          entry.honorarios += safeNum(it?.honorarioMedico);
-          const gasto = safeNum(it?.gastoSanatorial);
-          if (gasto > 0) {
-            entry.gastos += gasto;
-            entry.gastoDetalle.push({
-              paciente, nroSiniestro, art, fecha,
-              codigo: it.codigo || '—',
-              descripcion: it.descripcion || it.nombre || '—',
-              monto: gasto,
-            });
-          }
-        });
-      };
-      procesarItems(fact.practicas);
-      procesarItems(fact.cirugias);
-      procesarItems(fact.laboratorios);
-    });
-    return map;
-  }, [facturas]);
-
-  const doctoresFiltrados = useMemo(() => {
-    const q = busqueda.toLowerCase();
-    return doctors.filter((d) =>
-      !q || d.apellido?.toLowerCase().includes(q) || d.nombre?.toLowerCase().includes(q) ||
-      d.matricula?.toLowerCase().includes(q) || d.especialidad?.toLowerCase().includes(q)
-    );
-  }, [doctors, busqueda]);
+  if (tot.facturas === 0) {
+    return <div className={s.vacio}>No hay facturas en este período. Probá con otro rango de fechas o con “Todo”.</div>;
+  }
 
   return (
-    <div className={dashStyles.section}>
-      <div className={dashStyles.sectionHeader}>
-        <h2 className={dashStyles.sectionTitle}>Directorio de médicos</h2>
-        <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
-          <input type="text" className={dashStyles.textInput} placeholder="Buscar médico..." value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
-          <Link href="/admin/medicos/nuevo" className={styles.btnPrimary} style={{ whiteSpace: 'nowrap' }}>+ Nuevo médico</Link>
-        </div>
+    <div className={s.col}>
+      <div className={s.kpis}>
+        <Kpi label="Honorarios médicos" valor={pesos(tot.honorarios)} tono="azul" nota={plural(tot.facturas, 'factura', 'facturas')} />
+        <Kpi label="Gastos sanatoriales" valor={pesos(tot.gastos)} tono="ambar" nota="Incluye medicación y descartables" />
+        <Kpi label="Total facturado" valor={pesos(tot.total)} tono="verde" />
+        <Kpi label="Médicos con honorarios" valor={conMedico.length} nota={fueraListado.length ? `${fueraListado.length} no están en el listado` : 'Todos están en el listado'} />
       </div>
-      <div className={styles.tableWrapper}>
-        <table className={`${styles.table} ${dashStyles.table}`}>
-          <thead>
-            <tr>
-              <th>#</th>
-              <th>Apellido y nombre</th>
-              <th>Matrícula</th>
-              <th>Especialidad</th>
-              <th>Teléfono</th>
-              <th>Honorarios totales</th>
-              <th>Gastos sanatoriales</th>
-              <th>Total</th>
-              <th style={{ width: 80 }}>Acciones</th>
-            </tr>
-          </thead>
-          <tbody>
-            {doctoresFiltrados.map((doc, i) => {
-              const nombre = `${doc.apellido}, ${doc.nombre}`;
-              const stats = statsporMedico.get(nombre) || { honorarios: 0, gastos: 0, gastoDetalle: [] };
-              const waLink = doc.telefono ? `https://wa.me/${doc.telefono.replace(/[\s-]/g, '')}` : null;
-              const isExp = expandedDoc === doc.id;
-              return (
-                <React.Fragment key={doc.id}>
-                  <tr className={`${dashStyles.siniestroRow} ${isExp ? dashStyles.expanded : ''}`} onClick={() => setExpandedDoc(isExp ? null : doc.id)}>
-                    <td><span className={dashStyles.nroSiniestro}>{doc.numero ?? i + 1}</span></td>
-                    <td style={{ fontWeight: 500 }}>{doc.apellido}, {doc.nombre}</td>
-                    <td><span className={dashStyles.artBadge}>{doc.matricula || '—'}</span></td>
-                    <td style={{ color: '#94a3b8', fontSize: '0.9rem' }}>{doc.especialidad || '—'}</td>
-                    <td>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                        <span style={{ fontSize: '0.9rem' }}>{doc.telefono || '—'}</span>
-                        {waLink && <a href={waLink} target="_blank" rel="noopener noreferrer" className={dashStyles.waBadge} onClick={(e) => e.stopPropagation()} title="Enviar WhatsApp">WA</a>}
-                      </div>
-                    </td>
-                    <td className={dashStyles.numBlue}>$ {money(stats.honorarios)}</td>
-                    <td className={dashStyles.numAmber}>$ {money(stats.gastos)}{stats.gastoDetalle.length > 0 && <span className={dashStyles.gastoCount}>{stats.gastoDetalle.length}</span>}</td>
-                    <td className={dashStyles.numGreen}>$ {money(stats.honorarios + stats.gastos)}</td>
-                    <td onClick={(e) => e.stopPropagation()}>
-                      <Link href={`/admin/medicos/${doc.id}`} className={styles.btnEdit} title="Editar">✏️</Link>
-                    </td>
-                  </tr>
-                  {isExp && stats.gastoDetalle.length > 0 && (
-                    <tr>
-                      <td colSpan={9} className={dashStyles.detailRow}>
-                        <div className={dashStyles.detailContent}>
-                          <h4 className={dashStyles.detailGroupTitle}>Gastos sanatoriales — {doc.apellido}, {doc.nombre}</h4>
-                          <table className={dashStyles.detailTable}>
-                            <thead>
-                              <tr><th>Paciente</th><th>N° Siniestro</th><th>ART</th><th>Fecha</th><th>Código</th><th>Descripción</th><th>Monto</th></tr>
-                            </thead>
-                            <tbody>
-                              {stats.gastoDetalle.sort((a, b) => b.fecha - a.fecha).map((g, gi) => (
-                                <tr key={gi}>
-                                  <td>{g.paciente}</td>
-                                  <td className={dashStyles.detailCodigo}>{g.nroSiniestro}</td>
-                                  <td><span className={dashStyles.artBadge}>{g.art}</span></td>
-                                  <td>{formatDate(g.fecha)}</td>
-                                  <td className={dashStyles.detailCodigo}>{g.codigo}</td>
-                                  <td>{g.descripcion}</td>
-                                  <td className={`${dashStyles.num} ${dashStyles.detailTotal}`}>$ {money(g.monto)}</td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                          <div className={dashStyles.detailTotales}>
-                            <span className={dashStyles.detailTotalFinal}>Total gastos: <strong>$ {money(stats.gastos)}</strong></span>
-                          </div>
-                        </div>
-                      </td>
-                    </tr>
-                  )}
-                  {isExp && stats.gastoDetalle.length === 0 && (
-                    <tr>
-                      <td colSpan={9} style={{ background: '#0f172a', padding: '1rem 1.5rem', color: '#64748b', fontStyle: 'italic', fontSize: '0.9rem' }}>
-                        Sin gastos sanatoriales registrados
-                      </td>
-                    </tr>
-                  )}
-                </React.Fragment>
-              );
-            })}
-          </tbody>
-        </table>
+
+      {sinMedico && (
+        <button type="button" className={s.aviso} onClick={() => onVer(SIN_MEDICO)}>
+          <strong>{pesos(tot.honorariosSinMedico)} en honorarios sin médico asignado</strong>
+          <span>{plural(tot.itemsSinMedico, 'renglón', 'renglones')} en {plural(sinMedico.facturas, 'factura', 'facturas')}. Tocá para ver cuáles y corregirlas en Facturación.</span>
+        </button>
+      )}
+
+      <section className={s.panel}>
+        <h2 className={s.panelTitulo}>Honorarios por médico</h2>
+        <p className={s.panelNota}>Tocá un médico para ver su balance con cada factura y práctica.</p>
+        {conMedico.length === 0 ? (
+          <div className={s.vacioChico}>Ninguna práctica del período tiene médico asignado.</div>
+        ) : (
+          <ul className={s.ranking}>
+            {conMedico.map((m) => (
+              <li key={m.clave}>
+                <button type="button" className={s.rankFila} onClick={() => onVer(m.clave)}>
+                  <span className={s.rankNombre}>
+                    {m.nombre}
+                    {!m.enListado && <span className={s.tagAviso}>No está en el listado</span>}
+                  </span>
+                  <span className={s.rankMeta}>
+                    {plural(m.items, 'práctica', 'prácticas')} · {plural(m.pacientes, 'paciente', 'pacientes')} · {m.arts[0]?.art || 'Sin ART'}
+                  </span>
+                  <Barra valor={m.honorarios} max={maxHon} />
+                  <span className={s.rankValor}>{pesos(m.honorarios)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <div className={s.grid2}>
+        <section className={s.panel}>
+          <h2 className={s.panelTitulo}>Por ART</h2>
+          <p className={s.panelNota}>Total de las facturas: honorarios + gastos.</p>
+          <ul className={s.ranking}>
+            {porArt.map((a) => (
+              <li key={a.art} className={s.rankFilaFija}>
+                <span className={s.rankNombre}>{a.art}</span>
+                <span className={s.rankMeta}>
+                  {plural(a.facturas, 'factura', 'facturas')} · Hon. {pesos(a.honorarios)} · Gastos {pesos(a.gastos)}
+                </span>
+                <Barra valor={a.honorarios + a.gastos} max={maxArt} />
+                <span className={s.rankValor}>{pesos(a.honorarios + a.gastos)}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section className={s.panel}>
+          <h2 className={s.panelTitulo}>Por mes</h2>
+          <p className={s.panelNota}>Del más reciente al más viejo.</p>
+          <ul className={s.ranking}>
+            {porMes.map((m) => (
+              <li key={m.mes} className={s.rankFilaFija}>
+                <span className={s.rankNombre}>{mesLabel(m.mes)}</span>
+                <span className={s.rankMeta}>
+                  {plural(m.facturas, 'factura', 'facturas')} · Hon. {pesos(m.honorarios)} · Gastos {pesos(m.gastos)}
+                </span>
+                <Barra valor={m.honorarios + m.gastos} max={maxMes} />
+                <span className={s.rankValor}>{pesos(m.honorarios + m.gastos)}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
       </div>
+
+      <section className={s.panel}>
+        <h2 className={s.panelTitulo}>Prácticas más facturadas</h2>
+        <p className={s.panelNota}>Cantidad de veces que aparece cada código (prácticas, cirugías y laboratorios).</p>
+        <ol className={s.practicas}>
+          {practicas.map((p) => (
+            <li key={`${p.codigo}|${p.descripcion}`} className={s.practica}>
+              {p.codigo && <span className={s.codigo}>{p.codigo}</span>}
+              <span className={s.practicaDesc}>{p.descripcion || 'Sin descripción'}</span>
+              <span className={s.practicaVeces}>{plural(p.veces, 'vez', 'veces')}</span>
+            </li>
+          ))}
+        </ol>
+      </section>
     </div>
   );
 }
 
-function rolColor(rol) {
-  const colors = {
-    Cirujano: '#185FA5', Ayudante: '#0F6E56', 'Ayudante 2': '#3B6D11',
-    Anestesista: '#854F0B', 'Bioquímico/a': '#993C1D', Profesional: '#534AB7'
+/* ================================================================
+   Balance por médico
+   ================================================================ */
+const ORDENES = [
+  { id: 'fechaDesc', label: 'Más recientes primero' },
+  { id: 'fechaAsc', label: 'Más viejas primero' },
+  { id: 'honDesc', label: 'Mayor honorario primero' },
+];
+
+function Balance({ datos, doctors, clave, setClave, desde, hasta }) {
+  const [buscar, setBuscar] = useState('');
+  const [orden, setOrden] = useState('fechaDesc');
+  const q = useDeferredValue(buscar.trim().toLowerCase());
+
+  const porClave = useMemo(() => new Map(datos.medicos.map((m) => [m.clave, m])), [datos.medicos]);
+  const conHonorarios = datos.medicos.filter((m) => !m.sinMedico);
+  const sinHonorarios = useMemo(
+    () => doctors.filter((d) => !porClave.has(claveDeDoctor(d))),
+    [doctors, porClave],
+  );
+
+  const medico = porClave.get(clave) || null;
+  const doctorSinDatos = !medico && clave ? doctors.find((d) => claveDeDoctor(d) === clave) : null;
+
+  const facturas = useMemo(() => {
+    if (!clave) return [];
+    const lista = facturasDeMedico(datos.lineas, clave).filter((f) => !q
+      || f.paciente.toLowerCase().includes(q)
+      || f.dni.includes(q)
+      || f.siniestro.toLowerCase().includes(q)
+      || f.art.toLowerCase().includes(q));
+    const cmp = {
+      fechaDesc: (a, b) => b.fecha - a.fecha,
+      fechaAsc: (a, b) => a.fecha - b.fecha,
+      honDesc: (a, b) => b.honorarios - a.honorarios,
+    }[orden];
+    return lista.sort(cmp);
+  }, [datos.lineas, clave, q, orden]);
+
+  const totales = useMemo(() => ({
+    honorarios: facturas.reduce((a, f) => a + f.honorarios, 0),
+    items: facturas.reduce((a, f) => a + f.items.length, 0),
+    pacientes: new Set(facturas.map((f) => f.dni || f.paciente)).size,
+  }), [facturas]);
+
+  const nombre = medico?.nombre || (doctorSinDatos ? nombreDoctor(doctorSinDatos) : '');
+
+  const descargar = async () => {
+    if (!facturas.length) return;
+    try {
+      const XLSX = await import('xlsx');
+      const filas = facturas.flatMap((f) => f.items.map((l) => ({
+        Fecha: fechaCorta(f.fecha),
+        Estado: f.estado === 'cerrado' ? 'Cerrada' : 'Borrador',
+        Paciente: f.paciente,
+        DNI: f.dni,
+        ART: f.art,
+        Siniestro: f.siniestro,
+        Tipo: l.tipo,
+        Código: l.codigo,
+        Descripción: l.descripcion,
+        Rol: l.rol,
+        Cantidad: Number(l.cantidad) || 1,
+        Honorario: Math.round(l.honorario * 100) / 100,
+      })));
+      filas.push({ Descripción: 'TOTAL', Honorario: Math.round(totales.honorarios * 100) / 100 });
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(filas), 'Honorarios');
+      const periodo = [desde || 'inicio', hasta || 'hoy'].join('_a_');
+      const archivo = `honorarios_${nombre.replace(/[^\w]+/g, '_')}_${periodo}.xlsx`;
+      XLSX.writeFile(wb, archivo);
+    } catch (e) {
+      console.error(e);
+      notify.error('No se pudo armar el Excel.');
+    }
   };
-  for (const key of Object.keys(colors)) if (rol?.includes(key)) return colors[key];
-  return '#888780';
+
+  return (
+    <div className={s.col}>
+      <div className={s.filtros}>
+        <label className={`${s.filtroGrupo} ${s.crece}`}>
+          <span className={s.filtroLabel}>Médico</span>
+          <select className={s.input} value={clave} onChange={(e) => setClave(e.target.value)}>
+            <option value="">Elegí un médico</option>
+            {conHonorarios.length > 0 && (
+              <optgroup label="Con honorarios en el período">
+                {conHonorarios.map((m) => (
+                  <option key={m.clave} value={m.clave}>{m.nombre} ({pesos(m.honorarios)})</option>
+                ))}
+              </optgroup>
+            )}
+            {porClave.has(SIN_MEDICO) && (
+              <optgroup label="Para revisar">
+                <option value={SIN_MEDICO}>Sin médico asignado</option>
+              </optgroup>
+            )}
+            {sinHonorarios.length > 0 && (
+              <optgroup label="Sin honorarios en el período">
+                {sinHonorarios.map((d) => (
+                  <option key={d.id} value={claveDeDoctor(d)}>{nombreDoctor(d)}</option>
+                ))}
+              </optgroup>
+            )}
+          </select>
+        </label>
+        <label className={`${s.filtroGrupo} ${s.crece}`}>
+          <span className={s.filtroLabel}>Buscar</span>
+          <input type="search" className={s.input} placeholder="Paciente, DNI, siniestro o ART" value={buscar} onChange={(e) => setBuscar(e.target.value)} />
+        </label>
+        <label className={s.filtroGrupo}>
+          <span className={s.filtroLabel}>Orden</span>
+          <select className={s.input} value={orden} onChange={(e) => setOrden(e.target.value)}>
+            {ORDENES.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+          </select>
+        </label>
+      </div>
+
+      {!clave ? (
+        <div className={s.vacio}>Elegí un médico para ver en qué facturas participó y cuánto le corresponde.</div>
+      ) : (
+        <>
+          <div className={s.balanceHead}>
+            <h2 className={s.balanceNombre}>
+              {nombre}
+              {medico && !medico.enListado && !medico.sinMedico && <span className={s.tagAviso}>No está en el listado</span>}
+            </h2>
+            <button type="button" className={s.btnSec} onClick={descargar} disabled={!facturas.length}>Descargar Excel</button>
+          </div>
+
+          {clave === SIN_MEDICO && (
+            <p className={s.notaAviso}>
+              Estos renglones tienen honorario pero no tienen un médico elegido. Abrí cada factura y elegí el profesional en el resumen.
+            </p>
+          )}
+
+          <div className={s.kpis}>
+            <Kpi label="Honorarios" valor={pesos(totales.honorarios)} tono="azul" />
+            <Kpi label="Facturas" valor={facturas.length} />
+            <Kpi label="Prácticas" valor={totales.items} />
+            <Kpi label="Pacientes" valor={totales.pacientes} />
+          </div>
+
+          {medico && medico.arts.length > 0 && !q && (
+            <div className={s.chips}>
+              {medico.arts.map((a) => (
+                <span key={a.art} className={s.chip}>{a.art}: <strong>{pesos(a.honorarios)}</strong></span>
+              ))}
+            </div>
+          )}
+
+          {facturas.length === 0 ? (
+            <div className={s.vacio}>{q ? 'Ninguna factura coincide con la búsqueda.' : 'No tiene honorarios en este período.'}</div>
+          ) : (
+            <div className={s.facturas}>
+              {facturas.map((f) => (
+                <details key={f.id} className={s.factura}>
+                  <summary className={s.facturaSum}>
+                    <span className={s.facturaPac}>
+                      <strong>{f.paciente}</strong>
+                      <span className={s.facturaMeta}>
+                        {f.dni ? `DNI ${f.dni}` : 'Sin DNI'} · {f.siniestro ? `Siniestro ${f.siniestro}` : 'Sin siniestro'} · {fechaCorta(f.fecha)}
+                      </span>
+                    </span>
+                    <span className={s.facturaTags}>
+                      <span className={s.tag}>{f.art}</span>
+                      <span className={f.estado === 'cerrado' ? s.tagOk : s.tagBorrador}>{f.estado === 'cerrado' ? 'Cerrada' : 'Borrador'}</span>
+                      <span className={s.tag}>{plural(f.items.length, 'práctica', 'prácticas')}</span>
+                    </span>
+                    <span className={s.facturaMonto}>{pesos(f.honorarios)}</span>
+                    <span className={s.chevron} aria-hidden="true">▾</span>
+                  </summary>
+                  <div className={s.facturaBody}>
+                    <div className="rt-wrap">
+                      <table className={`${s.tabla} rt-stack`}>
+                        <thead>
+                          <tr><th>Descripción</th><th>Tipo</th><th>Código</th><th>Rol</th><th>Cant.</th><th>Honorario</th></tr>
+                        </thead>
+                        <tbody>
+                          {f.items.map((l, i) => (
+                            <tr key={i}>
+                              <td className="rt-title">{l.descripcion || 'Sin descripción'}</td>
+                              <td data-label="Tipo">{l.tipo}</td>
+                              <td data-label="Código" className={s.mono}>{l.codigo || '-'}</td>
+                              <td data-label="Rol">{l.rol || '-'}</td>
+                              <td data-label="Cantidad" className={s.num}>{l.cantidad ?? 1}</td>
+                              <td data-label="Honorario" className={`${s.num} ${s.fuerte}`}>{pesos(l.honorario)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    <div className={s.facturaPie}>
+                      <Link href={`/admin/Facturacion/Facturados/${f.id}`} className={s.btnSec}>Abrir factura</Link>
+                      <span>Total del médico en esta factura: <strong>{pesos(f.honorarios)}</strong></span>
+                    </div>
+                  </div>
+                </details>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+/* ================================================================
+   Directorio
+   ================================================================ */
+function Directorio({ datos, doctors, onVer }) {
+  const [buscar, setBuscar] = useState('');
+  const q = useDeferredValue(buscar.trim().toLowerCase());
+  const porClave = useMemo(() => new Map(datos.medicos.map((m) => [m.clave, m])), [datos.medicos]);
+
+  const lista = useMemo(() => doctors
+    .filter((d) => !q || [d.apellido, d.nombre, d.matricula, d.especialidad, d.telefono]
+      .some((v) => String(v || '').toLowerCase().includes(q))),
+  [doctors, q]);
+
+  const fueraListado = datos.medicos.filter((m) => !m.sinMedico && !m.enListado);
+
+  return (
+    <div className={s.col}>
+      <div className={s.filtros}>
+        <label className={`${s.filtroGrupo} ${s.crece}`}>
+          <span className={s.filtroLabel}>Buscar</span>
+          <input type="search" className={s.input} placeholder="Apellido, nombre, matrícula, especialidad o teléfono" value={buscar} onChange={(e) => setBuscar(e.target.value)} />
+        </label>
+        <Link href="/admin/medicos/nuevo" className={s.btnPri}>+ Nuevo médico</Link>
+      </div>
+
+      <section className={s.panel}>
+        <h2 className={s.panelTitulo}>Médicos del listado <span className={s.contador}>{lista.length}</span></h2>
+        <p className={s.panelNota}>Los honorarios son los del período y las facturas elegidas arriba.</p>
+        {lista.length === 0 ? (
+          <div className={s.vacioChico}>No se encontraron médicos.</div>
+        ) : (
+          <div className="rt-wrap">
+            <table className={`${s.tabla} rt-stack`}>
+              <thead>
+                <tr><th>#</th><th>Apellido y nombre</th><th>Matrícula</th><th>Especialidad</th><th>Teléfono</th><th>Honorarios</th><th>Facturas</th><th>Acciones</th></tr>
+              </thead>
+              <tbody>
+                {lista.map((d, i) => {
+                  const clave = claveDeDoctor(d);
+                  const m = porClave.get(clave);
+                  const tel = String(d.telefono || '').replace(/\D/g, '');
+                  return (
+                    <tr key={d.id}>
+                      <td data-label="N°" className={s.num}>{d.numero ?? i + 1}</td>
+                      <td className="rt-title">{nombreDoctor(d)}</td>
+                      <td data-label="Matrícula">{d.matricula || '-'}</td>
+                      <td data-label="Especialidad">{d.especialidad || '-'}</td>
+                      <td data-label="Teléfono">
+                        {tel ? (
+                          <a href={`https://wa.me/${tel}`} target="_blank" rel="noopener noreferrer" className={s.wa} title="Abrir WhatsApp">{d.telefono}</a>
+                        ) : '-'}
+                      </td>
+                      <td data-label="Honorarios" className={`${s.num} ${m ? s.fuerte : s.apagado}`}>{m ? pesos(m.honorarios) : '$ 0,00'}</td>
+                      <td data-label="Facturas" className={s.num}>{m?.facturas || 0}</td>
+                      <td data-label="Acciones">
+                        <span className={s.acciones}>
+                          <button type="button" className={s.btnChico} onClick={() => onVer(clave)}>Balance</button>
+                          <Link href={`/admin/medicos/${d.id}`} className={s.btnChico}>Editar</Link>
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {fueraListado.length > 0 && (
+        <section className={s.panel}>
+          <h2 className={s.panelTitulo}>Nombres en facturas que no están en el listado <span className={s.contador}>{fueraListado.length}</span></h2>
+          <p className={s.panelNota}>
+            Se escribieron a mano en la factura o el médico se borró o cambió de nombre. Cargalo con “+ Nuevo médico” con el mismo apellido y nombre para que se sume a su ficha.
+          </p>
+          <ul className={s.ranking}>
+            {fueraListado.map((m) => (
+              <li key={m.clave}>
+                <button type="button" className={s.rankFila} onClick={() => onVer(m.clave)}>
+                  <span className={s.rankNombre}>{m.nombre}</span>
+                  <span className={s.rankMeta}>{plural(m.items, 'práctica', 'prácticas')} · {plural(m.facturas, 'factura', 'facturas')}</span>
+                  <Barra valor={m.honorarios} max={fueraListado[0]?.honorarios || 0} />
+                  <span className={s.rankValor}>{pesos(m.honorarios)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </div>
+  );
 }
