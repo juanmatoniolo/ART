@@ -42,7 +42,17 @@ const entidad = (p, cob) => {
 };
 
 // Colores (paleta de gráficos validada para fondo oscuro): una medida = un color en toda la pantalla
-const COLOR = { pacientes: "#338ced", dias: "#00a888" };
+// Cada cobertura tiene su color fijo en los dos gráficos (paleta validada: separación para daltonismo,
+// contraste 3:1 sobre el fondo de los paneles). "Sin dato" en gris neutro, solo si aparece.
+const COBS = [
+  { id: "PAMI", label: "PAMI", color: "#338ced" },
+  { id: "OS", label: "Obra social", color: "#e76624" },
+  { id: "ART", label: "ART", color: "#00a888" },
+  { id: "P", label: "Particular", color: "#d28e05" },
+  { id: "", label: "Sin dato", color: "#64748b" },
+];
+const SUPERFICIE = "#111827";
+const porCob = () => Object.fromEntries(COBS.map((c) => [c.id, 0]));
 const TEXTO = "#cbd5e1";
 const TEXTO_SUAVE = "#94a3b8";
 const GRILLA = "rgba(148, 163, 184, 0.14)";
@@ -150,14 +160,17 @@ export default function EstadisticasCamas({ data, camas, tipoCama, ubicacionDe, 
 
     const porPeriodo = rango.periodos.map((p) => {
       let pacientes = 0, ingresos = 0, dias = 0;
+      const pacCob = porCob();
+      const ingCob = porCob();
       if (p.ini < ahora) {
         for (const i of internaciones) {
-          if (toca(i, p.ini, p.fin)) pacientes++;
-          if (ingresaEn(i, p.ini, p.fin)) ingresos++;
+          const c = i.cob in pacCob ? i.cob : "";
+          if (toca(i, p.ini, p.fin)) { pacientes++; pacCob[c]++; }
+          if (ingresaEn(i, p.ini, p.fin)) { ingresos++; ingCob[c]++; }
           dias += diasEn(i, p.ini, p.fin);
         }
       }
-      return { ...p, pacientes, ingresos, dias, futuro: p.ini >= ahora };
+      return { ...p, pacientes, ingresos, dias, pacCob, ingCob, futuro: p.ini >= ahora };
     });
 
     const { ini, fin } = rango;
@@ -240,6 +253,8 @@ export default function EstadisticasCamas({ data, camas, tipoCama, ubicacionDe, 
     };
   }, [internaciones, camas, tipoCama, rango, tipo, habNombreDe, ubicacionDe, ahora]);
 
+  // Coberturas que se muestran: las cuatro siempre; "Sin dato" solo si hay alguno en el período
+  const cobsVisibles = COBS.filter((c) => c.id !== "" || st.porPeriodo.some((p) => p.pacCob[""] || p.ingCob[""]));
   const unidad = por === "dia" ? "día" : por === "mes" ? "mes" : "año";
   const etiquetaTipo = tipo === "TODOS" ? "piso y UTI" : tipo === "PISO" ? "piso" : "UTI";
 
@@ -252,7 +267,14 @@ export default function EstadisticasCamas({ data, camas, tipoCama, ubicacionDe, 
         if (anchos) ws["!cols"] = anchos.map((wch) => ({ wch }));
         XLSX.utils.book_append_sheet(wb, ws, nombre);
       };
-      hoja(st.porPeriodo.filter((p) => !p.futuro).map((p) => ({ Período: p.largo, "Pacientes internados": p.pacientes, Ingresos: p.ingresos, "Días ocupados": p.dias })), `Por ${unidad}`, [24, 20, 10, 14]);
+      hoja(st.porPeriodo.filter((p) => !p.futuro).map((p) => ({
+        Período: p.largo,
+        "Pacientes internados": p.pacientes,
+        ...Object.fromEntries(cobsVisibles.map((c) => [`Internados ${c.label}`, p.pacCob[c.id]])),
+        Ingresos: p.ingresos,
+        ...Object.fromEntries(cobsVisibles.map((c) => [`Ingresos ${c.label}`, p.ingCob[c.id]])),
+        "Días ocupados": p.dias,
+      })), `Por ${unidad}`, [24, 20, ...cobsVisibles.map(() => 16), 10, ...cobsVisibles.map(() => 16), 14]);
       hoja(st.ints.map((i) => ({
         Paciente: i.paciente?.nombre || "",
         DNI: i.paciente?.dni || i.paciente?.documento || "",
@@ -327,19 +349,24 @@ export default function EstadisticasCamas({ data, camas, tipoCama, ubicacionDe, 
       <h3 className={e.periodo}>{rango.titulo} <span>· camas de {etiquetaTipo}</span></h3>
 
       <div className={e.kpis}>
-        <Kpi label="Pacientes internados" valor={num(st.pacientes)} nota={`${num(st.ingresos)} ingresaron en el período`} color={COLOR.pacientes} />
-        <Kpi label="Días ocupados" valor={num(st.diasTotal)} nota={`${num(st.diasPiso)} en piso · ${num(st.diasUti)} en UTI`} color={COLOR.dias} />
+        <Kpi label="Pacientes internados" valor={num(st.pacientes)} nota={`${num(st.ingresos)} ingresaron en el período`} />
+        <Kpi label="Días ocupados" valor={num(st.diasTotal)} nota={`${num(st.diasPiso)} en piso · ${num(st.diasUti)} en UTI`} />
         <Kpi label="Estadía promedio" valor={`${st.promedio.toLocaleString("es-AR", { maximumFractionDigits: 1 })} ${Math.round(st.promedio * 10) === 10 ? "día" : "días"}`} nota="por internación que ingresó" />
         <Kpi label="Ocupación" valor={`${Math.round(st.ocupacion)}%`} nota={`días ocupados sobre ${num(st.camasTotal)} camas`} />
         <Kpi label="Internados ahora" valor={`${num(st.internadosHoy)} de ${num(st.camasTotal)}`} nota="camas ocupadas hoy" />
       </div>
 
+      <ul className={e.leyenda} aria-label="Colores por cobertura">
+        {cobsVisibles.map((c) => (
+          <li key={c.id}><span className={e.muestra} style={{ "--kpi": c.color }} aria-hidden />{c.label}</li>
+        ))}
+      </ul>
       <div className={e.grid2}>
-        <Panel titulo={`Pacientes internados por ${unidad}`} nota={`Pacientes que estuvieron en cama ese ${unidad}, aunque hayan ingresado antes.`} color={COLOR.pacientes}>
-          <Columnas periodos={st.porPeriodo} campo="pacientes" color={COLOR.pacientes} unidad="pacientes" />
+        <Panel titulo={`Pacientes internados por ${unidad}`} nota={`Pacientes que estuvieron en cama ese ${unidad}, aunque hayan ingresado antes. Arriba de cada barra, el total.`}>
+          <Columnas periodos={st.porPeriodo} campo="pacCob" totalCampo="pacientes" cobs={cobsVisibles} unidad="pacientes internados" />
         </Panel>
-        <Panel titulo={`Días ocupados por ${unidad}`} nota={`Suma de días de cama ocupada en cada ${unidad} (piso y UTI según el filtro).`} color={COLOR.dias}>
-          <Columnas periodos={st.porPeriodo} campo="dias" color={COLOR.dias} unidad="días" />
+        <Panel titulo={`Ingresos por ${unidad}`} nota={`Pacientes que ingresaron ese ${unidad}, por cobertura. Arriba de cada barra, el total.`}>
+          <Columnas periodos={st.porPeriodo} campo="ingCob" totalCampo="ingresos" cobs={cobsVisibles} unidad="ingresos" />
         </Panel>
       </div>
 
@@ -347,10 +374,10 @@ export default function EstadisticasCamas({ data, camas, tipoCama, ubicacionDe, 
         <summary>Ver la tabla por {unidad}</summary>
         <div className="rt-wrap">
           <table className={`${e.tabla} rt-stack`}>
-            <thead><tr><th>{unidad === "día" ? "Día" : unidad === "mes" ? "Mes" : "Año"}</th><th>Pacientes internados</th><th>Ingresos</th><th>Días ocupados</th></tr></thead>
+            <thead><tr><th>{unidad === "día" ? "Día" : unidad === "mes" ? "Mes" : "Año"}</th><th>Pacientes internados</th><th>Ingresos</th>{cobsVisibles.map((c) => <th key={c.id}>Ingresos {c.label}</th>)}<th>Días ocupados</th></tr></thead>
             <tbody>
               {st.porPeriodo.filter((p) => !p.futuro).map((p) => (
-                <tr key={p.ini}><td className="rt-title">{p.largo}</td><td data-label="Pacientes" className={e.num}>{num(p.pacientes)}</td><td data-label="Ingresos" className={e.num}>{num(p.ingresos)}</td><td data-label="Días ocupados" className={e.num}>{num(p.dias)}</td></tr>
+                <tr key={p.ini}><td className="rt-title">{p.largo}</td><td data-label="Pacientes" className={e.num}>{num(p.pacientes)}</td><td data-label="Ingresos" className={e.num}>{num(p.ingresos)}</td>{cobsVisibles.map((c) => <td key={c.id} data-label={`Ingresos ${c.label}`} className={e.num}>{num(p.ingCob[c.id])}</td>)}<td data-label="Días ocupados" className={e.num}>{num(p.dias)}</td></tr>
               ))}
             </tbody>
           </table>
@@ -407,53 +434,63 @@ export default function EstadisticasCamas({ data, camas, tipoCama, ubicacionDe, 
   );
 }
 
-function Kpi({ label, valor, nota, color }) {
+function Kpi({ label, valor, nota }) {
   return (
-    <div className={e.kpi} style={color ? { "--kpi": color } : undefined}>
-      <div className={e.kpiLabel}>{color && <span className={e.muestra} aria-hidden />}{label}</div>
+    <div className={e.kpi}>
+      <div className={e.kpiLabel}>{label}</div>
       <div className={e.kpiValor}>{valor}</div>
       {nota && <div className={e.kpiNota}>{nota}</div>}
     </div>
   );
 }
 
-function Panel({ titulo, nota, color, children }) {
+function Panel({ titulo, nota, children }) {
   return (
     <section className={e.panel}>
-      <h3 className={e.panelTitulo}>{color && <span className={e.muestra} style={{ "--kpi": color }} aria-hidden />}{titulo}</h3>
+      <h3 className={e.panelTitulo}>{titulo}</h3>
       {nota && <p className={e.panelNota}>{nota}</p>}
       {children}
     </section>
   );
 }
 
-// Escribe el valor arriba de cada barra cuando entran (pocas columnas); si no, queda el tooltip y la tabla
-const valoresArriba = {
-  id: "valoresArriba",
+// Escribe el total arriba de cada columna apilada cuando entran (pocas columnas); si no, queda el tooltip y la tabla
+const totalesArriba = {
+  id: "totalesArriba",
   afterDatasetsDraw(chart, _args, opts) {
-    if (!opts?.mostrar) return;
+    if (!opts?.mostrar || !opts.totales) return;
     const { ctx } = chart;
     const meta = chart.getDatasetMeta(0);
     ctx.save();
     ctx.fillStyle = TEXTO;
-    ctx.font = "600 11px Inter, system-ui, sans-serif";
+    ctx.font = "700 11px Inter, system-ui, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "bottom";
-    meta.data.forEach((bar, k) => {
-      const v = chart.data.datasets[0].data[k];
-      if (v) ctx.fillText(num(v), bar.x, bar.y - 3);
+    opts.totales.forEach((v, k) => {
+      const bar = meta.data[k];
+      if (v && bar) ctx.fillText(num(v), bar.x, chart.scales.y.getPixelForValue(v) - 3);
     });
     ctx.restore();
   },
 };
 
-/** Columnas por período (una sola medida). */
-function Columnas({ periodos, campo, color, unidad }) {
+/** Columnas apiladas por cobertura (una medida: pacientes internados o ingresos). */
+function Columnas({ periodos, campo, totalCampo, cobs, unidad }) {
   const pocos = periodos.length <= 16;
-  const total = periodos.reduce((a, p) => a + p[campo], 0);
+  const totales = periodos.map((p) => p[totalCampo]);
+  const vacio = totales.every((v) => !v);
   const datos = {
     labels: periodos.map((p) => p.corto),
-    datasets: [{ data: periodos.map((p) => p[campo]), backgroundColor: color, hoverBackgroundColor: color, borderRadius: 4, borderSkipped: "start", maxBarThickness: 44, minBarLength: 0 }],
+    datasets: cobs.map((c) => ({
+      label: c.label,
+      data: periodos.map((p) => p[campo][c.id]),
+      backgroundColor: c.color,
+      hoverBackgroundColor: c.color,
+      borderColor: SUPERFICIE, // separación de 1 px entre tramos de la columna
+      borderWidth: { top: 1, bottom: 0, left: 0, right: 0 },
+      borderSkipped: false,
+      maxBarThickness: 44,
+    })),
   };
   const opciones = {
     responsive: true,
@@ -463,34 +500,40 @@ function Columnas({ periodos, campo, color, unidad }) {
     interaction: { mode: "index", intersect: false },
     plugins: {
       legend: { display: false },
-      valoresArriba: { mostrar: pocos },
+      totalesArriba: { mostrar: pocos, totales },
       tooltip: {
-        displayColors: false,
         backgroundColor: "#0b1220",
         borderColor: "#334155",
         borderWidth: 1,
         padding: 10,
         titleColor: "#f1f5f9",
         bodyColor: TEXTO,
+        footerColor: "#f1f5f9",
+        boxPadding: 4,
+        filter: (item) => item.raw > 0,
+        itemSort: (a, b) => a.datasetIndex - b.datasetIndex,
         callbacks: {
           title: (items) => periodos[items[0].dataIndex].largo,
-          label: (item) => {
-            const p = periodos[item.dataIndex];
+          label: (item) => ` ${item.dataset.label}: ${num(item.raw)}`,
+          footer: (items) => {
+            const p = periodos[items[0]?.dataIndex];
+            if (!p) return "";
             if (p.futuro) return "Todavía no pasó";
-            return [`Pacientes internados: ${num(p.pacientes)}`, `Ingresos: ${num(p.ingresos)}`, `Días ocupados: ${num(p.dias)}`];
+            return [`Total ${unidad}: ${num(p[totalCampo])}`, totalCampo === "pacientes" ? `Ingresos: ${num(p.ingresos)}` : `Internados: ${num(p.pacientes)}`];
           },
         },
       },
     },
     scales: {
-      x: { grid: { display: false }, border: { color: "#475569" }, ticks: { color: TEXTO_SUAVE, font: { size: 11 }, maxRotation: 0, autoSkip: true, autoSkipPadding: 6 } },
-      y: { beginAtZero: true, grid: { color: GRILLA }, border: { display: false }, ticks: { color: TEXTO_SUAVE, font: { size: 11 }, precision: 0, maxTicksLimit: 5 } },
+      x: { stacked: true, grid: { display: false }, border: { color: "#475569" }, ticks: { color: TEXTO_SUAVE, font: { size: 11 }, maxRotation: 0, autoSkip: true, autoSkipPadding: 6 } },
+      y: { stacked: true, beginAtZero: true, grid: { color: GRILLA }, border: { display: false }, ticks: { color: TEXTO_SUAVE, font: { size: 11 }, precision: 0, maxTicksLimit: 5 } },
     },
   };
+  const texto = periodos.filter((p) => !p.futuro && p[totalCampo]).map((p) => `${p.largo}: ${p[totalCampo]} (${cobs.filter((c) => p[campo][c.id]).map((c) => `${c.label} ${p[campo][c.id]}`).join(", ")})`).join("; ");
   return (
-    <div className={e.grafico} role="img" aria-label={`${unidad} por período: ${periodos.filter((p) => !p.futuro).map((p) => `${p.largo} ${p[campo]}`).join(", ")}`}>
-      {total === 0 && <div className={e.graficoVacio}>Sin {unidad} en este período</div>}
-      <Bar data={datos} options={opciones} plugins={[valoresArriba]} />
+    <div className={e.grafico} role="img" aria-label={`${unidad} por período y cobertura. ${texto || "Sin datos."}`}>
+      {vacio && <div className={e.graficoVacio}>Sin {unidad} en este período</div>}
+      <Bar data={datos} options={opciones} plugins={[totalesArriba]} />
     </div>
   );
 }
@@ -510,12 +553,12 @@ function Ranking({ items, sinDias = false, ordenFijo = false }) {
           <div className={e.rankTexto}>
             <span className={e.rankNombre}>{i.label}</span>
             <span className={e.rankValores}>
-              <b style={{ color: COLOR.pacientes }}>{num(i.pacientes)}</b> {i.pacientes === 1 ? "paciente" : "pacientes"}
-              {!sinDias && <> · <b style={{ color: COLOR.dias }}>{num(i.dias)}</b> {i.dias === 1 ? "día" : "días"}</>}
+              <b>{num(i.pacientes)}</b> {i.pacientes === 1 ? "paciente" : "pacientes"}
+              {!sinDias && <> · <b>{num(i.dias)}</b> {i.dias === 1 ? "día" : "días"}</>}
             </span>
           </div>
           <span className={e.rankPista} aria-hidden>
-            <span className={e.rankFill} style={{ width: `${((i[campo] || 0) / max) * 100}%`, background: campo === "dias" ? COLOR.dias : COLOR.pacientes }} />
+            <span className={e.rankFill} style={{ width: `${((i[campo] || 0) / max) * 100}%` }} />
           </span>
         </li>
       ))}
