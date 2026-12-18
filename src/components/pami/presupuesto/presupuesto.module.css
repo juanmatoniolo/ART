@@ -1391,5 +1391,64 @@ select.input {
 /* Selección para imprimir compactos (2026-12-18) */
 .selBarra { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .25rem 0 .75rem; padding: .6rem .75rem; border: 1px solid var(--border); border-radius: var(--cu-radius-sm, 8px); background: var(--surface-2); }
 .selCuenta { flex: 1 1 200px; min-width: 0; font-size: .85rem; color: var(--muted); }
-.draftCheck { flex-shrink: 0; width: 20px; height: 20px; margin: 0 .25rem 0 0; accent-color: var(--cu-brand-500, #3b82f6); cursor: pointer; }
-.draftSel { border-color: rgba(96, 165, 250, .6) !important; background: rgba(37, 99, 235, .1) !important; }
+
+/* ── TARJETAS DE PRESUPUESTOS GUARDADOS (2026-12-18) ──
+   Tilde | datos (tocar el nombre tilda) | total + acciones. La seleccionada se marca
+   con :has(:checked) cambiando solo colores (no mueve nada). Se apila según el ancho
+   de la propia tarjeta (container query). */
+.draftItem {
+    container-type: inline-size;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: .5rem .9rem;
+    padding: .75rem .9rem;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface);
+    transition: border-color .15s, background-color .15s;
+}
+.draftItem:has(> .draftCheck) {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+}
+.draftItem:has(> .draftCheck:checked) {
+    border-color: rgba(96, 165, 250, .65);
+    background: rgba(37, 99, 235, .1);
+}
+.draftCheck {
+    width: 20px;
+    height: 20px;
+    margin: 0;
+    accent-color: var(--cu-brand-500, #3b82f6);
+    cursor: pointer;
+}
+.draftInfo {
+    display: flex;
+    flex-direction: column;
+    gap: .15rem;
+    min-width: 0;
+}
+label.draftInfo { cursor: pointer; }
+.draftTitle { display: block; }
+.draftMeta { display: block; margin-top: 0; }
+.draftLado {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+}
+.draftTotal {
+    color: var(--text);
+    font-size: .95rem;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+.draftActions { display: inline-flex; gap: .35rem; }
+@container (max-width: 560px) {
+    .draftLado {
+        grid-column: 1 / -1;
+        justify-content: space-between;
+        padding-top: .45rem;
+        border-top: 1px solid var(--border);
+    }
+}
