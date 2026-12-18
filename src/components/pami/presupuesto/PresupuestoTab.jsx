@@ -11,6 +11,7 @@ import { formatCurrency } from "@/app/farmacia/utils/farmacia";
 import PacienteFormBasico from "./PacienteFormBasico";
 import CatalogoProductos from "./CatalogoProductos";
 import BorradoresList from "./BorradoresList";
+import PresupuestosCompactos, { PAGE_STYLE_COMPACTO } from "./PresupuestoCompacto";
 import PresupuestoImprimible from "./PresupuestoImprimible";
 import { useReactToPrint } from "react-to-print";
 import styles from "./presupuesto.module.css";
@@ -109,7 +110,7 @@ export default function PresupuestoTab({ items, pacientesDb = [], initialPacient
     const imprimirCompacto = useReactToPrint({
         contentRef: printCompactoRef,
         documentTitle: `Presupuesto-${paciente.nombreCompleto || "PAMI"}`,
-        pageStyle: `@page { size: A4 portrait; margin: 10mm; } @media print { body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }`,
+        pageStyle: PAGE_STYLE_COMPACTO,
     });
 
     const mostrarFlash = (m, ms = 3500) => { setFlash(m); setTimeout(() => setFlash(""), ms); };
@@ -534,7 +535,11 @@ export default function PresupuestoTab({ items, pacientesDb = [], initialPacient
 
             <div style={{ display: "none" }}>
                 <PresupuestoImprimible ref={printRef} paciente={paciente} items={carrito} codigos={codigos} total={total} oncoplan={oncoplan} nro={draftActivo?.id ? draftActivo.id.slice(-6).toUpperCase() : "NUEVO"} />
-                <PresupuestoImprimible ref={printCompactoRef} compacto paciente={paciente} items={carrito} codigos={codigos} total={total} oncoplan={oncoplan} nro={draftActivo?.id ? draftActivo.id.slice(-6).toUpperCase() : "NUEVO"} />
+                <PresupuestosCompactos ref={printCompactoRef} presupuestos={[{
+                    key: "actual",
+                    nombre: paciente.nombreCompleto || [paciente.apellido, paciente.nombre].filter(Boolean).join(" "),
+                    dni: paciente.dni, afiliado: paciente.afiliado, codigos, items: carrito, total, oncoplan,
+                }]} />
             </div>
         </section>
     );

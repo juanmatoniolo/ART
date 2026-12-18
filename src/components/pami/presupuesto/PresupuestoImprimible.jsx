@@ -16,11 +16,8 @@ const fmtCantidad = (n) => {
 };
 
 export default function PresupuestoImprimible({
-    ref, paciente = {}, items = [], codigos = [], total = 0, nro, oncoplan = false, compacto = false,
+    ref, paciente = {}, items = [], codigos = [], total = 0, nro, oncoplan = false,
 }) {
-    // Compacto: la medicación y los descartables van en un solo renglón con el total.
-    const totalItems = items.reduce((acc, it) => acc + (Number(it.precio) || 0) * (Number(it.cantidad) || 0), 0);
-    const unidades = items.reduce((acc, it) => acc + (Number(it.cantidad) || 0), 0);
     const nombre = paciente.nombreCompleto || [paciente.apellido, paciente.nombre].filter(Boolean).join(", ");
 
     // Solo los datos que sí importan para PAMI
@@ -115,24 +112,7 @@ export default function PresupuestoImprimible({
             )}
 
             {/* MEDICACIÓN Y DESCARTABLES */}
-            {items.length > 0 && compacto && (
-                <section className={styles.seccion}>
-                    <h2 className={styles.tituloSeccion}>Medicación y descartables</h2>
-                    <table className={styles.tabla} style={{ width: "100%", borderCollapse: "collapse" }}>
-                        <tbody>
-                            <tr>
-                                <td>
-                                    <span className={styles.nombreProducto}>Total de medicación y descartables</span>
-                                    <span className={styles.presentacion}> — {items.length} {items.length === 1 ? "producto" : "productos"}, {unidades} {unidades === 1 ? "unidad" : "unidades"}</span>
-                                </td>
-                                <td className={styles.subtotal}>{formatCurrency(totalItems)}</td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </section>
-            )}
-
-            {items.length > 0 && !compacto && (
+            {items.length > 0 && (
                 <section className={styles.seccion}>
                     <h2 className={styles.tituloSeccion}>Medicación y descartables</h2>
                     <table className={styles.tabla} style={{ width: "100%", borderCollapse: "collapse" }}>

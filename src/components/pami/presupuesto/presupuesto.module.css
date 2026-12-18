@@ -1387,3 +1387,9 @@ select.input {
     .wizardStep { padding: .45rem .5rem; gap: .45rem; }
     .wizardTexto b { font-size: .8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
+
+/* Selección para imprimir compactos (2026-12-18) */
+.selBarra { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .25rem 0 .75rem; padding: .6rem .75rem; border: 1px solid var(--border); border-radius: var(--cu-radius-sm, 8px); background: var(--surface-2); }
+.selCuenta { flex: 1 1 200px; min-width: 0; font-size: .85rem; color: var(--muted); }
+.draftCheck { flex-shrink: 0; width: 20px; height: 20px; margin: 0 .25rem 0 0; accent-color: var(--cu-brand-500, #3b82f6); cursor: pointer; }
+.draftSel { border-color: rgba(96, 165, 250, .6) !important; background: rgba(37, 99, 235, .1) !important; }

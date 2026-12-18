@@ -1,0 +1,242 @@
+/* Presupuesto PAMI compacto: media hoja A4 (2 por hoja). Solo para imprimir (fondo blanco). */
+
+.documento {
+    width: 100%;
+    background: #fff;
+    color: #1f2328;
+    font-family: var(--font-sans), var(--font-sans-fallback, sans-serif);
+    font-size: 13px;
+    line-height: 1.35;
+}
+
+.documento *,
+.documento *::before,
+.documento *::after {
+    box-sizing: border-box;
+}
+
+/* Una hoja A4 = 2 mitades (alto útil 281 mm con márgenes de 8 mm). */
+.hoja {
+    break-after: page;
+    page-break-after: always;
+}
+
+.hoja:last-child {
+    break-after: auto;
+    page-break-after: auto;
+}
+
+.mitad {
+    min-height: 139mm;
+    padding: 4mm 2mm;
+    break-inside: avoid;
+    page-break-inside: avoid;
+}
+
+/* Línea de corte entre los dos presupuestos de la hoja */
+.mitad + .mitad {
+    border-top: 1.5px dashed #9aa1a9;
+}
+
+.presupuesto {
+    display: flex;
+    flex-direction: column;
+    gap: 3mm;
+}
+
+.cabecera {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 10px;
+    padding-bottom: 2mm;
+    border-bottom: 2px solid #1f2328;
+}
+
+.clinica {
+    display: flex;
+    flex-direction: column;
+}
+
+.clinica strong {
+    font-size: 15px;
+}
+
+.clinica span {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #59616b;
+}
+
+.cabeceraDerecha {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: #3d444d;
+}
+
+.onco {
+    padding: 2px 8px;
+    border-radius: 4px;
+    background: #e11d48;
+    color: #fff;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+}
+
+/* Paciente: nombre grande, DNI y afiliado al lado */
+.paciente {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1.2fr);
+    border: 1px solid #c9ced4;
+    border-radius: 6px;
+    background: #f6f7f9;
+}
+
+.dato {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+    padding: 2mm 3mm;
+}
+
+.dato + .dato {
+    border-left: 1px solid #c9ced4;
+}
+
+.dato span {
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: #66707a;
+}
+
+.dato strong {
+    font-size: 15px;
+    overflow-wrap: anywhere;
+}
+
+.datoNombre strong {
+    font-size: 16px;
+}
+
+.seccion h3 {
+    margin: 0 0 1.5mm;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: #3d444d;
+}
+
+/* Prácticas: letra grande y equipo debajo */
+.practicas {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    border-top: 1px solid #c9ced4;
+}
+
+.practica {
+    padding: 2mm 0;
+    border-bottom: 1px solid #c9ced4;
+    break-inside: avoid;
+}
+
+.practicaFila {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: 3mm;
+}
+
+.codigo {
+    padding: 1px 6px;
+    border: 1px solid #1f2328;
+    border-radius: 4px;
+    font-family: var(--font-mono), var(--font-mono-fallback, monospace);
+    font-size: 14px;
+    font-weight: 800;
+    white-space: nowrap;
+}
+
+.descripcion {
+    font-size: 15px;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+
+.importe {
+    font-size: 14px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.equipo {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1mm 5mm;
+    margin-top: 1.2mm;
+    font-size: 13.5px;
+}
+
+.equipo em {
+    font-style: normal;
+    font-weight: 700;
+    color: #59616b;
+}
+
+/* Medicación y descartables: un renglón con el total */
+.medicacion {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4mm;
+    padding: 2mm 3mm;
+    border: 1px solid #c9ced4;
+    border-radius: 6px;
+}
+
+.medicacion div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 1mm 3mm;
+}
+
+.medicacion strong {
+    font-size: 14px;
+}
+
+.medicacion div span {
+    font-size: 12px;
+    color: #59616b;
+}
+
+.total {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 2.5mm 3mm;
+    border-radius: 6px;
+    background: #1f2328;
+    color: #fff;
+}
+
+.total span {
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+}
+
+.total strong {
+    font-size: 18px;
+    font-variant-numeric: tabular-nums;
+}

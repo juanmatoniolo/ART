@@ -44,6 +44,8 @@ export default function BorradoresList({
     onEliminar,
     showPaciente = true,
     emptyText = "Todavía no hay borradores guardados.",
+    seleccion = null, // Set de claves (`${dni}-${id}`); si viene, cada fila tiene una tilde
+    onToggle,
 }) {
     if (!borradores.length) {
         return <div className={styles.empty}>{emptyText}</div>;
@@ -51,7 +53,16 @@ export default function BorradoresList({
     return (
         <ul className={styles.list}>
             {borradores.map((b) => (
-                <li key={`${b.pacienteDni || "paciente"}-${b.id}`} className={styles.draftItem}>
+                <li key={`${b.pacienteDni || "paciente"}-${b.id}`} className={`${styles.draftItem} ${seleccion?.has(`${b.pacienteDni}-${b.id}`) ? styles.draftSel : ""}`}>
+                    {seleccion && (
+                        <input
+                            type="checkbox"
+                            className={styles.draftCheck}
+                            checked={seleccion.has(`${b.pacienteDni}-${b.id}`)}
+                            onChange={() => onToggle?.(b)}
+                            aria-label={`Seleccionar el presupuesto de ${b.pacienteNombre || b.pacienteDni}`}
+                        />
+                    )}
                     <div className={styles.draftInfo}>
                         <div className={styles.draftTitle}>
                             {showPaciente ? (b.pacienteNombre || `DNI ${b.pacienteDni}`) : `Borrador ${b.id.slice(-6)}`}

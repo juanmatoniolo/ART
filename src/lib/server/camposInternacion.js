@@ -168,15 +168,12 @@ export function camposInternacion(d = {}) {
  * leen en un visor), y = línea base. Medidos sobre la plantilla el 2026-12-15:
  *   hoja 3  (Anamnesis)        "DIAGNÓSTICO AL INGRESO:"
  *   hoja 13 (Consentimiento X) "realizará el día ..../..../...."
- *   hoja 14 (Foja quirúrgica)  "1. Diagnóstico preoperatorio" y "3. Procedimiento quirúrgico"
+ * La foja quirúrgica (hoja 14) NO lleva texto dibujado: solo sus campos del PDF (pedido del usuario
+ * 2026-12-18; la completa el cirujano).
  */
 export function textosInternacion(d = {}) {
   const tipo = tipoNormalizado(d.tipo);
   const diagnostico = texto(d.diagnostico);
-  // El procedimiento solo se escribe si es distinto del diagnóstico (pedido del usuario 2026-12-18:
-  // el diagnóstico no tiene que repetirse en "3. Procedimiento quirúrgico").
-  const proc = texto(d.procedimiento);
-  const procedimiento = proc && proc !== diagnostico ? proc : "";
   const fi = d.fechaIngreso || {};
   const dia = dosDigitos(fi.dia);
   const mes = dosDigitos(fi.mes);
@@ -189,8 +186,6 @@ export function textosInternacion(d = {}) {
     if (dia) t.push({ hoja: 13, x: 120, y: 263, texto: dia, size: 10 });
     if (mes) t.push({ hoja: 13, x: 149, y: 263, texto: mes, size: 10 });
     if (anio) t.push({ hoja: 13, x: 180, y: 263, texto: anio, size: 10 });
-    if (diagnostico) t.push({ hoja: 14, x: 145, y: 304, texto: diagnostico, size: 10, ancho: 400, renglon: 12 });
-    if (procedimiento) t.push({ hoja: 14, x: 145, y: 370, texto: procedimiento, size: 10, ancho: 400, renglon: 12 });
   }
   return t;
 }

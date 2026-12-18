@@ -2,7 +2,8 @@
 // Presupuestos PAMI (misma pantalla en /admin y /administrador).
 import { onSharedValue } from "@/lib/dbCache";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useReactToPrint } from "react-to-print";
 import { useRouter } from "next/navigation";
 import { db } from "@/lib/firebase";
 import { ref, onValue } from "firebase/database";
@@ -11,6 +12,7 @@ import { obtenerPacientePami } from "@/lib/pami";
 import { listarBorradoresGlobales, eliminarPresupuestoPami } from "@/lib/pami/presupuestos";
 import PresupuestoTab from "@/components/pami/presupuesto/PresupuestoTab";
 import BorradoresList from "@/components/pami/presupuesto/BorradoresList";
+import PresupuestosCompactos, { PAGE_STYLE_COMPACTO } from "@/components/pami/presupuesto/PresupuestoCompacto";
 import EstadisticasPanel from "@/components/pami/presupuesto/EstadisticasPanel";
 import styles from "@/components/pami/presupuesto/presupuesto.module.css";
 
@@ -27,6 +29,22 @@ export default function PresupuestosPami({ basePath = "/admin" }) {
     const [pendingOpen, setPendingOpen] = useState(null);
     const [resetKey, setResetKey] = useState(0);
     const [flash, setFlash] = useState("");
+
+    // Selección para imprimir varios compactos (2 por hoja)
+    const [seleccion, setSeleccion] = useState(() => new Set());
+    const claveDe = (b) => `${b.pacienteDni}-${b.id}`;
+    const toggleSel = (b) => setSeleccion((prev) => {
+        const n = new Set(prev);
+        const k = claveDe(b);
+        if (n.has(k)) n.delete(k); else n.add(k);
+        return n;
+    });
+    const printRef = useRef(null);
+    const imprimirCompactos = useReactToPrint({
+        contentRef: printRef,
+        documentTitle: "Presupuestos-PAMI-compactos",
+        pageStyle: PAGE_STYLE_COMPACTO,
+    });
 
     const mostrarFlash = (m, ms = 3200) => { setFlash(m); setTimeout(() => setFlash(""), ms); };
 
@@ -67,6 +85,34 @@ export default function PresupuestosPami({ basePath = "/admin" }) {
         if (filtroVinculo === "huerfanos") lista = lista.filter((b) => !b.opId && !b.internacionId && !b.cirugiaId);
         return lista;
     }, [borradoresTodos, busquedaBorrador, filtroVinculo]);
+
+    // En el orden de la lista; solo los que siguen existiendo
+    const seleccionados = useMemo(() => {
+        const porDni = new Map(pacientesDb.map((pc) => [String(pc.dni), pc]));
+        return borradoresTodos
+            .filter((b) => seleccion.has(claveDe(b)))
+            .map((b) => {
+                const pac = porDni.get(String(b.pacienteDni)) || {};
+                return {
+                    key: claveDe(b),
+                    nombre: [pac.apellido, pac.nombre].filter(Boolean).join(", ") || b.pacienteNombre,
+                    dni: b.pacienteDni,
+                    afiliado: b.pacienteAfiliado,
+                    codigos: b.raw?.codigos,
+                    items: b.raw?.items,
+                    total: b.total,
+                    oncoplan: b.oncoplan,
+                    fechaMs: b.fechaMs,
+                };
+            });
+    }, [borradoresTodos, seleccion, pacientesDb]);
+
+    const todosMostradosSel = borradoresFiltrados.length > 0 && borradoresFiltrados.every((b) => seleccion.has(claveDe(b)));
+    const seleccionarMostrados = () => setSeleccion((prev) => {
+        const n = new Set(prev);
+        borradoresFiltrados.forEach((b) => (todosMostradosSel ? n.delete(claveDe(b)) : n.add(claveDe(b))));
+        return n;
+    });
 
     const abrirBorradorGlobal = async (b) => {
         try {
@@ -152,7 +198,27 @@ export default function PresupuestosPami({ basePath = "/admin" }) {
                         </select>
                     </div>
                     <p className={p.hint}>{borradoresFiltrados.length} {borradoresFiltrados.length === 1 ? "presupuesto" : "presupuestos"}.</p>
+
+                    <div className={p.selBarra}>
+                        <button type="button" className={`${p.btn} ${p.btnSm}`} onClick={seleccionarMostrados} disabled={!borradoresFiltrados.length}>
+                            {todosMostradosSel ? "Quitar los mostrados" : "Seleccionar los mostrados"}
+                        </button>
+                        {seleccion.size > 0 && (
+                            <button type="button" className={`${p.btn} ${p.btnSm}`} onClick={() => setSeleccion(new Set())}>Limpiar selección</button>
+                        )}
+                        <span className={p.selCuenta}>
+                            {seleccionados.length
+                                ? `${seleccionados.length} seleccionado${seleccionados.length === 1 ? "" : "s"} · ${Math.ceil(seleccionados.length / 2)} hoja${Math.ceil(seleccionados.length / 2) === 1 ? "" : "s"}`
+                                : "Tildá los presupuestos para imprimirlos compactos, 2 por hoja."}
+                        </span>
+                        <button type="button" className={`${p.btn} ${p.btnPrimary}`} onClick={imprimirCompactos} disabled={!seleccionados.length}>
+                            🖨️ Imprimir compactos
+                        </button>
+                    </div>
+
                     <BorradoresList
+                        seleccion={seleccion}
+                        onToggle={toggleSel}
                         borradores={borradoresFiltrados}
                         onAbrir={abrirBorradorGlobal}
                         onEliminar={async (b) => {
@@ -167,6 +233,10 @@ export default function PresupuestosPami({ basePath = "/admin" }) {
             )}
 
             {solapa === "estadisticas" && <EstadisticasPanel pacientesDb={pacientesDb} />}
+
+            <div style={{ display: "none" }}>
+                <PresupuestosCompactos ref={printRef} presupuestos={seleccionados} />
+            </div>
         </div>
     );
 }
