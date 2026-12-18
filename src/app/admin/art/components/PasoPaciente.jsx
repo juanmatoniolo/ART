@@ -156,28 +156,6 @@ export default function PasoPaciente({
         {loading && <span className={styles.badge}>Cargando...</span>}
       </div>
 
-      {/* ─── Info del paciente seleccionado (incluye ART) ───────────────── */}
-      {paciente && (
-        <div
-          style={{
-            marginBottom: 8,
-            padding: "8px 10px",
-            background: "#f0f9ff",
-            border: "1px solid #bae6fd",
-            borderRadius: 8,
-            fontSize: "0.85em",
-          }}
-        >
-          <div style={{ fontWeight: 600, color: "#0369a1", marginBottom: 4 }}>
-            🏢 ART: {paciente.ART?.nombre || "Sin ART"}
-          </div>
-          <div style={{ color: "#0c4a6e" }}>
-            DNI {paciente.trabajador?.dni || "—"} · Stro{" "}
-            {paciente.ART?.nroSiniestro || "—"}
-          </div>
-        </div>
-      )}
-
       <div className={styles.searchWrapper}>
         <input
           ref={inputRef}
@@ -197,6 +175,15 @@ export default function PasoPaciente({
           <button className={styles.clearBtn} onClick={handleClear}>✕</button>
         )}
       </div>
+
+      {/* Datos del paciente elegido (ART, DNI y siniestro) */}
+      {paciente && (
+        <div className={styles.pacienteSel}>
+          <span className={styles.pacienteSelArt}>🏢 {paciente.ART?.nombre || "Sin ART"}</span>
+          <span className={styles.pacienteSelDato}><small>DNI</small> {paciente.trabajador?.dni || "—"}</span>
+          <span className={styles.pacienteSelDato}><small>Siniestro</small> {paciente.ART?.nroSiniestro || "sin número"}</span>
+        </div>
+      )}
 
       {showSuggestions && (
         <div className={styles.dropdown}>
@@ -282,7 +269,7 @@ export default function PasoPaciente({
               })}
             </>
           ) : searchTerm ? (
-            <div className={styles.emptyState}>No se encontró "{searchTerm}"</div>
+            <div className={styles.emptyState}>No se encontró &quot;{searchTerm}&quot;</div>
           ) : null}
         </div>
       )}
