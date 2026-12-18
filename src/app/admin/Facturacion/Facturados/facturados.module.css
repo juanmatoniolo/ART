@@ -566,3 +566,54 @@
     max-width: 100%;
   }
 }
+/* ---------- Tarjetas con más aire (2026-12-18) ---------- */
+.grid { gap: 16px; }
+.card { gap: 12px; padding: 16px; }
+.pills { gap: 8px; }
+
+/* Acciones principales: dos botones del mismo ancho */
+.cardMain {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr));
+  gap: 10px;
+  margin-top: auto;
+  padding-top: 4px;
+}
+.cardMain .btn { min-height: 40px; font-size: 0.86rem; }
+
+/* Acciones secundarias: más chicas, separadas por una línea; el borrar queda a la derecha */
+.cardSec {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.btnSec {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 800;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 160ms ease, border-color 160ms ease, color 160ms ease;
+}
+.btnSec:hover { border-color: rgba(59, 130, 246, 0.45); background: rgba(59, 130, 246, 0.12); color: var(--text); }
+.btnSec:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.btnSec:disabled { opacity: 0.55; cursor: not-allowed; }
+.btnSecDanger { margin-left: auto; color: #fca5a5; border-color: rgba(239, 68, 68, 0.35); }
+.btnSecDanger:hover { border-color: var(--danger); background: rgba(239, 68, 68, 0.14); color: #fecaca; }
+
+@media (max-width: 560px) {
+  .btnSec { flex: 1 1 auto; justify-content: center; }
+  .btnSecDanger { margin-left: 0; }
+}

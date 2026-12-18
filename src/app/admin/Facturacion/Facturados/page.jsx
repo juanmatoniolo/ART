@@ -663,29 +663,45 @@ export default function FacturadosPage() {
                       )}
                     </div>
 
-                    <div className={styles.actions}>
+                    {/* Acciones principales grandes; secundarias abajo, con el borrar separado */}
+                    <div className={styles.cardMain}>
+                      {esCerrado ? (
+                        <Link className={`${styles.btn} ${styles.btnPrimary}`} href={`/admin/Facturacion/Facturados/${it.id}`}>
+                          👁 Ver factura
+                        </Link>
+                      ) : (
+                        <>
+                          <Link className={`${styles.btn} ${styles.btnPrimary}`} href={`/admin/Facturacion/Nuevo?draft=${it.id}`}>
+                            ▶ Retomar
+                          </Link>
+                          <button className={`${styles.btn} ${styles.btnSuccess}`} onClick={() => marcarFacturado(it.id)} disabled={busy}>
+                            ✅ Facturar
+                          </button>
+                        </>
+                      )}
+                    </div>
+
+                    <div className={styles.cardSec}>
                       {!esCerrado && (
-                        <Link className={`${styles.btn} ${styles.btnPrimary}`} href={`/admin/Facturacion/Nuevo?draft=${it.id}`}>
-                          ▶ Retomar
+                        <Link className={styles.btnSec} href={`/admin/Facturacion/Facturados/${it.id}`}>
+                          👁 Ver
                         </Link>
                       )}
-                      <Link className={`${styles.btn} ${styles.btnGhost}`} href={`/admin/Facturacion/Facturados/${it.id}`}>
-                        👁 Ver
-                      </Link>
                       <button
-                        className={`${styles.btn} ${styles.btnGhost}`}
+                        className={styles.btnSec}
                         onClick={() => handleGenerarARCA(it.id)}
                         disabled={busy || arcaLoadingId === it.id}
                       >
                         {arcaLoadingId === it.id ? '⏳ Generando…' : '📋 ARCA Script'}
                       </button>
-                      {!esCerrado && (
-                        <button className={`${styles.btn} ${styles.btnSuccess}`} onClick={() => marcarFacturado(it.id)} disabled={busy}>
-                          ✅ Facturar
-                        </button>
-                      )}
-                      <button className={`${styles.btn} ${styles.btnDanger}`} onClick={() => eliminarUno(it.id)} disabled={busy}>
-                        🗑️
+                      <button
+                        className={`${styles.btnSec} ${styles.btnSecDanger}`}
+                        onClick={() => eliminarUno(it.id)}
+                        disabled={busy}
+                        title="Eliminar este registro"
+                        aria-label={`Eliminar el registro de ${it.pacienteNombre || 'este paciente'}`}
+                      >
+                        🗑️ Eliminar
                       </button>
                     </div>
                   </article>
