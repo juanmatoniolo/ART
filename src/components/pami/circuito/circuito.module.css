@@ -1,11 +1,11 @@
 /* PAMI: inicio, ficha con línea de tiempo y ventanas. Sin scroll horizontal; una columna en celular. */
 .pantalla, .dialogo {
-  --surface: #161b22; --surface-2: #1c232c; --border: #2f3743; --text: #e6edf3; --muted: #a3adbb;
+  --surface: var(--cu-slate-850); --surface-2: var(--cu-slate-800); --border: var(--cu-slate-700); --text: #e6edf3; --muted: #a3adbb;
   --verde: #4f9e74; --ambar: #f0b656; --rojo: #f07a73; --azul: #7db4f5; --rosa: #f58aa3;
   color: var(--text); color-scheme: dark; font-family: var(--font-sans), var(--font-sans-fallback);
 }
-/* El fondo ocupa todo el ancho; el contenido, hasta 1080px */
-.pantalla { display: flex; flex-direction: column; gap: 1rem; min-height: calc(100vh / var(--app-zoom, 1)); padding: 1.25rem max(1rem, calc((100% - 1080px) / 2)) 4rem; background: #0d1117; }
+/* Sin fondo propio: usa el de la app, como el resto de los paneles. Contenido hasta 1080px */
+.pantalla { display: flex; flex-direction: column; gap: 1rem; padding: 1.25rem max(1rem, calc((100% - 1080px) / 2)) 4rem; background: transparent; }
 .cabecera, .acciones, .filaAcciones, .evAcciones, .datos, .filaCabeza, .filaOp, .evCabeza { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; min-width: 0; }
 .titulo { margin: 0 auto 0 0; font-size: 1.5rem; font-weight: 800; line-height: 1.2; overflow-wrap: anywhere; }
 .filaCabeza .titulo { margin: 0; }
@@ -60,7 +60,7 @@ button.dato:hover { border-color: var(--verde); }
 .menuLista > .menuPeligro { color: var(--rojo); }
 
 /* Formularios */
-.input { width: 100%; min-width: 0; min-height: 40px; padding: .5rem .7rem; border: 1px solid var(--border); border-radius: var(--cu-radius-sm); background: #0f141a; color: var(--text); font: inherit; font-size: .95rem; }
+.input { width: 100%; min-width: 0; min-height: 40px; padding: .5rem .7rem; border: 1px solid var(--border); border-radius: var(--cu-radius-sm); background: var(--cu-slate-900); color: var(--text); font: inherit; font-size: .95rem; }
 .input::placeholder { color: #7d8796; }
 .input:disabled { opacity: .7; }
 textarea.input { resize: vertical; }
@@ -177,7 +177,7 @@ textarea.input { resize: vertical; }
 .reclamoDatos dd { margin: .1rem 0 0; font-size: .9rem; overflow-wrap: anywhere; }
 .reclamoLargo { grid-column: 1 / -1; }
 .reclamoAsunto { margin: 0; font-size: .9rem; overflow-wrap: anywhere; }
-.reclamoTexto { margin: .5rem 0 0; padding: .75rem; max-height: calc(40vh / var(--app-zoom, 1)); overflow-y: auto; border-radius: var(--cu-radius-sm); background: #0f141a; font: inherit; font-size: .85rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.reclamoTexto { margin: .5rem 0 0; padding: .75rem; max-height: calc(40vh / var(--app-zoom, 1)); overflow-y: auto; border-radius: var(--cu-radius-sm); background: var(--cu-slate-900); font: inherit; font-size: .85rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .reclamoAcciones { display: flex; flex-wrap: wrap; gap: .5rem; }
 .reclamoConfirmar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem; padding: .7rem .8rem; border: 1px dashed var(--border); border-radius: var(--cu-radius-sm); font-size: .88rem; color: var(--muted); }
 .reclamoConfirmarActivo { border-style: solid; border-color: var(--verde); color: var(--text); background: rgba(79, 158, 116, .1); }
