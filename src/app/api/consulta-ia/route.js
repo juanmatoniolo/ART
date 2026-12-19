@@ -5,6 +5,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { requireUser, handle, limitBody, HttpError } from "@/lib/serverAuth";
 import { NOMENCLADORES, buscarEnNomenclador, reglasGeneralesPami } from "@/lib/server/nomencladoresIA";
+import { consultarGemini } from "@/lib/server/consultaIAGemini";
 
 export const runtime = "nodejs";
 export const maxDuration = 300; // búsquedas web + varias vueltas de herramientas
@@ -52,7 +53,7 @@ const NOTA_HERRAMIENTAS = `
 En esta aplicación no tenés los archivos adjuntos: los consultás con herramientas que leen esos mismos archivos.
 - buscar_nomenclador: para todo código de práctica (pami, nn, aoter, nbu) y para diagnósticos (cie10). Nunca des un código que no hayas visto en un resultado de esta herramienta o en una fuente web citada.
 - reglas_generales_pami: inclusiones y exclusiones generales de PAMI.
-- web_search: reglas de facturación de ART y normativa, y diagnósticos CIE-10 que no estén en la lista.
+- Búsqueda web (web_search o buscar_web): reglas de facturación de ART y normativa, y diagnósticos CIE-10 que no estén en la lista.
 Respondé en español rioplatense y en formato Markdown.`;
 
 let systemPrompt = null;
@@ -146,8 +147,13 @@ export const POST = handle(async (request) => {
   limitBody(request, 200 * 1024);
 
   const mensajes = validarMensajes(await request.json().catch(() => null));
-  const client = getCliente();
   const system = await cargarSystemPrompt();
+
+  // Proveedor: IA_PROVEEDOR=gemini|claude; si no se indica, Gemini cuando hay GEMINI_API_KEY.
+  const proveedor = process.env.IA_PROVEEDOR || (process.env.GEMINI_API_KEY ? "gemini" : "claude");
+  if (proveedor === "gemini") return Response.json(await consultarGemini({ system, mensajes }));
+
+  const client = getCliente();
 
   let container;
   for (let vuelta = 0; vuelta < MAX_VUELTAS; vuelta++) {
