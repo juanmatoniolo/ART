@@ -6,20 +6,23 @@ import { fechaTexto } from "@/lib/fechas";
 import { cambiarEstadoOP } from "@/lib/pami/op";
 import { cerrarInternacionPami } from "@/lib/pami/internaciones";
 import { cerrarCirugiaPami } from "@/lib/pami/cirugias";
-import { codigosOP, diasOP, diasTexto, estadoOP, ESTADO_OP_VISIBLE } from "@/lib/pami/circuito";
+import { codigosOP, diasOP, diasTexto, estadoMaterial, estadoOP, ESTADO_MATERIAL, ESTADO_OP_VISIBLE } from "@/lib/pami/circuito";
+import { borrarLlegada, borrarMaterial, materialAPendiente, rechazarMaterial } from "@/lib/pami/material";
 import { imprimirIngreso } from "@/lib/pami/imprimir";
 import { formatCurrency } from "@/app/farmacia/utils/farmacia";
 import Copiar from "./Copiar";
+import { BotonesMaterial } from "./Material";
 import s from "./circuito.module.css";
 
-const ICONO = { op: "📄", activacion: "✅", reclamo: "📧", cirugia: "🔪", internacion: "🏥", nota: "📝", presupuesto: "🛒", circuito: "🔒", oncoplan: "🎗️", alta: "👤" };
+const ICONO = { op: "📄", activacion: "✅", reclamo: "📧", material: "🔩", matAutorizado: "✅", llegada: "📦", cirugia: "🔪", internacion: "🏥", nota: "📝", presupuesto: "🛒", circuito: "🔒", oncoplan: "🎗️", alta: "👤" };
 const ESTADO_ATENCION = { programada: ["Programada", "info"], realizada: ["Realizada", "ok"], activa: ["Internado", "info"], cerrada: ["Con egreso", "neutro"] };
-const NODO = { op: "ops", cirugia: "cirugias", internacion: "internaciones", nota: "notas" };
+const NODO = { op: "ops", cirugia: "cirugias", internacion: "internaciones", nota: "notas", material: "materiales" };
 
 export default function Evento({ ev, dni, usuario, ingreso, puedeCargar, abrir, correr }) {
   const op = ev.tipo === "op" ? ev.raw : null;
   const opActivacion = ev.tipo === "activacion" ? ev.raw : null;
-  const visible = op && ESTADO_OP_VISIBLE[ev.estado];
+  const material = ev.tipo === "material" ? ev.raw : null;
+  const visible = material ? ESTADO_MATERIAL[ev.estado] : op && ESTADO_OP_VISIBLE[ev.estado];
   const etiqueta = visible ? [visible.label, visible.tono] : ESTADO_ATENCION[ev.estado];
   const pendiente = !!op && ev.estado === "pendiente";
   const dias = pendiente ? diasOP(op) : 0;
@@ -33,16 +36,19 @@ export default function Evento({ ev, dni, usuario, ingreso, puedeCargar, abrir, 
   const rechazar = () => confirm("¿Marcar la OP como rechazada por PAMI?") && correr(() => cambiarEstadoOP(dni, op.id, "rechazado", { usuario }), "OP rechazada.");
   const volverPendiente = (o = op) => confirm(`¿Volver la OP ${o.nroOP || "sin número"} a pendiente de activación? Se borra la fecha de activación.`)
     && correr(() => cambiarEstadoOP(dni, o.id, o.nroOP ? "cargado" : "solicitado", { usuario, nota: "Vuelve a pendiente (activada por error)" }), "La OP volvió a pendiente.");
+  const rechazarMat = () => confirm("¿Marcar el pedido de material como rechazado por PAMI?") && correr(() => rechazarMaterial(dni, material, { usuario }), "Material rechazado.");
+  const matPendiente = () => confirm("¿Volver el pedido de material a sin autorizar?") && correr(() => materialAPendiente(dni, material, { usuario }), "El material quedó sin autorizar.");
+  const quitarLlegada = () => confirm("¿Borrar esta llegada de material? Usalo solo si se cargó por error.") && correr(() => borrarLlegada(dni, ev.materialId, ev.raw.id, { usuario }), "Llegada borrada.");
   const borrar = () => confirm(`¿Eliminar "${ev.titulo}" de la línea de tiempo? No se puede deshacer.`)
-    && correr(() => remove(ref(db, `PAMI/pacientes/${dni}/${NODO[ev.tipo]}/${ev.raw.id}`)), "Registro eliminado.", "No se pudo eliminar");
+    && correr(() => material ? borrarMaterial(dni, material.id) : remove(ref(db, `PAMI/pacientes/${dni}/${NODO[ev.tipo]}/${ev.raw.id}`)), "Registro eliminado.", "No se pudo eliminar");
 
   return (
-    <li className={`${s.evento} ${s[`ev_${ev.tipo}`] || ""} ${pendiente ? s.ev_espera : ""}`}>
+    <li className={`${s.evento} ${s[`ev_${ev.tipo}`] || ""} ${pendiente || ev.estado === "pendiente" ? s.ev_espera : ""}`}>
       <time className={s.evFecha} dateTime={ev.fecha || undefined}>{fechaTexto(ev.fecha) || "Sin fecha"}</time>
       <span className={s.evIcono} aria-hidden>{ICONO[ev.tipo]}</span>
       <div className={s.evCuerpo}>
         <div className={s.evCabeza}>
-          <h3>{op?.nroOP ? <Copiar etiqueta="OP" valor={op.nroOP} /> : ev.titulo}</h3>
+          <h3>{op?.nroOP ? <Copiar etiqueta="OP" valor={op.nroOP} /> : material?.nroSolicitud ? <Copiar etiqueta="Material QX" valor={material.nroSolicitud} /> : ev.titulo}</h3>
           {etiqueta && <span className={`${s.etiqueta} ${s[etiqueta[1]]}`}>{etiqueta[0]}{dias > 0 && ` · hace ${diasTexto(dias)}`}</span>}
           {ev.deAdmision && <span className={s.tenue}>cargado en Internaciones</span>}
         </div>
@@ -57,7 +63,9 @@ export default function Evento({ ev, dni, usuario, ingreso, puedeCargar, abrir, 
         {ev.detalle && <p className={s.tenue}>{ev.detalle}</p>}
         {ev.egreso && <p className={s.tenue}>Egreso: {fechaTexto(ev.egreso)}</p>}
         {ev.total > 0 && <p className={s.tenue}>{formatCurrency(ev.total)}</p>}
-        {atencion && ev.op && <p className={s.tenue}>OP {ev.op.nroOP || "sin número"}: {ESTADO_OP_VISIBLE[estadoOP(ev.op)].label.toLowerCase()}</p>}
+        {op?.nroSolicitudMaterial && <p className={s.tenue}>Solicitud de material N° {op.nroSolicitudMaterial}</p>}
+        {ev.materiales?.map((m) => <p key={m.id} className={s.tenue}>Material QX {m.nroSolicitud ? `N° ${m.nroSolicitud}` : "sin número"}: {ESTADO_MATERIAL[estadoMaterial(m)].label.toLowerCase()}</p>)}
+        {(atencion || material) && ev.op && <p className={s.tenue}>OP {ev.op.nroOP || "sin número"}: {ESTADO_OP_VISIBLE[estadoOP(ev.op)].label.toLowerCase()}</p>}
         {atencion && !ev.op && (
           <div className={s.sinOp}>
             Sin OP
@@ -75,8 +83,14 @@ export default function Evento({ ev, dni, usuario, ingreso, puedeCargar, abrir, 
 
         )}
 
+        {ev.tipo === "llegada" && (
+          <div className={s.evAcciones}><button type="button" className={s.btn} onClick={quitarLlegada}>Borrar llegada</button></div>
+        )}
+
         {(propio || (atencion && ingreso)) && (
           <div className={s.evAcciones}>
+            {material && <BotonesMaterial m={material} abrir={abrir} />}
+            {material && <button type="button" className={s.btn} onClick={() => abrir({ tipo: "material", material })}>{material.nroSolicitud ? "Corregir" : "Cargar N° / corregir"}</button>}
             {pendiente && <button type="button" className={`${s.btn} ${s.btnOk}`} onClick={() => abrir({ tipo: "activar", op })}>Marcar activada</button>}
             {op && ev.estado === "activada" && <button type="button" className={s.btn} onClick={() => volverPendiente()}>Volver a pendiente</button>}
             {op && <button type="button" className={s.btn} onClick={() => abrir({ tipo: "op", op })}>{op.nroOP ? "Corregir" : "Cargar N°"}</button>}
@@ -92,6 +106,8 @@ export default function Evento({ ev, dni, usuario, ingreso, puedeCargar, abrir, 
               <details className={s.evMas}>
                 <summary>Más</summary>
                 <div>
+                  {material && ["pendiente", "autorizado"].includes(ev.estado) && <button type="button" className={s.btn} onClick={rechazarMat}>Rechazado</button>}
+                  {material && ["autorizado", "rechazado"].includes(ev.estado) && <button type="button" className={s.btn} onClick={matPendiente}>Volver a sin autorizar</button>}
                   {op && ev.estado !== "rechazada" && <button type="button" className={s.btn} onClick={rechazar}>Rechazada</button>}
                   {op && ev.estado === "rechazada" && <button type="button" className={s.btn} onClick={() => volverPendiente()}>Volver a pendiente</button>}
                   <button type="button" className={`${s.btn} ${s.btnPeligro}`} onClick={borrar}>Eliminar</button>

@@ -191,7 +191,7 @@ textarea.input { resize: vertical; }
 .oncoTexto { display: flex; flex-direction: column; gap: .15rem; min-width: 0; flex: 1 1 260px; }
 .oncoTexto strong { font-size: .95rem; }
 .oncoOk .oncoTexto strong { color: #a5dcbd; }
-.oncoTexto span { color: var(--text); font-size: .85rem; overflow-wrap: anywhere; }
+.oncoTexto > span { color: var(--text); font-size: .85rem; overflow-wrap: anywhere; }
 
 /* WhatsApp siempre a la vista */
 .btnWa { border-color: #25d366; background: color-mix(in srgb, #25d366 14%, var(--surface-2)); color: #b9f5cf; }
@@ -199,3 +199,12 @@ textarea.input { resize: vertical; }
 .btnWaSin { border-style: dashed; color: var(--muted); }
 span.btnWaSin { cursor: default; }
 .btnChico { min-height: 30px; padding: .2rem .6rem; font-size: .8rem; }
+
+/* Solicitud de material quirúrgico (aparte de la OP) */
+.matCaja { border-color: color-mix(in srgb, var(--azul) 45%, transparent); border-left-color: var(--azul); background: color-mix(in srgb, var(--azul) 7%, var(--surface)); }
+.matAcciones { display: flex; flex-wrap: wrap; gap: .5rem; }
+.panel > .oncoCaja { margin-top: 0; }
+.filaMat { background: rgba(125, 180, 245, .08); }
+.filaTexto small { display: block; color: var(--muted); font-size: .8rem; }
+.ev_matAutorizado .evIcono, .ev_llegada .evIcono { border-color: var(--verde); }
+.ev_matAutorizado .evCuerpo { padding: .4rem 0; border: 0; background: none; }

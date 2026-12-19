@@ -12,7 +12,7 @@ import { edadTexto, fechaTexto } from "@/lib/fechas";
 import { asegurarPacientePami, dniKey, eliminarPacientePami } from "@/lib/pami";
 import { estadoDef, puedeGenerarEventos } from "@/lib/pami/pacientes";
 import { reabrirCircuito } from "@/lib/pami/ficha";
-import { circuitoCerrado, diasOP, diasTexto, lineaDeTiempo, opsPendientes } from "@/lib/pami/circuito";
+import { circuitoCerrado, diasOP, diasTexto, lineaDeTiempo, materialesEnEspera, opsPendientes } from "@/lib/pami/circuito";
 import { useHcPorDni } from "@/components/HcBuscador/useHcPorDni";
 import Copiar from "./Copiar";
 import Dialogo from "./Dialogo";
@@ -21,6 +21,7 @@ import OpDialogo from "./OpDialogo";
 import CamposPaciente, { aFormulario, aRegistro } from "./CamposPaciente";
 import { ActivarDialogo, CerrarDialogo, InternacionDialogo, NotaDialogo } from "./Dialogos";
 import { OncoplanCaja, OncoplanHabilitarDialogo, OncoplanPedirDialogo } from "./Oncoplan";
+import { MaterialCaja, MaterialDialogos } from "./Material";
 import WhatsApp from "./WhatsApp";
 import s from "./circuito.module.css";
 
@@ -72,7 +73,7 @@ export default function PamiFicha({ basePath, dni: crudo, accion = "" }) {
   const usuario = sesion?.nombre || "sistema";
   const { data, loaded, error } = useLiveNode("PAMI/pacientes");
   const { data: ingresos } = useLiveNode("ingresos-pacientes");
-  const [dialogo, setDialogo] = useState(["op", "internacion", "nota"].includes(accion) ? { tipo: accion } : null);
+  const [dialogo, setDialogo] = useState(["op", "internacion", "nota", "material"].includes(accion) ? { tipo: accion } : null);
   const p = data?.[dni];
 
   const hcPiso = useHcPorDni(dni, "PISO");
@@ -146,6 +147,7 @@ export default function PamiFicha({ basePath, dni: crudo, accion = "" }) {
           <WhatsApp p={p} onSinTelefono={() => setDialogo({ tipo: "editar" })} />
         </div>
         <OncoplanCaja p={p} dni={dni} usuario={usuario} correr={correr} abrir={setDialogo} />
+        <MaterialCaja p={p} abrir={setDialogo} />
         {distintas.length > 0 && (
           <p className={s.cartel}>
             En la ficha estaba anotada otra HC de {distintas.map(([t, , f]) => `${t} (${f})`).join(" y ")}. La de este DNI es la que se muestra arriba.{" "}
@@ -156,6 +158,7 @@ export default function PamiFicha({ basePath, dni: crudo, accion = "" }) {
           {puedeCargar && (
             <>
               <button type="button" className={`${s.btn} ${s.btnPrimario}`} onClick={() => setDialogo({ tipo: "op" })}>+ OP</button>
+              <button type="button" className={s.btn} onClick={() => setDialogo({ tipo: "material" })}>+ Material QX</button>
               <Link href={`${basePath}/pami/cirugia?dni=${dni}`} className={s.btn}>+ Cirugía</Link>
               <button type="button" className={s.btn} onClick={() => setDialogo({ tipo: "internacion" })}>+ Internación</button>
             </>
@@ -197,12 +200,13 @@ export default function PamiFicha({ basePath, dni: crudo, accion = "" }) {
       </section>
 
       {dialogo?.tipo === "op" && (dialogo.op || puedeCargar) && <OpDialogo dni={dni} paciente={p} op={dialogo.op} vinculo={dialogo.vinculo} vinculables={vinculables} usuario={usuario} onCerrar={cerrarDialogo} />}
+      <MaterialDialogos dialogo={dialogo} dni={dni} p={p} usuario={usuario} onCerrar={cerrarDialogo} />
       {dialogo?.tipo === "activar" && <ActivarDialogo dni={dni} op={dialogo.op} usuario={usuario} onCerrar={cerrarDialogo} />}
       {dialogo?.tipo === "internacion" && puedeCargar && <InternacionDialogo dni={dni} paciente={p} hc={hc} hcs={{ PISO: hcPiso, UTI: hcUti }} abierta={abierta} usuario={usuario} onCerrar={cerrarDialogo} />}
       {dialogo?.tipo === "oncoPedir" && <OncoplanPedirDialogo p={p} dni={dni} usuario={usuario} onCerrar={cerrarDialogo} />}
       {dialogo?.tipo === "oncoHabilitar" && <OncoplanHabilitarDialogo p={p} dni={dni} usuario={usuario} onCerrar={cerrarDialogo} />}
       {dialogo?.tipo === "nota" && <NotaDialogo dni={dni} usuario={usuario} onCerrar={cerrarDialogo} />}
-      {dialogo?.tipo === "cerrar" && <CerrarDialogo dni={dni} pendientes={pendientes.length} internado={!!abierta} usuario={usuario} onCerrar={cerrarDialogo} />}
+      {dialogo?.tipo === "cerrar" && <CerrarDialogo dni={dni} pendientes={pendientes.length} materiales={materialesEnEspera(p).length} internado={!!abierta} usuario={usuario} onCerrar={cerrarDialogo} />}
       {dialogo?.tipo === "editar" && <EditarDialogo dni={dni} p={p} piso={hcPiso.hcLookup} uti={hcUti.hcLookup} hc={base} usuario={usuario} onCerrar={cerrarDialogo} />}
     </div>
   );

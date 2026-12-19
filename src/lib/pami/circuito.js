@@ -71,6 +71,34 @@ export const opsDe = (p) => lista(p?.ops);
 export const reclamosOP = (op) => lista(op?.reclamos).sort((a, b) => (a.at || 0) - (b.at || 0));
 export const opsPendientes = (p) => opsDe(p).filter((o) => estadoOP(o) === "pendiente").sort((a, b) => fechaOP(a).localeCompare(fechaOP(b)));
 
+/* ───────────── Material quirúrgico (aparte de la OP) ───────────── */
+
+export const ESTADO_MATERIAL = {
+  pendiente: { label: "Sin autorizar", tono: "espera" },
+  autorizado: { label: "Autorizado, no llegó", tono: "info" },
+  parcial: { label: "Llegó una parte", tono: "espera" },
+  llegado: { label: "Llegó todo", tono: "ok" },
+  rechazado: { label: "Rechazado", tono: "mal" },
+};
+
+/** Entregas recibidas, de la primera a la última. */
+export const llegadasMaterial = (m) => lista(m?.llegadas).sort((a, b) => (a.fecha || "").localeCompare(b.fecha || "") || (a.at || 0) - (b.at || 0));
+
+/** Si llegó manda lo que llegó, aunque nadie haya marcado la autorización. */
+export function estadoMaterial(m = {}) {
+  const l = llegadasMaterial(m);
+  if (l.some((x) => x.completo)) return "llegado";
+  if (l.length) return "parcial";
+  if (m.rechazado) return "rechazado";
+  return m.fechaAutorizacion ? "autorizado" : "pendiente";
+}
+
+export const fechaMaterial = (m) => normalizarFecha(m?.fechaSolicitud) || normalizarFecha(Number(m?.createdAt)) || "";
+export const materialesDe = (p) => lista(p?.materiales).sort((a, b) => fechaMaterial(a).localeCompare(fechaMaterial(b)));
+/** Pedidos que todavía no llegaron completos (los rechazados no cuentan). */
+export const materialesEnEspera = (p) => materialesDe(p).filter((m) => ["pendiente", "autorizado", "parcial"].includes(estadoMaterial(m)));
+export const esperaMaterial = (p) => !circuitoCerrado(p) && materialesEnEspera(p).length > 0;
+
 /* ───────────── Circuito ───────────── */
 
 /** Cerrado = "cerrado", "alta" o "fallecido". Sin estado (todos los viejos) = activo. */
@@ -96,7 +124,7 @@ export function ingresosDeOtrasPantallas(p, dni, ingresos) {
 /**
  * Todo lo que pasó con el paciente, de lo más nuevo a lo más viejo, por la fecha REAL del hecho
  * (no por cuándo se cargó). Cada evento: { key, tipo, fecha (ISO), orden, titulo, texto, estado, tono, raw }.
- * Tipos: op, activacion, reclamo, cirugia, internacion, nota, presupuesto, circuito, oncoplan, alta.
+ * Tipos: op, activacion, reclamo, material, matAutorizado, llegada, cirugia, internacion, nota, presupuesto, circuito, oncoplan, alta.
  */
 export function lineaDeTiempo(p, dni, ingresos = {}) {
   const out = [];
@@ -105,9 +133,18 @@ export function lineaDeTiempo(p, dni, ingresos = {}) {
   // Una CX o internación puede apuntar a la OP, o la OP apuntar a ella
   const opDe = (x, campo) => opPor.get(x.opId) || [...opPor.values()].find((o) => o[campo] === x.id) || null;
 
+  const materiales = materialesDe(p);
+  const materialDe = (op) => (op ? materiales.filter((m) => m.opId === op.id) : []);
+  for (const m of materiales) {
+    const nro = m.nroSolicitud ? `N° ${m.nroSolicitud}` : "sin número";
+    poner({ key: `mat:${m.id}`, tipo: "material", fecha: fechaMaterial(m), orden: m.createdAt, titulo: `Solicitud de material QX ${nro}`, texto: m.descripcion, detalle: m.medicoSolicitante ? `Solicitó: ${m.medicoSolicitante}` : "", estado: estadoMaterial(m), op: opPor.get(m.opId) || null, raw: m });
+    if (m.fechaAutorizacion) poner({ key: `matAut:${m.id}`, tipo: "matAutorizado", fecha: normalizarFecha(m.fechaAutorizacion), orden: Number.MAX_SAFE_INTEGER - 2000, titulo: `Material QX ${nro} autorizado`, raw: m });
+    llegadasMaterial(m).forEach((l, i) => poner({ key: `lle:${m.id}:${l.id}`, tipo: "llegada", fecha: normalizarFecha(l.fecha), orden: Number.MAX_SAFE_INTEGER - 1000 + i, titulo: l.completo ? `Llegó todo el material QX ${nro}` : `Llegó una parte del material QX ${nro}`, texto: l.que, detalle: l.por ? `Cargó: ${l.por}` : "", materialId: m.id, raw: l }));
+  }
+
   for (const op of opPor.values()) {
     const e = estadoOP(op);
-    poner({ key: `op:${op.id}`, tipo: "op", fecha: fechaOP(op), orden: op.createdAt, titulo: op.nroOP ? `OP ${op.nroOP}` : "OP sin número", texto: textoOP(op), estado: e, raw: op });
+    poner({ key: `op:${op.id}`, tipo: "op", fecha: fechaOP(op), orden: op.createdAt, titulo: op.nroOP ? `OP ${op.nroOP}` : "OP sin número", texto: textoOP(op), estado: e, materiales: materialDe(op), raw: op });
     const fa = fechaActivacion(op);
     for (const r of reclamosOP(op)) poner({ key: `rec:${op.id}:${r.id}`, tipo: "reclamo", fecha: normalizarFecha(r.at), orden: r.at, titulo: `Reclamo de la OP ${op.nroOP || "sin número"}`, texto: r.a ? `Enviado a ${r.a}` : "", detalle: r.por, raw: r });
     if (fa) poner({ key: `act:${op.id}`, tipo: "activacion", fecha: fa, orden: Number.MAX_SAFE_INTEGER, titulo: `OP ${op.nroOP || "sin número"} activada`, texto: diasOP(op) > 0 ? `Tardó ${diasTexto(diasOP(op))}` : "", raw: op });
@@ -146,6 +183,8 @@ export function lineaDeTiempo(p, dni, ingresos = {}) {
     if (hab?.fecha) poner({ key: "onco:habilitado", tipo: "oncoplan", fecha: normalizarFecha(hab.fecha), orden: hab.at, titulo: "ONCOPLAN habilitado por PAMI", detalle: hab.por });
   }
   if (p?.createdAt) poner({ key: "alta", tipo: "alta", fecha: normalizarFecha(p.createdAt), orden: p.createdAt, titulo: "Paciente cargado en PAMI", detalle: p.createdBy });
+
+  for (const ev of out) if (ev.op && ev.tipo !== "material") ev.materiales = materialDe(ev.op);
 
   // Sin fecha reconocible: al final. Misma fecha: lo último cargado arriba.
   return out.sort((a, b) => (b.fecha || "").localeCompare(a.fecha || "") || (b.orden || 0) - (a.orden || 0));

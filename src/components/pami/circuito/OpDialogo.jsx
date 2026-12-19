@@ -6,6 +6,7 @@ import { singleFlight } from "@/lib/singleFlight";
 import { fechaTexto } from "@/lib/fechas";
 import FechaInput from "@/components/FechaInput/FechaInput";
 import { crearOP, editarOP, cambiarEstadoOP } from "@/lib/pami/op";
+import { crearMaterial } from "@/lib/pami/material";
 import { vincularOP } from "@/lib/pami/ficha";
 import { codigosOP, fechaOP, hoyISO } from "@/lib/pami/circuito";
 import Dialogo, { Campo } from "./Dialogo";
@@ -54,6 +55,7 @@ export default function OpDialogo({ dni, paciente, op, vinculables = [], vinculo
   const [inicial] = useState(() => ({
     fecha: op ? fechaOP(op) : hoyISO(), nroOP: op?.nroOP || "", descripcion: op ? op.descripcion || "" : elegido ? [elegido.titulo, elegido.texto].filter(Boolean).join(": ") : "",
     diagnostico: op?.diagnostico || "", medico: op?.medicoSolicitante || "", codigos: op ? codigosOP(op) : [], vinculo, activada: false, fechaActivada: hoyISO(),
+    conMaterial: false, material: "", nroMaterial: "",
   }));
   const [f, setF] = useState(inicial);
   const [guardando, setGuardando] = useState(false);
@@ -64,6 +66,7 @@ export default function OpDialogo({ dni, paciente, op, vinculables = [], vinculo
     if (f.fecha > hoyISO()) return notify.warning("La fecha de la OP no puede ser futura.");
     if (!f.descripcion.trim() && !f.diagnostico.trim()) return notify.warning("Escribí qué se pidió en la OP.");
     if (f.activada && (!f.fechaActivada || f.fechaActivada < f.fecha)) return notify.warning("La fecha de activación no puede ser anterior a la de la OP.");
+    if (f.conMaterial && !f.material.trim()) return notify.warning("Escribí qué material se pidió.");
     const datos = {
       nroOP: f.nroOP, descripcion: f.descripcion, diagnostico: f.diagnostico, medicoSolicitante: f.medico.trim(), fechaSolicitud: f.fecha,
       codigosSolicitados: f.codigos.map((c) => ({ ...c, cantidad: Number(c.cantidad) || 1 })),
@@ -75,6 +78,11 @@ export default function OpDialogo({ dni, paciente, op, vinculables = [], vinculo
         const nueva = await crearOP(dni, { dni, oncoplanPaciente: !!paciente.oncoplan }, { ...datos, tipo: "op" }, { usuario });
         if (f.vinculo) await vincularOP(dni, nueva.id, f.vinculo, usuario);
         if (f.activada) await cambiarEstadoOP(dni, nueva.id, "aceptado", { usuario, fecha: f.fechaActivada });
+        // La OP ya quedó guardada: si falla el material no hay que cargarla de nuevo
+        if (f.conMaterial) {
+          await crearMaterial(dni, { descripcion: f.material, nroSolicitud: f.nroMaterial, fechaSolicitud: f.fecha, medicoSolicitante: f.medico, opId: nueva.id }, { usuario })
+            .catch((e) => { console.error(e); notify.error("La OP se guardó, pero el pedido de material no. Cargalo con + Material QX."); });
+        }
       }
       notify.success(op ? "OP corregida." : "OP guardada.");
       onCerrar();
@@ -103,6 +111,17 @@ export default function OpDialogo({ dni, paciente, op, vinculables = [], vinculo
           </Campo>
         )}
         <Codigos codigos={f.codigos} onChange={(codigos) => set({ codigos })} />
+        {!op && (
+          <div className={s.ancho}>
+            <label className={s.tilde}><input type="checkbox" checked={f.conMaterial} onChange={(e) => set({ conMaterial: e.target.checked })} /> También se pidió material quirúrgico (va con otro número)</label>
+            {f.conMaterial && (
+              <div className={s.grilla}>
+                <Campo label="¿Qué material se pidió? *" ancho><textarea className={s.input} rows={2} value={f.material} onChange={(e) => set({ material: e.target.value })} placeholder="Ej: prótesis total de cadera cementada" /></Campo>
+                <Campo label="N° de solicitud de material (si ya lo tenés)" ancho><input className={s.input} value={f.nroMaterial} onChange={(e) => set({ nroMaterial: e.target.value })} autoComplete="off" /></Campo>
+              </div>
+            )}
+          </div>
+        )}
         {!op && (
           <div className={s.ancho}>
             <label className={s.tilde}><input type="checkbox" checked={f.activada} onChange={(e) => set({ activada: e.target.checked })} /> Ya está activada (autorizada)</label>

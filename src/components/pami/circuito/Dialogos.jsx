@@ -14,10 +14,10 @@ import { imprimirIngreso } from "@/lib/pami/imprimir";
 import Dialogo, { Campo } from "./Dialogo";
 import s from "./circuito.module.css";
 
-const Guardar = ({ ocupado, children = "Guardar" }) => <button type="submit" className={`${s.btn} ${s.btnPrimario}`} disabled={ocupado}>{ocupado ? "Guardando…" : children}</button>;
+export const Guardar = ({ ocupado, children = "Guardar" }) => <button type="submit" className={`${s.btn} ${s.btnPrimario}`} disabled={ocupado}>{ocupado ? "Guardando…" : children}</button>;
 
 /** Ejecuta la escritura con botón bloqueado y aviso de error; cierra la ventana si salió bien. */
-function useGuardar(clave, onCerrar) {
+export function useGuardar(clave, onCerrar) {
   const [ocupado, setOcupado] = useState(false);
   const correr = (fn, ok) => singleFlight(clave, async () => {
     setOcupado(true);
@@ -77,16 +77,17 @@ export function NotaDialogo({ dni, usuario, onCerrar }) {
   );
 }
 
-export function CerrarDialogo({ dni, pendientes, internado, usuario, onCerrar }) {
+export function CerrarDialogo({ dni, pendientes, materiales = 0, internado, usuario, onCerrar }) {
   const [estado, setEstado] = useState("cerrado");
   const [nota, setNota] = useState("");
   const [ocupado, correr] = useGuardar("pami-cerrar", onCerrar);
   return (
     <Dialogo titulo="Cerrar circuito del paciente" onCerrar={onCerrar} onSubmit={() => correr(() => cerrarCircuito(dni, { estado, nota: nota.trim() }, usuario), "Circuito cerrado.")}
       acciones={<Guardar ocupado={ocupado}>Cerrar circuito</Guardar>}>
-      {(pendientes > 0 || internado) && (
+      {(pendientes > 0 || materiales > 0 || internado) && (
         <p className={`${s.cartel} ${s.espera}`}>
           {pendientes > 0 && `Tiene ${pendientes} OP sin activar: al cerrar deja de figurar en pendientes y en el Excel. `}
+          {materiales > 0 && `Tiene ${materiales} ${materiales === 1 ? "pedido de material que no llegó completo" : "pedidos de material que no llegaron completos"}. `}
           {internado && "Tiene una internación activa: cerrar el circuito no le da el egreso."}
         </p>
       )}
