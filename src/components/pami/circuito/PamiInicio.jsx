@@ -1,24 +1,20 @@
 "use client";
 // Inicio de PAMI (admin/pami y administrador/pami): una sola lista de pacientes con su situación.
-// Lo que se usa poco (presupuestos, claves, estadísticas, ONCOPLAN) está en el menú "Más".
+// Lo que se usa poco (Excel de OP pendientes, claves, estadísticas, ONCOPLAN) está en el menú "Más".
 // 2026-12-18: el nombre abre la línea de tiempo en un modal (la ficha sigue igual), alta de paciente en
 // modal y reclamo de OP pendientes por mail. Los modales se cargan recién al abrirlos (next/dynamic) y
 // la búsqueda usa un texto por paciente calculado una vez y useDeferredValue para no trabar el tipeo.
 import { useDeferredValue, useMemo, useState } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
-import { useRouter } from "next/navigation";
 import { notify } from "@/lib/notify";
 import { singleFlight } from "@/lib/singleFlight";
 import { useLiveNode } from "@/lib/dbCache";
 import { useSession } from "@/context/SessionContext";
 import { matchesAllTerms } from "@/app/farmacia/utils/farmacia";
 import { fechaTexto } from "@/lib/fechas";
-import { eliminarPresupuestoPami } from "@/lib/pami";
-import { listarBorradoresGlobales } from "@/lib/pami/presupuestos";
 import { circuitoCerrado, diasOP, diasTexto, esperaActivacion, esperaMaterial, estadoMaterial, fechaOP, materialesDe, opsDe, opsPendientes, reclamosOP, textoOP } from "@/lib/pami/circuito";
 import { descargarPendientes } from "@/lib/pami/excelPendientes";
-import BorradoresList from "@/components/pami/presupuesto/BorradoresList";
 import EstadisticasPanel from "@/components/pami/presupuesto/EstadisticasPanel";
 import ClavesPami from "@/components/pami/claves/ClavesPami";
 import { guardarClave, eliminarClave } from "@/lib/pami/claves";
@@ -100,7 +96,6 @@ function Fila({ p, href, onActivar, onVer, onMaterial }) {
 }
 
 export default function PamiInicio({ basePath }) {
-  const router = useRouter();
   const { usuario } = useSession();
   const { data, loaded, error } = useLiveNode("PAMI/pacientes");
   const { data: clavesData } = useLiveNode("PAMI/claves");
@@ -149,19 +144,13 @@ export default function PamiInicio({ basePath }) {
 
   if (vista !== "pacientes") {
     const claves = Object.entries(clavesData || {}).map(([id, c]) => ({ id, ...c }));
-    const titulo = { presupuestos: "Presupuestos", claves: "Mis claves", estadisticas: "Estadísticas", anotaciones: "Mis anotaciones" }[vista];
+    const titulo = { claves: "Mis claves", estadisticas: "Estadísticas", anotaciones: "Mis anotaciones" }[vista];
     return (
       <div className={s.pantalla}>
         <header className={s.cabecera}>
           <button type="button" className={s.btn} onClick={() => setVista("pacientes")}>← Volver a pacientes</button>
           <h1 className={s.titulo}>{titulo}</h1>
-          {vista === "presupuestos" && <Link href={ir("presupuestos")} className={`${s.btn} ${s.btnPrimario}`}>+ Presupuesto</Link>}
         </header>
-        {vista === "presupuestos" && <div className={`${presup.wrapper} ${presup.dark} ${presup.incrustado}`}><BorradoresList borradores={listarBorradoresGlobales(pacientes)} onAbrir={() => router.push(ir("presupuestos"))} showPaciente
-          onEliminar={async (b) => {
-            if (!confirm(`¿Eliminar el presupuesto de ${b.pacienteNombre || b.pacienteDni}? No se puede deshacer.`)) return;
-            await eliminarPresupuestoPami(b.pacienteDni, b.id).catch((e) => notify.error("No se pudo eliminar: " + e.message));
-          }} /></div>}
         {vista === "anotaciones" && <Anotaciones />}
         {vista === "claves" && <div className={`${presup.wrapper} ${presup.dark} ${presup.incrustado}`}><ClavesPami claves={claves} onSave={guardarClave} onDelete={eliminarClave} /></div>}
         {vista === "estadisticas" && <div className={`${presup.wrapper} ${presup.dark} ${presup.incrustado}`}><EstadisticasPanel pacientesDb={pacientes} /></div>}
@@ -175,15 +164,14 @@ export default function PamiInicio({ basePath }) {
       <header className={s.cabecera}>
         <h1 className={s.titulo}>PAMI</h1>
         <button type="button" className={`${s.btn} ${s.btnPrimario}`} onClick={() => setAlta(true)}>+ Paciente</button>
-        <button type="button" className={s.btn} onClick={excel} disabled={descargando || !loaded}>{descargando ? "Generando…" : `Descargar OP pendientes (${cuenta.pendientes})`}</button>
+        <Link href={ir("cirugia")} className={s.btn}>🔪 Cargar CX</Link>
+        <Link href={ir("presupuestos")} className={s.btn}>🛒 Presupuestos</Link>
         <button type="button" className={`${s.btn} ${s.btnAviso}`} onClick={() => setReclamo(true)} disabled={!loaded || !cuenta.pendientes}>Reclamar OP pendientes</button>
         <button type="button" className={s.btn} onClick={() => setVista("anotaciones")}>📝 Anotaciones</button>
-        <Link href={ir("presupuestos")} className={s.btn}>🛒 Presupuestos</Link>
         <details className={s.menu}>
           <summary className={s.btn}>Más ▾</summary>
           <div className={s.menuLista}>
-            <Link href={ir("cirugia")}>Cargar cirugía</Link>
-            <button type="button" onClick={elegirVista("presupuestos")}>Presupuestos</button>
+            <button type="button" onClick={(e) => { e.currentTarget.closest("details").open = false; excel(); }} disabled={descargando || !loaded}>{descargando ? "Generando…" : `Descargar OP pendientes (${cuenta.pendientes})`}</button>
             <Link href={ir("oncoplan")}>Solicitar ONCOPLAN</Link>
             <button type="button" onClick={elegirVista("claves")}>Mis claves</button>
             <button type="button" onClick={elegirVista("estadisticas")}>Estadísticas</button>
