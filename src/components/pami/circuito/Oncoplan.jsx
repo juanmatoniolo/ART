@@ -5,6 +5,7 @@ import { notify } from "@/lib/notify";
 import { singleFlight } from "@/lib/singleFlight";
 import { fechaTexto } from "@/lib/fechas";
 import FechaInput from "@/components/FechaInput/FechaInput";
+import DiagnosticoInput from "@/components/Cie10/DiagnosticoInput";
 import { diasEntre, diasTexto, hoyISO } from "@/lib/pami/circuito";
 import {
   ONCOPLAN_EMAIL, estadoOnco, fechaPedidoOnco, fechaHabilitadoOnco,
@@ -95,7 +96,7 @@ export function OncoplanPedirDialogo({ p, dni, usuario, onCerrar }) {
     <Dialogo titulo="Pedir ONCOPLAN a PAMI" onCerrar={onCerrar} onSubmit={guardar} sucio
       acciones={<button type="submit" className={`${s.btn} ${s.btnPrimario}`} disabled={ocupado}>{ocupado ? "Guardando…" : conMail ? "Guardar y abrir el mail" : "Guardar"}</button>}>
       <div className={s.grilla}>
-        <Campo label="Diagnóstico oncológico *" ancho><input className={s.input} data-foco value={diagnostico} onChange={(e) => setDiagnostico(e.target.value)} placeholder="Ej: adenocarcinoma gástrico" /></Campo>
+        <Campo label="Diagnóstico oncológico *" ancho grupo><DiagnosticoInput className={s.input} data-foco value={diagnostico} onChange={setDiagnostico} placeholder="Ej: tumor maligno de estómago, o el código CIE-10" aria-label="Diagnóstico oncológico" /></Campo>
         <Campo label="Tipo de cáncer / localización"><input className={s.input} value={tipoCancer} onChange={(e) => setTipoCancer(e.target.value)} placeholder="Ej: estómago" /></Campo>
         <Campo label="Día del pedido" grupo><FechaInput mostrarEdad={false} inputClassName={s.input} value={fecha} onChange={setFecha} aria-label="Día del pedido" /></Campo>
       </div>

@@ -1,6 +1,7 @@
 /* Campo Diagnóstico */
 .combo { min-width: 0; width: 100%; }
 .combo > input { width: 100%; }
+.agregar { margin-top: 6px; }
 .lista {
   margin-top: 4px; border: 1px solid var(--cu-slate-600); border-radius: 10px; overflow: hidden;
   background: var(--cu-slate-900); color: var(--cu-slate-200);

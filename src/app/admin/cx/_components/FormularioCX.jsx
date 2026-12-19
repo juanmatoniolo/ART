@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import HcLookupPanel from "@/components/HcBuscador/HcLookupPanel";
 import styles from "../cx-common.module.css";
 import AutoInput from "./AutoInput";
+import AgregarCie10 from "@/components/Cie10/AgregarCie10";
 import PacienteSelector from "@/components/PacienteCoberturaSelector/PacienteCoberturaSelector"; // ART, PAMI, OS y privados
 import {
   isLikelyCheckbox, humanizeKey, normalizeName, formatNumberWithThousands,
@@ -156,6 +157,7 @@ export default function FormularioCX({
                 suggestions={suggestions}
                 placeholder="Describir la cirugía…"
               />
+              <AgregarCie10 className={styles.input} value={form?.[canonCX]} onChange={(v) => setValue(canonCX, v)} />
             </div>
           )}
           {canonDoctor && (

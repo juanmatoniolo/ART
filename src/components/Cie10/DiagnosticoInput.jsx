@@ -6,7 +6,7 @@ import { useEffect, useId, useState } from "react";
 import { buscarCie10, cargarCie10, textoCie10 } from "@/lib/cie10";
 import st from "./cie10.module.css";
 
-export default function DiagnosticoInput({ value, onChange, className = "", placeholder = "Escribí el diagnóstico o el código CIE-10", "aria-label": ariaLabel = "Diagnóstico" }) {
+export default function DiagnosticoInput({ value, onChange, className = "", placeholder = "Escribí el diagnóstico o el código CIE-10", "aria-label": ariaLabel = "Diagnóstico", "data-foco": foco, onElegir, ayuda = "CIE-10. Si no elegís ninguno queda lo que escribiste." }) {
   const id = useId();
   const [abierto, setAbierto] = useState(false);
   const [activo, setActivo] = useState(-1);
@@ -22,7 +22,7 @@ export default function DiagnosticoInput({ value, onChange, className = "", plac
 
   const { total, filas } = abierto && lista && texto.length >= 3 ? buscarCie10(lista, texto) : { total: 0, filas: [] };
   const cerrar = () => { setAbierto(false); setActivo(-1); };
-  const elegir = (x) => { onChange(textoCie10(x)); cerrar(); };
+  const elegir = (x) => { if (onElegir) onElegir(x); else onChange(textoCie10(x)); cerrar(); };
 
   const tecla = (e) => {
     if (!filas.length) return;
@@ -35,7 +35,7 @@ export default function DiagnosticoInput({ value, onChange, className = "", plac
   return (
     <div className={st.combo} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) cerrar(); }}>
       <input
-        className={className} value={value} placeholder={placeholder} autoComplete="off" aria-label={ariaLabel}
+        className={className} value={value} placeholder={placeholder} autoComplete="off" aria-label={ariaLabel} data-foco={foco}
         role="combobox" aria-autocomplete="list" aria-expanded={filas.length > 0} aria-controls={`${id}-lista`}
         aria-activedescendant={activo >= 0 && filas[activo] ? `${id}-${activo}` : undefined}
         onChange={(e) => { onChange(e.target.value); setAbierto(true); setActivo(-1); }}
@@ -52,7 +52,7 @@ export default function DiagnosticoInput({ value, onChange, className = "", plac
               </li>
             ))}
           </ul>
-          <small>{total > filas.length ? `CIE-10: ${total} resultados, se muestran ${filas.length}. Agregá una palabra para achicar la lista.` : "CIE-10. Si no elegís ninguno queda lo que escribiste."}</small>
+          <small>{total > filas.length ? `CIE-10: ${total} resultados, se muestran ${filas.length}. Agregá una palabra para achicar la lista.` : ayuda}</small>
         </div>
       )}
     </div>

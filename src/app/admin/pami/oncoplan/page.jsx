@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { db } from "@/lib/firebase";
 import { ref, update, onValue } from "firebase/database";
 import { dniKey } from "@/lib/pami";
+import DiagnosticoInput from "@/components/Cie10/DiagnosticoInput";
 import styles from "@/components/pami/presupuesto/presupuesto.module.css";
 
 const ONCOPLAN_EMAIL_DESTINO = "dcc@pami.org.ar";
@@ -157,10 +158,10 @@ Chajarí, Entre Ríos`;
                     </div>
 
                     {/* DATOS MÉDICOS */}
-                    <label className={styles.field} style={{ marginBottom: "1rem" }}>
+                    <div className={styles.field} style={{ marginBottom: "1rem" }}>
                         <span>2. Diagnóstico Oncológico</span>
-                        <input className={styles.input} value={diagnostico} onChange={e => setDiagnostico(e.target.value)} placeholder="Ej: Adenocarcinoma gástrico" />
-                    </label>
+                        <DiagnosticoInput className={styles.input} value={diagnostico} onChange={setDiagnostico} placeholder="Ej: tumor maligno de estómago, o el código CIE-10" aria-label="Diagnóstico oncológico" />
+                    </div>
 
                     <label className={styles.field} style={{ marginBottom: "2rem" }}>
                         <span>3. Tipo de Cáncer / Localización</span>
