@@ -1,0 +1,269 @@
+.page {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 16px 12px 40px;
+  color: var(--cu-slate-200);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: calc(100vh - 140px);
+}
+
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.titulo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 1.4rem;
+  color: var(--cu-slate-50);
+}
+
+.subtitulo {
+  margin: 4px 0 0;
+  color: var(--cu-slate-400);
+  font-size: 0.95rem;
+}
+
+.chat {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.vacio p {
+  color: var(--cu-slate-400);
+  margin: 0 0 8px;
+}
+
+.ejemplos {
+  display: grid;
+  gap: 8px;
+}
+
+.ejemplo {
+  text-align: left;
+  min-height: 44px;
+  padding: 10px 14px;
+  border-radius: var(--cu-radius-md);
+  border: 1px solid var(--cu-slate-700);
+  background: var(--cu-slate-850);
+  color: var(--cu-slate-200);
+  cursor: pointer;
+}
+
+.ejemplo:hover {
+  border-color: var(--cu-brand-400);
+}
+
+.usuario,
+.asistente {
+  border-radius: var(--cu-radius-lg);
+  padding: 12px 16px;
+  max-width: 100%;
+}
+
+.usuario {
+  align-self: flex-end;
+  max-width: 85%;
+  background: var(--cu-brand-700);
+  color: #fff;
+}
+
+.textoUsuario {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.asistente {
+  align-self: stretch;
+  background: var(--cu-slate-850);
+  border: 1px solid var(--cu-slate-700);
+}
+
+.markdown {
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.markdown > :first-child {
+  margin-top: 0;
+}
+
+.markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.markdown table {
+  display: block;
+  overflow-x: auto;
+  border-collapse: collapse;
+  margin: 8px 0;
+  font-size: 0.92rem;
+}
+
+.markdown th,
+.markdown td {
+  border: 1px solid var(--cu-slate-700);
+  padding: 6px 10px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.markdown th {
+  background: var(--cu-slate-800);
+  color: var(--cu-slate-50);
+}
+
+.markdown a,
+.fuentes a {
+  color: #7dd3a8;
+}
+
+.markdown code {
+  background: var(--cu-slate-800);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+
+.fuentes {
+  margin-top: 10px;
+  font-size: 0.9rem;
+  color: var(--cu-slate-400);
+}
+
+.fuentes summary {
+  cursor: pointer;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+}
+
+.fuentes ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+
+.copiar,
+.nueva {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: var(--cu-radius-sm);
+  border: 1px solid var(--cu-slate-600);
+  background: transparent;
+  color: var(--cu-slate-200);
+  cursor: pointer;
+}
+
+.copiar {
+  margin-top: 8px;
+}
+
+.copiar:hover,
+.nueva:hover {
+  border-color: var(--cu-brand-400);
+}
+
+.cargando {
+  color: var(--cu-slate-400);
+  font-style: italic;
+}
+
+.error {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: var(--cu-radius-md);
+  background: rgba(239, 68, 68, 0.12);
+  border: 1px solid var(--cu-danger);
+  color: #fecaca;
+}
+
+.form {
+  position: sticky;
+  bottom: 8px;
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+  padding: 8px;
+  border-radius: var(--cu-radius-lg);
+  background: var(--cu-slate-900);
+  border: 1px solid var(--cu-slate-700);
+}
+
+.textarea {
+  flex: 1;
+  resize: vertical;
+  min-height: 56px;
+  padding: 10px 12px;
+  border-radius: var(--cu-radius-md);
+  border: 1px solid var(--cu-slate-700);
+  background: var(--cu-slate-950);
+  color: var(--cu-slate-100);
+  font: inherit;
+}
+
+.enviar {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 18px;
+  border: none;
+  border-radius: var(--cu-radius-md);
+  background: var(--cu-brand-600);
+  color: #fff;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.enviar:disabled,
+.nueva:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.ejemplo:focus-visible,
+.copiar:focus-visible,
+.nueva:focus-visible,
+.enviar:focus-visible,
+.textarea:focus-visible,
+.fuentes summary:focus-visible {
+  outline: 2px solid var(--cu-brand-400);
+  outline-offset: 2px;
+}
+
+.aviso {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--cu-slate-400);
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+@media (max-width: 600px) {
+  .form {
+    flex-direction: column;
+  }
+
+  .usuario {
+    max-width: 100%;
+  }
+}

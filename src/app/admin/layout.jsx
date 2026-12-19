@@ -12,6 +12,7 @@ import {
   ClipboardList,
   HeartPulse,
   BedDouble,
+  Sparkles,
 } from "lucide-react";
 
 const NAV_ITEMS = [
@@ -25,6 +26,7 @@ const NAV_ITEMS = [
   { href: "/art", label: "ART", icon: HardHat },
   { href: "/rp", label: "RP", icon: ClipboardList },
   { href: "/habitaciones", label: "Habitaciones", icon: BedDouble },
+  { href: "/consulta-ia", label: "Consulta IA", icon: Sparkles },
 ];
 // El panel Superroot (/admin/root) no va en la barra: se entra desde Configuración (engranaje).
 

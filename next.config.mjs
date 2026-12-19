@@ -13,6 +13,14 @@ const nextConfig = {
     // Formulario único de internación (frente) y su dorso: ver lib/server/formularioInternacion.js
     "/api/ingresos": ["./src/templates/INT-UIT-FOJA.pdf", "./src/templates/DORSO-CX.pdf"],
     "/api/cx": ["./src/templates/INT-UIT-FOJA.pdf", "./src/templates/DORSO-CX.pdf"],
+    // Consulta IA: nomencladores, lista CIE-10 e instrucciones del asistente (src/lib/server/nomencladoresIA.js)
+    "/api/consulta-ia": [
+      "./public/archivos/pami-nomenclador.json",
+      "./public/archivos/NomecladorNacional.json",
+      "./public/archivos/Nomeclador_AOTER.json",
+      "./public/archivos/NomecladorBioquimica.json",
+      "./asistente/**/*",
+    ],
   },
   webpack(config) {
     config.resolve.alias = { ...(config.resolve.alias || {}), "firebase/database$": DB_AUDITADA };
