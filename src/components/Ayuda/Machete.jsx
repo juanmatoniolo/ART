@@ -102,7 +102,7 @@ const CAMAS_MEDICO = {
 
 const NOMENCLADORES = {
   titulo: "Nomencladores",
-  que: "Consulta de códigos: Nacional, PAMI, Bioquímica, AOTER y Unimedical. Muestra código, descripción y unidades (honorario en galenos, gasto, U.B., nivel), sin valores en pesos.",
+  que: "Consulta de códigos: Nacional, PAMI, Bioquímica, AOTER, CIE-10 (diagnósticos) y Unimedical. Muestra código, descripción y unidades (honorario en galenos, gasto, U.B., nivel), sin valores en pesos.",
   pasos: [
     "Elegí la solapa del nomenclador y escribí el código (con o sin puntos) o palabras de la descripción: busca mientras escribís.",
     "Se muestran 100 resultados; abajo está \"Mostrar más\".",

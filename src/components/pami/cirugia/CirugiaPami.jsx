@@ -19,6 +19,7 @@ import { pedirDorsoIngreso } from "@/lib/formularioCliente";
 import { matchesAllTerms } from "@/app/farmacia/utils/farmacia";
 import { getSession } from "@/utils/session";
 import BuscadorPersona from "@/components/Admision/BuscadorPersona";
+import DiagnosticoInput from "@/components/Cie10/DiagnosticoInput";
 import FechaInput from "@/components/FechaInput/FechaInput";
 import HcLookupPanel from "@/components/HcBuscador/HcLookupPanel";
 import { useHcPorDni } from "@/components/HcBuscador/useHcPorDni";
@@ -292,8 +293,8 @@ export default function CirugiaPami({ basePath = "/admin", dniInicial = "", opId
             <input className={cx.input} value={form.cirugia} onChange={set("cirugia")} placeholder="Describir la cirugía…" /></label>
           <label className={cx.field}><span className={cx.fieldLabel}>Médico cirujano</span>
             <input className={cx.input} value={form.medico} onChange={set("medico")} placeholder="Nombre del profesional…" /></label>
-          <label className={`${cx.field} ${s.span2}`}><span className={cx.fieldLabel}>Diagnóstico</span>
-            <input className={cx.input} value={form.diagnostico} onChange={set("diagnostico")} placeholder="Diagnóstico…" /></label>
+          <div className={`${cx.field} ${s.span2}`}><span className={cx.fieldLabel}>Diagnóstico</span>
+            <DiagnosticoInput className={cx.input} value={form.diagnostico} onChange={(v) => setV("diagnostico", v)} /></div>
           <label className={cx.field}><span className={cx.fieldLabel}>N° de afiliado PAMI *</span>
             <input className={cx.input} value={form.afiliado} onChange={set("afiliado")} placeholder="Ej: 150235285903/00" /></label>
           <label className={`${cx.field} ${s.span2}`}><span className={cx.fieldLabel}>OP (se puede pedir después)</span>

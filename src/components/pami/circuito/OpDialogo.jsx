@@ -4,6 +4,7 @@ import { useState } from "react";
 import { notify } from "@/lib/notify";
 import { singleFlight } from "@/lib/singleFlight";
 import { fechaTexto } from "@/lib/fechas";
+import DiagnosticoInput from "@/components/Cie10/DiagnosticoInput";
 import FechaInput from "@/components/FechaInput/FechaInput";
 import { crearOP, editarOP, cambiarEstadoOP } from "@/lib/pami/op";
 import { crearMaterial } from "@/lib/pami/material";
@@ -100,7 +101,7 @@ export default function OpDialogo({ dni, paciente, op, vinculables = [], vinculo
         <Campo label="¿Qué se pidió en esta OP? *" ancho><textarea className={s.input} rows={3} data-foco value={f.descripcion} onChange={(e) => set({ descripcion: e.target.value })} placeholder="Ej: prótesis de cadera y 3 días de internación" /></Campo>
         <Campo label="Día en que se generó *" grupo><FechaInput mostrarEdad={false} inputClassName={s.input} value={f.fecha} onChange={(fecha) => set({ fecha })} aria-label="Día en que se generó la OP" /></Campo>
         <Campo label="N° de OP (si ya lo tenés)"><input className={s.input} value={f.nroOP} onChange={(e) => set({ nroOP: e.target.value })} autoComplete="off" /></Campo>
-        <Campo label="Diagnóstico"><input className={s.input} value={f.diagnostico} onChange={(e) => set({ diagnostico: e.target.value })} /></Campo>
+        <Campo label="Diagnóstico" ancho grupo><DiagnosticoInput className={s.input} value={f.diagnostico} onChange={(diagnostico) => set({ diagnostico })} /></Campo>
         <Campo label="Médico solicitante"><input className={s.input} value={f.medico} onChange={(e) => set({ medico: e.target.value })} /></Campo>
         {!op && vinculables.length > 0 && (
           <Campo label="¿Es por algo que ya se hizo o está cargado?" ancho>

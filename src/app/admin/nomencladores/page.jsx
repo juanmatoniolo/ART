@@ -23,6 +23,7 @@ const NomencladorPami = dynamic(
 );
 
 // 👇 NUEVO IMPORT 👇
+const Cie10Panel = dynamic(() => import('@/components/Cie10/Cie10Panel'));
 const NomencladorUnimedical = dynamic(
   () => import('@/components/unimedical/page')
 );
@@ -59,6 +60,7 @@ const TABS = [
     label: 'Unimedical',
     Component: NomencladorUnimedical,
   },
+  { key: 'cie10', label: 'CIE-10', Component: Cie10Panel },
 ];
 
 const variants = {

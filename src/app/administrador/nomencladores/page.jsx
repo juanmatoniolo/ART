@@ -12,6 +12,7 @@ const NomencladorAoter = dynamic(() => import('@/components/aoter/page'));
 const NomencladorPami = dynamic(() => import('@/components/pami/page'));
 
 // 👇 NUEVO IMPORT DE UNIMEDICAL 👇
+const Cie10Panel = dynamic(() => import('@/components/Cie10/Cie10Panel'));
 const NomencladorUnimedical = dynamic(() => import('@/components/unimedical/page'));
 
 const TABS = [
@@ -22,6 +23,7 @@ const TABS = [
   { key: 'pami', label: 'PAMI', Component: NomencladorPami },
   // 👇 NUEVO TAB DE UNIMEDICAL 👇
   { key: 'unimedical', label: 'Unimedical', Component: NomencladorUnimedical },
+  { key: 'cie10', label: 'CIE-10', Component: Cie10Panel },
 ];
 
 const variants = {

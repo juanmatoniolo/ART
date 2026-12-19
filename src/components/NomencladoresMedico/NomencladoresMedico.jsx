@@ -62,7 +62,8 @@ const NOMENCLADORES = [
         codigo: String(p.codigo || ""),
         descripcion: p.descripcion,
         grupo: [p.seccion, p.subseccion, p.subsubseccion].filter(Boolean).join(" · "),
-        detalle: p.detalle || "",
+        // detalle es un objeto { practicas, incluye, excluye... }: se muestran las prácticas del módulo
+        detalle: (p.detalle?.practicas || []).join(" · "),
       })),
   },
   {
@@ -94,6 +95,14 @@ const NOMENCLADORES = [
           nivel: num(r.complejidad),
         }))
       ),
+  },
+  {
+    key: "cie10",
+    label: "CIE-10",
+    archivo: "/archivos/cie10.json",
+    nota: "Diagnósticos CIE-10 en español. Lista compilada, no es la publicación oficial de PAMI.",
+    columnas: [],
+    aplanar: (d) => (d?.codigos || []).map(([codigo, descripcion]) => ({ codigo, descripcion, grupo: "" })),
   },
   {
     key: "unimedical",
@@ -132,7 +141,7 @@ function cargar(nom) {
       .then((d) =>
         nom.aplanar(d).map((f) => ({
           ...f,
-          _txt: normalizar(`${f.codigo} ${f.descripcion} ${f.grupo}`),
+          _txt: normalizar(`${f.codigo} ${f.codigo.replace(/\./g, "")} ${f.descripcion} ${f.grupo} ${f.detalle || ""}`),
           _cod: soloDigitos(f.codigo),
         }))
       )
@@ -232,8 +241,8 @@ export default function NomencladoresMedico() {
           ) : (
             <>
               <p className={styles.conteo}>
-                {resultado.length.toLocaleString("es-AR")} práctica{resultado.length === 1 ? "" : "s"}
-                {texto.trim() ? " encontradas" : ""}
+                {resultado.length.toLocaleString("es-AR")} {tab === "cie10" ? "código" : "práctica"}{resultado.length === 1 ? "" : "s"}
+                {texto.trim() ? ` encontrad${tab === "cie10" ? "o" : "a"}${resultado.length === 1 ? "" : "s"}` : ""}
               </p>
 
               {resultado.length === 0 ? (

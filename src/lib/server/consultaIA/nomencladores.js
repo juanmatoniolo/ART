@@ -99,7 +99,7 @@ const CARGADORES = {
       })
     ),
   cie10: () =>
-    leer("src", "data", "cie10.json").codigos.map(([c, d]) => preparar(c, d, "", { codigo: c, descripcion: d })),
+    archivo("cie10.json").codigos.map(([c, d]) => preparar(c, d, "", { codigo: c, descripcion: d })),
 };
 
 export const FUENTES = {

@@ -1,0 +1,47 @@
+/* Campo Diagnóstico */
+.combo { min-width: 0; width: 100%; }
+.combo > input { width: 100%; }
+.lista {
+  margin-top: 4px; border: 1px solid var(--cu-slate-600); border-radius: 10px; overflow: hidden;
+  background: var(--cu-slate-900); color: var(--cu-slate-200);
+}
+.lista ul { margin: 0; padding: 4px; list-style: none; max-height: 250px; overflow-y: auto; }
+.lista li {
+  display: grid; grid-template-columns: 3.6em minmax(0, 1fr); gap: 8px; padding: 8px 10px; border-radius: 7px;
+  cursor: pointer; font-size: 0.92rem; font-weight: 400; line-height: 1.35; text-transform: none; letter-spacing: normal;
+}
+.lista li:hover, .lista li[aria-selected="true"] { background: var(--cu-slate-700); }
+.lista b { color: var(--cu-brand-400); font-variant-numeric: tabular-nums; }
+.lista span { overflow-wrap: anywhere; color: var(--cu-slate-100); }
+.lista small {
+  display: block; padding: 7px 12px; border-top: 1px solid var(--cu-slate-800); color: var(--cu-slate-400);
+  font-size: 0.8rem; font-weight: 400; text-transform: none; letter-spacing: normal;
+}
+
+/* Solapa de Nomencladores */
+.panel { display: grid; gap: 10px; padding: 12px; min-width: 0; color: var(--cu-slate-200); }
+.panel p { margin: 0; }
+.buscar {
+  display: flex; align-items: center; gap: 10px; padding: 10px 14px; border: 1px solid var(--cu-slate-600);
+  border-radius: 10px; background: var(--cu-slate-800); color: var(--cu-slate-400);
+}
+.buscar:focus-within { border-color: var(--cu-brand-400); }
+.buscar input { flex: 1; width: 100%; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--cu-slate-50); font: inherit; font-size: 1rem; }
+.estado { color: var(--cu-slate-400); font-size: 0.9rem; }
+.nota { color: var(--cu-slate-400); font-size: 0.82rem; }
+.filas { margin: 0; padding: 0; list-style: none; border: 1px solid var(--cu-slate-700); border-radius: 10px; overflow: hidden; background: var(--cu-slate-900); }
+.filas li { display: grid; grid-template-columns: 4em minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 9px 14px; border-bottom: 1px solid var(--cu-slate-800); }
+.filas li:last-child { border-bottom: 0; }
+.filas b { color: var(--cu-brand-400); font-variant-numeric: tabular-nums; }
+.filas span { overflow-wrap: anywhere; color: var(--cu-slate-100); line-height: 1.4; }
+.filas button, .mas {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 7px 11px; cursor: pointer; font: inherit; font-size: 0.85rem;
+  border: 1px solid var(--cu-slate-600); border-radius: 8px; background: var(--cu-slate-800); color: var(--cu-slate-100);
+}
+.filas button:hover, .mas:hover { border-color: var(--cu-brand-400); }
+.mas { padding: 10px; }
+@media (max-width: 480px) {
+  .filas li { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; }
+  .filas span { grid-column: 1 / -1; grid-row: 2; }
+  .buscar input { font-size: 16px; }
+}

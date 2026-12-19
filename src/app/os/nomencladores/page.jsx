@@ -7,6 +7,7 @@ import ConveniosArt from '@/components/convenios/page';
 import NomencladorBioq from '@/components/bioquimica/page';
 import NomencladorAoter from '@/components/aoter/page';
 import NomencladorUnimedical from '@/components/unimedical/page'; // 👈 NUEVO IMPORT
+import Cie10Panel from '@/components/Cie10/Cie10Panel';
 import styles from './page.module.css';
 
 export default function NomencladorGlobal() {
@@ -19,6 +20,7 @@ export default function NomencladorGlobal() {
       { key: 'bioq', label: 'Bioquímica' },
       { key: 'aoter', label: 'AOTER' },
       { key: 'unimedical', label: 'Unimedical' }, // 👈 NUEVA SOLAPA
+      { key: 'cie10', label: 'CIE-10' },
     ],
     []
   );
@@ -135,6 +137,18 @@ export default function NomencladorGlobal() {
                 transition={{ duration: 0.22, ease: 'easeOut' }}
               >
                 <NomencladorUnimedical />
+              </motion.div>
+            )}
+            {activeTab === 'cie10' && (
+              <motion.div
+                key="cie10"
+                variants={variants}
+                initial="hidden"
+                animate="visible"
+                exit="exit"
+                transition={{ duration: 0.22, ease: 'easeOut' }}
+              >
+                <Cie10Panel />
               </motion.div>
             )}
           </AnimatePresence>

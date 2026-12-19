@@ -5,6 +5,7 @@ import { notify } from "@/lib/notify";
 import { singleFlight } from "@/lib/singleFlight";
 import { fechaTexto, normalizarFecha, partesFecha } from "@/lib/fechas";
 import FechaInput from "@/components/FechaInput/FechaInput";
+import DiagnosticoInput from "@/components/Cie10/DiagnosticoInput";
 import HcLookupPanel from "@/components/HcBuscador/HcLookupPanel";
 import { cambiarEstadoOP, editarOP } from "@/lib/pami/op";
 import { guardarInternacionPami } from "@/lib/pami/internaciones";
@@ -155,7 +156,7 @@ export function InternacionDialogo({ dni, paciente: p, hcs, hc, abierta, opId = 
       <div className={s.grilla}>
         <Campo label="¿Dónde se interna?"><select className={s.input} data-foco value={f.tipo} onChange={(e) => set({ tipo: e.target.value })}><option value="PISO">Piso</option><option value="UTI">Terapia intensiva (UTI)</option></select></Campo>
         <Campo label="Día de ingreso *" grupo><FechaInput mostrarEdad={false} inputClassName={s.input} value={f.fecha} onChange={(fecha) => set({ fecha })} aria-label="Día de ingreso" /></Campo>
-        <Campo label="Diagnóstico *" ancho><input className={s.input} value={f.diagnostico} onChange={(e) => set({ diagnostico: e.target.value })} /></Campo>
+        <Campo label="Diagnóstico *" ancho grupo><DiagnosticoInput className={s.input} value={f.diagnostico} onChange={(diagnostico) => set({ diagnostico })} /></Campo>
         <Campo label="Médico"><input className={s.input} value={f.medico} onChange={(e) => set({ medico: e.target.value })} /></Campo>
         <Campo label="Habitación y cama" grupo>
           <span className={s.par}>
