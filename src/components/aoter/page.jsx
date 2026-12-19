@@ -52,6 +52,11 @@ const formatConvenioLabel = (s) =>
     .replace(/\s+/g, ' ')
     .trim();
 
+const POR_PAGINA = 60;
+
+// Los convenios guardan "No admite", "NO" o 0 cuando el nivel no lleva ese ayudante
+const ayudante = (n) => (n === 0 ? 'No admite' : money(n));
+
 /* ================= Page ================= */
 export default function AOTER() {
   const [data, setData] = useState([]);
@@ -59,7 +64,7 @@ export default function AOTER() {
   const [convenioSel, setConvenioSel] = useState('');
   const [query, setQuery] = useState('');
   const [modoBusqueda, setModoBusqueda] = useState(true);
-  const [mostrarTodas, setMostrarTodas] = useState(false);
+  const [limite, setLimite] = useState(POR_PAGINA);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -204,11 +209,8 @@ export default function AOTER() {
   /* === 5) Resultados: buscar o mostrar todo === */
   const resultados = useMemo(() => {
     const qTrim = query.trim();
-    const showAll = mostrarTodas && !qTrim;
-
-    if (!qTrim && !showAll) return [];
-
-    if (showAll) {
+    // Sin búsqueda se muestran todas (antes quedaba vacío y parecía que no había prácticas)
+    if (!qTrim) {
       return [...allPractices].sort((a, b) => {
         const r = a.region_nombre.localeCompare(b.region_nombre);
         if (r !== 0) return r;
@@ -250,7 +252,7 @@ export default function AOTER() {
       seen.add(key);
       return true;
     });
-  }, [query, mostrarTodas, allPractices, fuse]);
+  }, [query, allPractices, fuse]);
 
   /* === Render === */
   if (loading) {
@@ -318,7 +320,7 @@ export default function AOTER() {
               className={styles.search}
               placeholder="Buscar código o descripción…"
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => { setQuery(e.target.value); setLimite(POR_PAGINA); }}
               autoComplete="off"
               spellCheck={false}
               inputMode="search"
@@ -329,10 +331,10 @@ export default function AOTER() {
           </div>
 
           {resultados.length === 0 ? (
-            <div className={styles.empty}>{mostrarTodas ? 'No hay prácticas para mostrar.' : 'Sin resultados.'}</div>
+            <div className={styles.empty}>Sin resultados.</div>
           ) : (
             <div className={styles.results}>
-              {resultados.map((p) => {
+              {resultados.slice(0, limite).map((p) => {
                 const rowKey = `${p.region_nombre}|${p.complejidad}|${p.codigo}`;
                 const isExact = normalizeCode(p.codigo) === normalizeCode(query);
                 const { cirujano, ayudante1, ayudante2 } = getHonorarios(p.complejidad);
@@ -360,17 +362,22 @@ export default function AOTER() {
                       </div>
                       <div className={styles.priceItem}>
                         <span className={styles.priceLabel}>Ayud. 1</span>
-                        <span className={styles.priceValue}>{money(ayudante1)}</span>
+                        <span className={styles.priceValue}>{ayudante(ayudante1)}</span>
                       </div>
                       <div className={styles.priceItem}>
                         <span className={styles.priceLabel}>Ayud. 2</span>
-                        <span className={styles.priceValue}>{money(ayudante2)}</span>
+                        <span className={styles.priceValue}>{ayudante(ayudante2)}</span>
                       </div>
                     </div>
                   </article>
                 );
               })}
             </div>
+          )}
+          {resultados.length > limite && (
+            <button className={styles.modeBtn} type="button" onClick={() => setLimite((l) => l + POR_PAGINA)}>
+              Mostrar más (quedan {resultados.length - limite})
+            </button>
           )}
         </>
       ) : (
@@ -389,8 +396,8 @@ export default function AOTER() {
                     <div className={styles.complexHeader}>
                       <div className={styles.complexTitle}>Complejidad {bloque.complejidad}</div>
                       <div className={styles.complexPrices}>
-                        {money(cirujano)} <span className={styles.sep}>/</span> {money(ayudante1)}{' '}
-                        <span className={styles.sep}>/</span> {money(ayudante2)}
+                        {money(cirujano)} <span className={styles.sep}>/</span> {ayudante(ayudante1)}{' '}
+                        <span className={styles.sep}>/</span> {ayudante(ayudante2)}
                       </div>
                     </div>
 

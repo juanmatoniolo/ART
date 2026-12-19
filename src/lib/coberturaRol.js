@@ -33,3 +33,6 @@ export function puedeVerPaciente(roles, p) {
   const c = coberturaDe(p);
   return Boolean(c) && permitidas.includes(c);
 }
+
+/** ¿Ve los valores y convenios de ART en Nomencladores? PAMI, OS y el resto no los usan. */
+export const veConveniosArt = (roles = []) => roles.some((r) => ["ROOT", "ADM", "ADMINISTRADOR"].includes(r));

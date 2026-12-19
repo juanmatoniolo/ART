@@ -3,6 +3,9 @@
 import { useState } from 'react';
 import dynamic from 'next/dynamic';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useSession } from '@/context/SessionContext';
+import { veConveniosArt } from '@/lib/coberturaRol';
+import NomencladoresMedico from '@/components/NomencladoresMedico/NomencladoresMedico';
 import styles from './page.module.css';
 
 const NomencladorNacional = dynamic(() => import('@/components/nacional/page'));
@@ -32,7 +35,14 @@ const variants = {
   exit: { opacity: 0, y: -10 },
 };
 
-export default function NomencladorGlobal() {
+// Los valores y convenios son de ART: el rol PAMI ve los códigos y unidades, sin pesos.
+export default function Nomencladores() {
+  const { usuario } = useSession();
+  if (!usuario) return null;
+  return veConveniosArt(usuario.roles) ? <NomencladorGlobal /> : <NomencladoresMedico nbuManual inicial="pami" />;
+}
+
+function NomencladorGlobal() {
   const [activeTab, setActiveTab] = useState('nacional');
   const { Component: Panel } = TABS.find((t) => t.key === activeTab);
 

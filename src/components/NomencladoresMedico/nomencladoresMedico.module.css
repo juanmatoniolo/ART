@@ -312,3 +312,11 @@
 .mas:hover {
   border-color: var(--cu-brand-400);
 }
+
+/* Valor del NBU escrito a mano (PAMI y Obras sociales) */
+.nbu { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; color: var(--cu-slate-200); font-weight: 600; }
+.nbu input {
+  width: 160px; max-width: 100%; padding: 10px 12px; border: 1px solid var(--cu-slate-600); border-radius: 10px;
+  background: var(--cu-slate-800); color: var(--cu-slate-50); font: inherit; font-size: 16px;
+}
+.nbu input:focus { outline: none; border-color: var(--cu-brand-400); }

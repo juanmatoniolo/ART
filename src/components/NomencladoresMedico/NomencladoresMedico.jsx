@@ -1,5 +1,5 @@
 "use client";
-// Nomencladores para el panel Médicos: solo código, descripción y las unidades del nomenclador
+// Nomencladores para Médicos, PAMI y Obras sociales (todo lo que no es ART): solo código, descripción y las unidades del nomenclador
 // (galenos / gastos, U.B., nivel). Sin convenios ni importes en pesos. Incluye PAMI.
 import { useEffect, useMemo, useState } from "react";
 import { Search } from "lucide-react";
@@ -24,6 +24,19 @@ const normalizar = (s) =>
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")
     .toLowerCase();
+
+const pesos = (n) => n.toLocaleString("es-AR", { style: "currency", currency: "ARS" });
+
+// "1.989", "1989,50" o "1989.50" -> número (0 si no es válido)
+const leerValor = (s) => {
+  const t = String(s || "").replace(/[^\d.,]/g, "");
+  const limpio = t.includes(",") ? t.replace(/\./g, "").replace(",", ".") : t.replace(/\.(?=\d{3}(\D|$))/g, "");
+  return Number(limpio) || 0;
+};
+
+// AOTER: el 2do ayudante depende de la complejidad. Sale de los honorarios del convenio vigente
+// (septiembre a diciembre 2026): de 1 a 3 no admite; de 4 a 10 sí.
+const ayudantesAoter = (nivel) => (Number(nivel) >= 4 ? "1ro y 2do" : "Solo 1ro");
 
 const soloDigitos = (s) => String(s || "").replace(/\D/g, "");
 
@@ -78,14 +91,18 @@ const NOMENCLADORES = [
         descripcion: p.practica_bioquimica,
         grupo: p.urgencia ? "Urgencia" : "",
         ub: num(p.unidad_bioquimica),
+        ubNum: Number(p.unidad_bioquimica) || 0,
       })),
   },
   {
     key: "aoter",
     label: "AOTER",
     archivo: "/archivos/Nomeclador_AOTER.json",
-    nota: "Nomenclador de Ortopedia y Traumatología: nivel de complejidad.",
-    columnas: [{ key: "nivel", label: "Complejidad" }],
+    nota: "Nomenclador de Ortopedia y Traumatología: nivel de complejidad y ayudantes que admite.",
+    columnas: [
+      { key: "nivel", label: "Complejidad" },
+      { key: "ayud", label: "Ayudantes" },
+    ],
     aplanar: (d) =>
       (d?.practicas || []).flatMap((r) =>
         (r.practicas || []).map((p) => ({
@@ -93,6 +110,7 @@ const NOMENCLADORES = [
           descripcion: p.descripcion,
           grupo: r.region_nombre || "",
           nivel: num(r.complejidad),
+          ayud: ayudantesAoter(r.complejidad),
         }))
       ),
   },
@@ -153,14 +171,21 @@ function cargar(nom) {
   return cache[nom.key];
 }
 
-export default function NomencladoresMedico() {
-  const [tab, setTab] = useState("nacional");
+/** inicial: solapa que se abre primero. ocultar: claves de solapas que ese panel no usa.
+    nbuManual: en Bioquímica deja escribir el valor del NBU y calcula cada práctica (PAMI y OS no tienen convenio). */
+export default function NomencladoresMedico({ inicial = "nacional", ocultar = [], nbuManual = false }) {
+  const [tab, setTab] = useState(inicial);
   const [datos, setDatos] = useState({});
   const [error, setError] = useState({});
   const [texto, setTexto] = useState("");
   const [limite, setLimite] = useState(POR_PAGINA);
 
+  const [nbu, setNbu] = useState("");
+
   const nom = NOMENCLADORES.find((n) => n.key === tab);
+  const conNbu = nbuManual && tab === "bioq";
+  const valorNbu = conNbu ? leerValor(nbu) : 0;
+  const columnas = valorNbu ? [...nom.columnas, { key: "valor", label: "Valor" }] : nom.columnas;
 
   useEffect(() => {
     let vivo = true;
@@ -199,11 +224,11 @@ export default function NomencladoresMedico() {
       <section className={styles.card}>
         <header className={styles.head}>
           <h1 className={styles.title}>Nomencladores</h1>
-          <p className={styles.sub}>Solo consulta: código, descripción y unidades. Sin valores en pesos.</p>
+          <p className={styles.sub}>Solo consulta: código, descripción y unidades. Sin valores de convenio.</p>
         </header>
 
         <div className={styles.tabs} role="tablist">
-          {NOMENCLADORES.map((n) => (
+          {NOMENCLADORES.filter((n) => !ocultar.includes(n.key)).map((n) => (
             <button
               key={n.key}
               type="button"
@@ -218,7 +243,16 @@ export default function NomencladoresMedico() {
         </div>
 
         <div className={styles.body}>
-          <p className={styles.nota}>{nom.nota}</p>
+          <p className={styles.nota}>
+            {conNbu ? "Escribí el valor del NBU y se calcula el importe de cada práctica (U.B. × NBU)." : nom.nota}
+          </p>
+
+          {conNbu && (
+            <label className={styles.nbu}>
+              <span>Valor del NBU $</span>
+              <input inputMode="decimal" value={nbu} onChange={(e) => setNbu(e.target.value)} placeholder="Ej: 1.500,00" autoComplete="off" />
+            </label>
+          )}
 
           <label className={styles.buscar}>
             <Search size={16} aria-hidden />
@@ -254,7 +288,7 @@ export default function NomencladoresMedico() {
                       <tr>
                         <th className={styles.thCodigo}>Código</th>
                         <th>Descripción</th>
-                        {nom.columnas.map((c) => (
+                        {columnas.map((c) => (
                           <th key={c.key} className={styles.numCol}>
                             {c.label}
                           </th>
@@ -279,10 +313,12 @@ export default function NomencladoresMedico() {
                             {f.grupo && <span className={styles.grupo}>{f.grupo}</span>}
                             {f.detalle && <span className={styles.grupo}>{f.detalle}</span>}
                           </td>
-                          {nom.columnas.map((c) => (
+                          {columnas.map((c) => (
                             <td key={c.key} className={styles.numCol}>
                               <span className={styles.numLabel}>{c.label}</span>
-                              <span className={styles.numValor}>{f[c.key]}</span>
+                              <span className={styles.numValor}>
+                                {c.key === "valor" ? (f.ubNum ? pesos(f.ubNum * valorNbu) : "-") : f[c.key]}
+                              </span>
                             </td>
                           ))}
                         </tr>
