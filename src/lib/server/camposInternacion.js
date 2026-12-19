@@ -93,9 +93,9 @@ export function camposInternacion(d = {}) {
   const medicoRaw = texto(d.medico);
   const medico = medicoRaw && !/^DR(A)?\.?\s/.test(medicoRaw) ? `DR. ${medicoRaw}` : medicoRaw;
 
-  // Habitación: "HAB.: 12A" en piso y CX, "CAMA: 3" en UTI (si ya viene con el prefijo, queda igual)
-  const hab = texto(d.habitacion);
-  const habitacion = !hab ? "" : /^(HAB|CAMA)/.test(hab) ? hab : `${tipo === "UTI" ? "CAMA" : "HAB."}: ${hab}`;
+  // Habitación: solo el dato ("12A") en piso y CX, sin la palabra HAB (pedido 2026-12-19); "CAMA: 3" en UTI
+  const hab = texto(d.habitacion).replace(/^HAB(?:ITACI[OÓ]N)?(?![A-ZÑ])[\s.:]*/, "");
+  const habitacion = hab && tipo === "UTI" && !/^CAMA/.test(hab) ? `CAMA: ${hab}` : hab;
 
   const fam = d.familiar || {};
   const famNombre = texto(fam.nombre);
