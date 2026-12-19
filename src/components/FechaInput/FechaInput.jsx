@@ -57,8 +57,10 @@ export default function FechaInput({
     if (v.length === max && siguiente) cajas.current[siguiente]?.focus();
   };
 
-  const completarAlSalir = (campo) => () => {
-    const v = partes[campo];
+  // El valor se lee de la casilla y no de `partes`: al saltar solo a la siguiente, esto corre antes
+  // de que React actualice el estado y "15" volvía a quedar "01".
+  const completarAlSalir = (campo) => (e) => {
+    const v = e.target.value;
     if (!v) return;
     let nuevo = v;
     if ((campo === "dia" || campo === "mes") && v.length === 1 && v !== "0") nuevo = `0${v}`;

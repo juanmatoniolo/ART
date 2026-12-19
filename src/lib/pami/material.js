@@ -42,8 +42,8 @@ export function editarMaterial(dni, m, datos, { usuario = "sistema" } = {}) {
   return escribir(dni, m.id, campos(datos), nota, usuario);
 }
 
-export const autorizarMaterial = (dni, m, { fecha, nroSolicitud }, { usuario = "sistema" } = {}) =>
-  escribir(dni, m.id, { fechaAutorizacion: normalizarFecha(fecha), rechazado: null, nroSolicitud: texto(nroSolicitud) }, "Material autorizado por PAMI", usuario);
+export const autorizarMaterial = (dni, m, { fecha, nroSolicitud }, { usuario = "sistema", nota = "Material autorizado por PAMI" } = {}) =>
+  escribir(dni, m.id, { fechaAutorizacion: normalizarFecha(fecha), rechazado: null, nroSolicitud: texto(nroSolicitud) }, nota, usuario);
 
 export const rechazarMaterial = (dni, m, { usuario = "sistema" } = {}) =>
   escribir(dni, m.id, { rechazado: true, fechaAutorizacion: null }, "Material rechazado por PAMI", usuario);
@@ -59,6 +59,14 @@ export function registrarLlegada(dni, m, { fecha, que, completo }, { usuario = "
     rechazado: null,
   }, completo ? "Llegó todo el material" : "Llegó una parte del material", usuario);
 }
+
+/** Corrige una llegada ya cargada (día, qué llegó, si con eso está todo). */
+export const editarLlegada = (dni, m, llegadaId, { fecha, que, completo }, { usuario = "sistema" } = {}) =>
+  escribir(dni, m.id, {
+    [`llegadas/${llegadaId}/fecha`]: normalizarFecha(fecha),
+    [`llegadas/${llegadaId}/que`]: texto(que),
+    [`llegadas/${llegadaId}/completo`]: !!completo,
+  }, "Llegada corregida", usuario);
 
 export const borrarLlegada = (dni, materialId, llegadaId, { usuario = "sistema" } = {}) =>
   escribir(dni, materialId, { [`llegadas/${llegadaId}`]: null }, "Se borró una llegada cargada por error", usuario);

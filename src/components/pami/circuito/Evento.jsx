@@ -80,6 +80,8 @@ export default function Evento({ ev, dni, usuario, ingreso, puedeCargar, abrir, 
 
           <div className={s.evAcciones}>
 
+            <button type="button" className={s.btn} onClick={() => abrir({ tipo: "activar", op: opActivacion })}>Cambiar fecha</button>
+
             <button type="button" className={s.btn} onClick={() => volverPendiente(opActivacion)}>Volver a pendiente</button>
 
           </div>
@@ -87,7 +89,15 @@ export default function Evento({ ev, dni, usuario, ingreso, puedeCargar, abrir, 
         )}
 
         {ev.tipo === "llegada" && (
-          <div className={s.evAcciones}><button type="button" className={s.btn} onClick={quitarLlegada}>Borrar llegada</button></div>
+          <div className={s.evAcciones}>
+            <button type="button" className={s.btn} onClick={() => abrir({ tipo: "matLlegada", material: ev.material, llegada: ev.raw })}>Corregir</button>
+            <button type="button" className={s.btn} onClick={quitarLlegada}>Borrar llegada</button>
+          </div>
+        )}
+        {ev.tipo === "matAutorizado" && (
+          <div className={s.evAcciones}>
+            <button type="button" className={s.btn} onClick={() => abrir({ tipo: "matAutorizar", material: ev.raw })}>Cambiar fecha</button>
+          </div>
         )}
 
         {(propio || (atencion && ingreso)) && (

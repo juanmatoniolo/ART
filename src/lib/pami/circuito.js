@@ -139,7 +139,7 @@ export function lineaDeTiempo(p, dni, ingresos = {}) {
     const nro = m.nroSolicitud ? `N° ${m.nroSolicitud}` : "sin número";
     poner({ key: `mat:${m.id}`, tipo: "material", fecha: fechaMaterial(m), orden: m.createdAt, titulo: `Solicitud de material QX ${nro}`, texto: m.descripcion, detalle: m.medicoSolicitante ? `Solicitó: ${m.medicoSolicitante}` : "", estado: estadoMaterial(m), op: opPor.get(m.opId) || null, raw: m });
     if (m.fechaAutorizacion) poner({ key: `matAut:${m.id}`, tipo: "matAutorizado", fecha: normalizarFecha(m.fechaAutorizacion), orden: Number.MAX_SAFE_INTEGER - 2000, titulo: `Material QX ${nro} autorizado`, raw: m });
-    llegadasMaterial(m).forEach((l, i) => poner({ key: `lle:${m.id}:${l.id}`, tipo: "llegada", fecha: normalizarFecha(l.fecha), orden: Number.MAX_SAFE_INTEGER - 1000 + i, titulo: l.completo ? `Llegó todo el material QX ${nro}` : `Llegó una parte del material QX ${nro}`, texto: l.que, detalle: l.por ? `Cargó: ${l.por}` : "", materialId: m.id, raw: l }));
+    llegadasMaterial(m).forEach((l, i) => poner({ key: `lle:${m.id}:${l.id}`, tipo: "llegada", fecha: normalizarFecha(l.fecha), orden: Number.MAX_SAFE_INTEGER - 1000 + i, titulo: l.completo ? `Llegó todo el material QX ${nro}` : `Llegó una parte del material QX ${nro}`, texto: l.que, detalle: l.por ? `Cargó: ${l.por}` : "", materialId: m.id, material: m, raw: l }));
   }
 
   for (const op of opPor.values()) {

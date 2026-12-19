@@ -8,7 +8,7 @@ import FechaInput from "@/components/FechaInput/FechaInput";
 import {
   diasEntre, diasTexto, estadoMaterial, estadoOP, ESTADO_MATERIAL, ESTADO_OP_VISIBLE, fechaMaterial, hoyISO, llegadasMaterial, materialesDe, opsDe, textoOP,
 } from "@/lib/pami/circuito";
-import { autorizarMaterial, crearMaterial, editarMaterial, registrarLlegada } from "@/lib/pami/material";
+import { autorizarMaterial, crearMaterial, editarLlegada, editarMaterial, registrarLlegada } from "@/lib/pami/material";
 import Dialogo, { Campo } from "./Dialogo";
 import { Guardar, useGuardar } from "./Dialogos";
 import s from "./circuito.module.css";
@@ -104,16 +104,17 @@ function PedidoDialogo({ dni, p, material: m, usuario, onCerrar }) {
 }
 
 function AutorizarDialogo({ dni, material: m, usuario, onCerrar }) {
-  const [fecha, setFecha] = useState(hoyISO());
+  const corrige = !!m.fechaAutorizacion;
+  const [fecha, setFecha] = useState(m.fechaAutorizacion || hoyISO());
   const [nro, setNro] = useState(m.nroSolicitud || "");
   const [ocupado, correr] = useGuardar("pami-material-autorizar", onCerrar);
   const guardar = () => {
     if (!fecha || fecha > hoyISO()) return notify.warning("Revisá la fecha de autorización.");
     if (fecha < fechaMaterial(m)) return notify.warning(`No puede ser anterior al pedido (${fechaTexto(fechaMaterial(m))}).`);
-    return correr(() => autorizarMaterial(dni, m, { fecha, nroSolicitud: nro }, { usuario }), "Material autorizado.");
+    return correr(() => autorizarMaterial(dni, m, { fecha, nroSolicitud: nro }, { usuario, ...(corrige ? { nota: "Fecha de autorización corregida" } : {}) }), corrige ? "Autorización corregida." : "Material autorizado.");
   };
   return (
-    <Dialogo titulo="Marcar material autorizado" onCerrar={onCerrar} onSubmit={guardar} acciones={<Guardar ocupado={ocupado}>Marcar autorizado</Guardar>}>
+    <Dialogo titulo={corrige ? "Corregir autorización del material" : "Marcar material autorizado"} onCerrar={onCerrar} onSubmit={guardar} acciones={<Guardar ocupado={ocupado}>{corrige ? "Guardar" : "Marcar autorizado"}</Guardar>}>
       <p className={s.texto}>{m.descripcion}. {resumenMaterial(m)} Esto no activa la OP de la cirugía.</p>
       <div className={s.grilla}>
         <Campo label="N° de solicitud"><input className={s.input} data-foco value={nro} onChange={(e) => setNro(e.target.value)} autoComplete="off" /></Campo>
@@ -123,9 +124,12 @@ function AutorizarDialogo({ dni, material: m, usuario, onCerrar }) {
   );
 }
 
-function LlegadaDialogo({ dni, material: m, usuario, onCerrar }) {
-  const previas = llegadasMaterial(m);
-  const [inicial] = useState(() => ({ fecha: hoyISO(), que: "", completo: null }));
+/** llegada: la que se corrige (sin llegada = nueva). */
+function LlegadaDialogo({ dni, material: m, llegada, usuario, onCerrar }) {
+  const previas = llegadasMaterial(m).filter((l) => l.id !== llegada?.id);
+  const [inicial] = useState(() => (llegada
+    ? { fecha: llegada.fecha || "", que: llegada.que || "", completo: !!llegada.completo }
+    : { fecha: hoyISO(), que: "", completo: null }));
   const [f, setF] = useState(inicial);
   const set = (c) => setF((x) => ({ ...x, ...c }));
   const [ocupado, correr] = useGuardar("pami-material-llegada", onCerrar);
@@ -134,10 +138,12 @@ function LlegadaDialogo({ dni, material: m, usuario, onCerrar }) {
     if (!f.que.trim()) return notify.warning("Escribí qué llegó.");
     if (!f.fecha || f.fecha > hoyISO()) return notify.warning("Revisá la fecha de llegada.");
     if (f.fecha < fechaMaterial(m)) return notify.warning(`No puede ser anterior al pedido (${fechaTexto(fechaMaterial(m))}).`);
-    return correr(() => registrarLlegada(dni, m, f, { usuario }), "Llegada registrada.");
+    return llegada
+      ? correr(() => editarLlegada(dni, m, llegada.id, f, { usuario }), "Llegada corregida.")
+      : correr(() => registrarLlegada(dni, m, f, { usuario }), "Llegada registrada.");
   };
   return (
-    <Dialogo titulo="Registrar llegada de material" onCerrar={onCerrar} onSubmit={guardar} sucio={f !== inicial} acciones={<Guardar ocupado={ocupado}>Guardar llegada</Guardar>}>
+    <Dialogo titulo={llegada ? "Corregir llegada de material" : "Registrar llegada de material"} onCerrar={onCerrar} onSubmit={guardar} sucio={f !== inicial} acciones={<Guardar ocupado={ocupado}>Guardar llegada</Guardar>}>
       <p className={s.texto}><b>Se pidió:</b> {m.descripcion}. {resumenMaterial(m)}</p>
       <div className={s.grilla}>
         <div className={`${s.ancho} ${s.acciones}`} role="radiogroup" aria-label="¿Llegó todo?">
@@ -157,5 +163,5 @@ export const esDialogoMaterial = (d) => !!VENTANAS[d?.tipo];
 /** Abre la ventana que corresponda a dialogo = { tipo: "material" | "matAutorizar" | "matLlegada", material }. */
 export function MaterialDialogos({ dialogo, ...props }) {
   const V = VENTANAS[dialogo?.tipo];
-  return V ? <V {...props} material={dialogo.material} /> : null;
+  return V ? <V {...props} material={dialogo.material} llegada={dialogo.llegada} /> : null;
 }

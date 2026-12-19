@@ -10,7 +10,7 @@ import { cambiarEstadoOP, editarOP } from "@/lib/pami/op";
 import { guardarInternacionPami } from "@/lib/pami/internaciones";
 import { cambiarFechaCirugiaPami } from "@/lib/pami/cirugias";
 import { agregarNota, cerrarCircuito, MOTIVOS_CIERRE } from "@/lib/pami/ficha";
-import { codigosOP, diasOP, diasTexto, estadoOP, ESTADO_OP_VISIBLE, fechaOP, hoyISO, opsDe, textoOP } from "@/lib/pami/circuito";
+import { codigosOP, diasOP, diasTexto, estadoOP, ESTADO_OP_VISIBLE, fechaActivacion, fechaOP, hoyISO, opsDe, textoOP } from "@/lib/pami/circuito";
 import { imprimirIngreso } from "@/lib/pami/imprimir";
 import Dialogo, { Campo } from "./Dialogo";
 import s from "./circuito.module.css";
@@ -36,7 +36,8 @@ export function useGuardar(clave, onCerrar) {
 }
 
 export function ActivarDialogo({ dni, op, usuario, onCerrar }) {
-  const [fecha, setFecha] = useState(hoyISO());
+  const corrige = estadoOP(op) === "activada";
+  const [fecha, setFecha] = useState(fechaActivacion(op) || hoyISO());
   const [nro, setNro] = useState(op.nroOP || "");
   const [ocupado, correr] = useGuardar("pami-activar", onCerrar);
   const guardar = () => {
@@ -46,11 +47,11 @@ export function ActivarDialogo({ dni, op, usuario, onCerrar }) {
       if (nro.trim() !== (op.nroOP || "")) {
         await editarOP(dni, op, { nroOP: nro, descripcion: op.descripcion, diagnostico: op.diagnostico, medicoSolicitante: op.medicoSolicitante, fechaSolicitud: op.fechaSolicitud, codigosSolicitados: codigosOP(op) }, { usuario });
       }
-      await cambiarEstadoOP(dni, op.id, "aceptado", { usuario, fecha, nota: "Marcada activada" });
-    }, "OP activada.");
+      await cambiarEstadoOP(dni, op.id, "aceptado", { usuario, fecha, nota: corrige ? "Fecha de activación corregida" : "Marcada activada" });
+    }, corrige ? "Fecha de activación cambiada." : "OP activada.");
   };
   return (
-    <Dialogo titulo="Marcar OP activada" onCerrar={onCerrar} onSubmit={guardar} acciones={<Guardar ocupado={ocupado}>Marcar activada</Guardar>}>
+    <Dialogo titulo={corrige ? "Cambiar fecha de activación" : "Marcar OP activada"} onCerrar={onCerrar} onSubmit={guardar} acciones={<Guardar ocupado={ocupado}>{corrige ? "Guardar" : "Marcar activada"}</Guardar>}>
       <p className={s.texto}>{textoOP(op)}. Generada el {fechaTexto(fechaOP(op))}{diasOP(op) > 0 && ` (hace ${diasTexto(diasOP(op))})`}.</p>
       <div className={s.grilla}>
         <Campo label="N° de OP"><input className={s.input} data-foco value={nro} onChange={(e) => setNro(e.target.value)} autoComplete="off" /></Campo>
