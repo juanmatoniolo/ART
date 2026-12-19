@@ -69,6 +69,9 @@ export default function FechaInput({
     emitir(p);
   };
 
+  // Al entrar o tocar una casilla se selecciona lo que tiene: lo nuevo lo reemplaza
+  const seleccionar = { onFocus: (e) => e.currentTarget.select(), onClick: (e) => e.currentTarget.select() };
+
   // Borrar con la casilla vacía vuelve a la anterior
   const atras = (anterior) => (e) => {
     if (e.key === "Backspace" && !e.currentTarget.value) cajas.current[anterior]?.focus();
@@ -82,13 +85,13 @@ export default function FechaInput({
   return (
     <div className={[s.fila, className].filter(Boolean).join(" ")} role="group" aria-label={ariaLabel}>
       <input ref={(el) => { cajas.current.dia = el; }} id={id} className={clase(s.dia)} inputMode="numeric" autoComplete="off" placeholder="DD" aria-label="Día"
-        value={partes.dia} onChange={cambiar("dia", 2, "mes")} onBlur={completarAlSalir("dia")} disabled={disabled} />
+        value={partes.dia} onChange={cambiar("dia", 2, "mes")} onBlur={completarAlSalir("dia")} disabled={disabled} {...seleccionar} />
       <span className={s.sep}>/</span>
       <input ref={(el) => { cajas.current.mes = el; }} className={clase(s.mes)} inputMode="numeric" autoComplete="off" placeholder="MM" aria-label="Mes"
-        value={partes.mes} onChange={cambiar("mes", 2, "anio")} onBlur={completarAlSalir("mes")} onKeyDown={atras("dia")} disabled={disabled} />
+        value={partes.mes} onChange={cambiar("mes", 2, "anio")} onBlur={completarAlSalir("mes")} onKeyDown={atras("dia")} disabled={disabled} {...seleccionar} />
       <span className={s.sep}>/</span>
       <input ref={(el) => { cajas.current.anio = el; }} className={clase(s.anio)} inputMode="numeric" autoComplete="off" placeholder="AAAA" aria-label="Año"
-        value={partes.anio} onChange={cambiar("anio", 4)} onBlur={completarAlSalir("anio")} onKeyDown={atras("mes")} disabled={disabled} />
+        value={partes.anio} onChange={cambiar("anio", 4)} onBlur={completarAlSalir("anio")} onKeyDown={atras("mes")} disabled={disabled} {...seleccionar} />
       {mostrarEdad && <span className={s.edad} aria-live="polite">{edad || "—"}</span>}
       {incompleta && <span className={s.aviso}>Fecha inválida</span>}
     </div>

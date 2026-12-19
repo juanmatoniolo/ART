@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import {
   LayoutDashboard,
@@ -18,6 +19,7 @@ import {
   ArrowRight,
   Globe,
   History,
+  Sparkles,
 } from "lucide-react";
 import UsuariosManager from "@/components/UsuariosManager/UsuariosManager";
 import useUsuarios from "@/components/UsuariosManager/useUsuarios";
@@ -26,12 +28,15 @@ import { DATA_NODES, accessOf } from "@/lib/permissions";
 import styles from "./RootDashboard.module.css";
 import HistorialCambios from "./HistorialCambios";
 
+const ConsultaIA = dynamic(() => import("@/components/ConsultaIA/ConsultaIA"), { ssr: false, loading: () => <p>Cargando…</p> });
+
 const TABS = [
   { id: "resumen", label: "Resumen", icon: LayoutDashboard },
   { id: "usuarios", label: "Usuarios", icon: Users },
   { id: "permisos", label: "Permisos", icon: ShieldCheck },
   { id: "paneles", label: "Paneles", icon: LayoutGrid },
   { id: "historial", label: "Historial", icon: History },
+  { id: "consulta-ia", label: "Consulta IA", icon: Sparkles },
 ];
 
 const AREA_INFO = {
@@ -118,6 +123,7 @@ export default function RootDashboard({ store: storeProp }) {
         {tab === "permisos" && <Permisos users={store.users} />}
         {tab === "paneles" && <Paneles />}
         {tab === "historial" && <HistorialCambios />}
+        {tab === "consulta-ia" && <ConsultaIA />}
       </div>
     </div>
   );

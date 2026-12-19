@@ -156,6 +156,33 @@ export async function guardarCirugiaPami({
 	};
 }
 
+/** Cambia el día de una cirugía ya cargada (también en su carpeta, que sale impresa con esa fecha). */
+export async function cambiarFechaCirugiaPami(pacienteDni, cirugia, fechaISO, usuario = "sistema") {
+	const pacienteKey = String(pacienteDni || "").replace(/\D/g, "");
+	const [anio, mes, dia] = fechaISO.split("-");
+	const now = Date.now();
+	const base = `${PAMI_PATH}/${pacienteKey}/cirugias/${cirugia.id}`;
+	const snap = await get(ref(db, base));
+	if (!snap.exists()) throw new Error("Cirugía no encontrada");
+	const actual = snap.val();
+	const anterior = actual.fechaCirugia || "sin fecha";
+	await update(ref(db, base), {
+		fechaCirugia: fechaISO,
+		historial: [
+			...Object.values(actual.historial || {}),
+			{ estado: actual.estado || "programada", fecha: now, usuario, nota: `Cambió la fecha: ${anterior} -> ${fechaISO}` },
+		],
+		updatedAt: now,
+		updatedBy: usuario,
+	});
+	if (actual.ingresosId) {
+		const ingreso = ref(db, `${INGRESOS_NODE}/${actual.ingresosId}`);
+		if ((await get(ingreso)).exists()) {
+			await update(ingreso, { fechaIngreso: { dia, mes, anio: normalizeYear2(anio) }, updatedAt: now });
+		}
+	}
+}
+
 export async function cerrarCirugiaPami(
 	pacienteDni,
 	pamiId,

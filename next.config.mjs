@@ -13,6 +13,8 @@ const nextConfig = {
     // Formulario único de internación (frente) y su dorso: ver lib/server/formularioInternacion.js
     "/api/ingresos": ["./src/templates/INT-UIT-FOJA.pdf", "./src/templates/DORSO-CX.pdf"],
     "/api/cx": ["./src/templates/INT-UIT-FOJA.pdf", "./src/templates/DORSO-CX.pdf"],
+    // Nomencladores y CIE-10 que lee Consulta IA (lib/server/consultaIA/nomencladores.js)
+    "/api/consulta-ia": ["./public/archivos/*.json", "./src/data/cie10.json"],
   },
   webpack(config) {
     config.resolve.alias = { ...(config.resolve.alias || {}), "firebase/database$": DB_AUDITADA };

@@ -8,6 +8,7 @@ import FechaInput from "@/components/FechaInput/FechaInput";
 import HcLookupPanel from "@/components/HcBuscador/HcLookupPanel";
 import { cambiarEstadoOP, editarOP } from "@/lib/pami/op";
 import { guardarInternacionPami } from "@/lib/pami/internaciones";
+import { cambiarFechaCirugiaPami } from "@/lib/pami/cirugias";
 import { agregarNota, cerrarCircuito, MOTIVOS_CIERRE } from "@/lib/pami/ficha";
 import { codigosOP, diasOP, diasTexto, estadoOP, ESTADO_OP_VISIBLE, fechaOP, hoyISO, opsDe, textoOP } from "@/lib/pami/circuito";
 import { imprimirIngreso } from "@/lib/pami/imprimir";
@@ -55,6 +56,23 @@ export function ActivarDialogo({ dni, op, usuario, onCerrar }) {
         <Campo label="N° de OP"><input className={s.input} data-foco value={nro} onChange={(e) => setNro(e.target.value)} autoComplete="off" /></Campo>
         <Campo label="Día en que se activó" grupo><FechaInput mostrarEdad={false} inputClassName={s.input} value={fecha} onChange={setFecha} aria-label="Día en que se activó" /></Campo>
       </div>
+    </Dialogo>
+  );
+}
+
+export function FechaCirugiaDialogo({ dni, cirugia, usuario, onCerrar }) {
+  const inicial = normalizarFecha(cirugia.fechaCirugia);
+  const [fecha, setFecha] = useState(inicial);
+  const [ocupado, correr] = useGuardar("pami-fecha-cx", onCerrar);
+  const guardar = () => {
+    if (!fecha) return notify.warning("Completá la fecha de la cirugía.");
+    if (fecha === inicial) return onCerrar();
+    return correr(() => cambiarFechaCirugiaPami(dni, cirugia, fecha, usuario), "Fecha de la cirugía cambiada.");
+  };
+  return (
+    <Dialogo titulo="Cambiar fecha de la cirugía" onCerrar={onCerrar} onSubmit={guardar} sucio={fecha !== inicial} acciones={<Guardar ocupado={ocupado} />}>
+      <p className={s.texto}>{cirugia.procedimiento || cirugia.diagnostico || "Cirugía"}. El formulario impreso también sale con la fecha nueva.</p>
+      <Campo label="Día de la cirugía" grupo><FechaInput mostrarEdad={false} inputClassName={s.input} value={fecha} onChange={setFecha} aria-label="Día de la cirugía" /></Campo>
     </Dialogo>
   );
 }

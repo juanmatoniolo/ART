@@ -377,6 +377,8 @@ export function DatePartInput({
 				className={cx(styles.input, error && styles.inputError)}
 				value={value}
 				onChange={onChange}
+				onFocus={(e) => e.target.select()}
+				onClick={(e) => e.target.select()}
 				onBlur={onBlur}
 				inputMode="numeric"
 				placeholder={placeholder}

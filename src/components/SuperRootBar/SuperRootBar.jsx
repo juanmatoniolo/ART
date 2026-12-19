@@ -30,6 +30,8 @@ export default function SuperRootBar() {
             {p.label}
           </Link>
         ))}
+        {/* <a> y no Link: la pestaña se lee del hash (hashchange) aunque ya se esté en /admin/root */}
+        <a href="/admin/root#consulta-ia" className={st.link}>Consulta IA</a>
       </div>
       {!enRoot && (
         <Link href="/admin" className={st.volver}>

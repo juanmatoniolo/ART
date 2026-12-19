@@ -25,14 +25,13 @@ import { useHcPorDni } from "@/components/HcBuscador/useHcPorDni";
 import cx from "@/app/admin/cx/cx-common.module.css";
 import s from "./CirugiaPami.module.css";
 
-const hoyISO = () => normalizarFecha(new Date());
-
 const VACIO = {
   cirugia: "", diagnostico: "", medico: "", afiliado: "", opId: "", camaNumero: "", camaLetra: "",
   apellido: "", nombre: "", dni: "", hcPiso: "", hcUti: "", fechaNacimiento: "", sexo: "",
   telefono: "", domicilio: "", localidad: "", provincia: "",
   famNombre: "", famParentezco: "", famTelefono: "",
-  fechaCirugia: hoyISO(), oncoplan: false,
+  // Vacía a propósito: el día de la cirugía no es el del ingreso ni el de hoy
+  fechaCirugia: "", oncoplan: false,
 };
 
 /** Datos de la cirugía que se conservan al cambiar de paciente */
@@ -114,7 +113,7 @@ export default function CirugiaPami({ basePath = "/admin", dniInicial = "", opId
     notify.info("No está en PAMI: completá el N° de afiliado. Al guardar se da de alta como paciente PAMI.");
   };
 
-  const limpiar = () => { setForm({ ...VACIO, fechaCirugia: hoyISO() }); setPamiKey(""); setResultado(null); setPdf({ frente: null, dorso: null, generando: false }); };
+  const limpiar = () => { setForm(VACIO); setPamiKey(""); setResultado(null); setPdf({ frente: null, dorso: null, generando: false }); };
 
   const cambiarModo = (m) => { setModo(m); if (m === "nuevo") { setPamiKey(""); setForm((f) => ({ ...VACIO, ...datosCirugia(f) })); } };
 
@@ -139,6 +138,7 @@ export default function CirugiaPami({ basePath = "/admin", dniInicial = "", opId
     if (dniKey(form.dni).length < 7) return notify.warning("Ingresá un DNI válido.");
     if (!form.afiliado.trim()) return notify.warning("Ingresá el N° de afiliado PAMI.");
     if (!form.cirugia.trim() && !form.diagnostico.trim()) return notify.warning("Completá la cirugía a realizar o el diagnóstico.");
+    if (!form.fechaCirugia) return notify.warning("Completá la fecha de la cirugía.");
     if (!form.medico.trim() && !confirm("Falta el médico cirujano: el formulario sale sin el nombre del Dr. ¿Guardar igual?")) return;
     if (dniExistente && !confirm("Ese DNI ya es paciente PAMI. Se van a actualizar sus datos con los de este formulario. ¿Continuar?")) return;
 
@@ -165,7 +165,7 @@ export default function CirugiaPami({ basePath = "/admin", dniInicial = "", opId
       const { key, creado } = await asegurarPacientePami(datos, { usuario });
 
       // 2) Cirugía (y su ingreso, que alimenta el formulario impreso)
-      const fc = partesFecha(form.fechaCirugia || hoyISO());
+      const fc = partesFecha(form.fechaCirugia);
       const res = await guardarCirugiaPami({
         pacienteDni: key,
         pacienteData: datos,
@@ -303,10 +303,10 @@ export default function CirugiaPami({ basePath = "/admin", dniInicial = "", opId
                 <option key={o.id} value={o.id}>OP {o.nroOP || "(sin N°)"} · {textoOP(o) || "—"} · {ESTADO_OP_VISIBLE[estadoOP(o)].label}</option>
               ))}
             </select></label>
-          <div className={cx.field}><span className={cx.fieldLabel}>Fecha de cirugía</span>
-            <FechaInput inputClassName={cx.input} mostrarEdad={false} value={form.fechaCirugia} onChange={(iso) => setV("fechaCirugia", iso)} /></div>
+          <div className={cx.field}><span className={cx.fieldLabel}>Fecha de cirugía *</span>
+            <FechaInput inputClassName={cx.input} mostrarEdad={false} value={form.fechaCirugia} onChange={(iso) => setV("fechaCirugia", iso)} aria-label="Fecha de cirugía" /></div>
           <label className={cx.field}><span className={cx.fieldLabel}>Habitación (opcional)</span>
-            <input className={cx.input} inputMode="numeric" value={form.camaNumero} onChange={set("camaNumero")} placeholder="Ej: 12" /></label>
+            <input className={cx.input} inputMode="numeric" autoComplete="off" value={form.camaNumero} onChange={(e) => setV("camaNumero", e.target.value.replace(/\D/g, "").slice(0, 3))} placeholder="Ej: 12" /></label>
           <label className={cx.field}><span className={cx.fieldLabel}>Cama (opcional)</span>
             <input className={cx.input} value={form.camaLetra} onChange={set("camaLetra")} placeholder="Ej: A" maxLength={2} /></label>
         </div>

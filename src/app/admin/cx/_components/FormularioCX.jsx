@@ -346,15 +346,15 @@ export default function FormularioCX({
           <div className={`${styles.sectionBody} ${styles.cols4}`}>
             <div className={styles.field}>
               <label className={styles.fieldLabel}>Día</label>
-              <input type="text" className={styles.input} inputMode="numeric" autoComplete="off" maxLength={2} value={fechaParts.dia} onChange={(e) => updateFechaPart("dia", e.target.value)} onBlur={() => handlePartBlur("dia")} placeholder="DD" />
+              <input type="text" className={styles.input} inputMode="numeric" autoComplete="off" maxLength={2} value={fechaParts.dia} onChange={(e) => updateFechaPart("dia", e.target.value)} onFocus={(e) => e.target.select()} onClick={(e) => e.target.select()} onBlur={() => handlePartBlur("dia")} placeholder="DD" />
             </div>
             <div className={styles.field}>
               <label className={styles.fieldLabel}>Mes</label>
-              <input type="text" className={styles.input} inputMode="numeric" autoComplete="off" maxLength={2} value={fechaParts.mes} onChange={(e) => updateFechaPart("mes", e.target.value)} onBlur={() => handlePartBlur("mes")} placeholder="MM" />
+              <input type="text" className={styles.input} inputMode="numeric" autoComplete="off" maxLength={2} value={fechaParts.mes} onChange={(e) => updateFechaPart("mes", e.target.value)} onFocus={(e) => e.target.select()} onClick={(e) => e.target.select()} onBlur={() => handlePartBlur("mes")} placeholder="MM" />
             </div>
             <div className={styles.field}>
               <label className={styles.fieldLabel}>Año</label>
-              <input type="text" className={styles.input} inputMode="numeric" autoComplete="off" maxLength={4} value={fechaParts.anio} onChange={(e) => updateFechaPart("anio", e.target.value)} onBlur={() => handlePartBlur("anio")} placeholder="AAAA" />
+              <input type="text" className={styles.input} inputMode="numeric" autoComplete="off" maxLength={4} value={fechaParts.anio} onChange={(e) => updateFechaPart("anio", e.target.value)} onFocus={(e) => e.target.select()} onClick={(e) => e.target.select()} onBlur={() => handlePartBlur("anio")} placeholder="AAAA" />
             </div>
             <div className={styles.field}>
               <label className={styles.fieldLabel}>Completa</label>

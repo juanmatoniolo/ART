@@ -1,5 +1,6 @@
 "use client";
 // Un renglón de la línea de tiempo PAMI (ver lineaDeTiempo en lib/pami/circuito.js).
+import { useState } from "react";
 import { db } from "@/lib/firebase";
 import { ref, remove } from "firebase/database";
 import { fechaTexto } from "@/lib/fechas";
@@ -11,6 +12,7 @@ import { borrarLlegada, borrarMaterial, materialAPendiente, rechazarMaterial } f
 import { imprimirIngreso } from "@/lib/pami/imprimir";
 import { formatCurrency } from "@/app/farmacia/utils/farmacia";
 import Copiar from "./Copiar";
+import { FechaCirugiaDialogo } from "./Dialogos";
 import { BotonesMaterial } from "./Material";
 import s from "./circuito.module.css";
 
@@ -19,6 +21,7 @@ const ESTADO_ATENCION = { programada: ["Programada", "info"], realizada: ["Reali
 const NODO = { op: "ops", cirugia: "cirugias", internacion: "internaciones", nota: "notas", material: "materiales" };
 
 export default function Evento({ ev, dni, usuario, ingreso, puedeCargar, abrir, correr }) {
+  const [cambiaFecha, setCambiaFecha] = useState(false);
   const op = ev.tipo === "op" ? ev.raw : null;
   const opActivacion = ev.tipo === "activacion" ? ev.raw : null;
   const material = ev.tipo === "material" ? ev.raw : null;
@@ -95,6 +98,7 @@ export default function Evento({ ev, dni, usuario, ingreso, puedeCargar, abrir, 
             {op && ev.estado === "activada" && <button type="button" className={s.btn} onClick={() => volverPendiente()}>Volver a pendiente</button>}
             {op && <button type="button" className={s.btn} onClick={() => abrir({ tipo: "op", op })}>{op.nroOP ? "Corregir" : "Cargar N°"}</button>}
             {propio && ev.estado === "programada" && <button type="button" className={s.btn} onClick={realizada}>Marcar realizada</button>}
+            {propio && ev.tipo === "cirugia" && <button type="button" className={s.btn} onClick={() => setCambiaFecha(true)}>Cambiar fecha</button>}
             {propio && ev.estado === "activa" && <button type="button" className={s.btn} onClick={egreso}>Dar egreso</button>}
             {atencion && ingreso && (
               <>
@@ -122,6 +126,7 @@ export default function Evento({ ev, dni, usuario, ingreso, puedeCargar, abrir, 
           </div>
         )}
       </div>
+      {cambiaFecha && <FechaCirugiaDialogo dni={dni} cirugia={ev.raw} usuario={usuario} onCerrar={() => setCambiaFecha(false)} />}
     </li>
   );
 }
