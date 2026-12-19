@@ -68,7 +68,7 @@ async function cargarSystemPrompt() {
 let cliente = null;
 function getCliente() {
   if (!process.env.ANTHROPIC_API_KEY) {
-    throw new HttpError(500, "Falta configurar ANTHROPIC_API_KEY en el servidor.");
+    throw new HttpError(500, "Falta configurar la clave de la IA en el servidor: cargá GEMINI_API_KEY (o ANTHROPIC_API_KEY) en Vercel y volvé a publicar.");
   }
   if (!cliente) cliente = new Anthropic();
   return cliente;
