@@ -13,6 +13,8 @@ import { creadoPorDe, esDelUsuario } from "@/lib/fojaDueno";
 import AutoTextarea from "@/components/AutoTextarea/AutoTextarea";
 import FechaCirugia from "@/components/FechaCirugia/FechaCirugia";
 import { usePathname } from "next/navigation";
+import { imprimirPdf } from "@/lib/imprimirPdf";
+import { compartirPdf } from "@/lib/compartirPdf";
 import styles from "./fojaqx.module.css";
 
 /* ───────────────────────────── Constantes ───────────────────────────── */
@@ -133,6 +135,10 @@ export default function Foja() {
     const [pdfUrl, setPdfUrl] = useState(null);
     const [pdfFileName, setPdfFileName] = useState(null);
     const pdfUrlRef = useRef(null);
+    // Al terminar el PDF se lleva la pantalla al panel con Ver / Descargar / Compartir / Imprimir.
+    const panelExitoRef = useCallback((el) => {
+        el?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, []);
 
     const [plantillasTodas, setTemplates] = useState([]);
     // Cada médico guarda quién hizo la foja y ve solo sus plantillas (ROOT y ADM ven todas).
@@ -425,26 +431,29 @@ export default function Foja() {
         a.remove();
     };
 
+    const blobDelPdf = () => fetch(pdfUrl).then((r) => r.blob());
+
     const handleSharePDF = async () => {
-        if (!pdfUrl || !pdfFileName) {
-            setErrorMsg("Aún no hay PDF para compartir.");
-            return;
-        }
+        if (!pdfUrl) return;
         try {
-            const blob = await fetch(pdfUrl).then((r) => r.blob());
-            const file = new File([blob], pdfFileName, { type: "application/pdf" });
-            if (navigator.share) {
-                await navigator.share({ title: "Foja Quirúrgica", files: [file] });
-            } else {
-                await navigator.clipboard.writeText(pdfFileName);
-                notify("Tu navegador no permite compartir. Se copió el nombre del archivo.");
-            }
-        } catch (err) {
-            if (err.name !== "AbortError") {
-                setErrorMsg("No se pudo compartir el archivo.");
-            }
+            const r = await compartirPdf(await blobDelPdf(), pdfFileName || "foja_quirurgica.pdf", "Foja quirúrgica");
+            if (r === "descargado") notify.info("Este navegador no permite compartir archivos: se descargó el PDF para que lo adjuntes.");
+        } catch {
+            notify.error("No se pudo compartir el PDF.");
         }
     };
+
+    const imprimirFoja = async () => {
+        if (!pdfUrl) return;
+        try {
+            imprimirPdf(await blobDelPdf(), pdfFileName || "foja_quirurgica.pdf");
+        } catch {
+            notify.error("No se pudo abrir la impresión.");
+        }
+    };
+
+    // Lista de fojas de esta pantalla: /medico/foja -> /medico/fojas; /foja -> /foja/medicos.
+    const listaHref = pathname.startsWith("/medico") ? "/medico/fojas" : `${pathname.replace(/\/$/, "")}/medicos`;
 
     const handleLimpiar = () => {
         if (!window.confirm("¿Limpiar todo el formulario?")) return;
@@ -861,11 +870,11 @@ export default function Foja() {
 
                         {/* Panel de éxito */}
                         {saveStatus === "saved" && pdfStatus === "done" && pdfUrl && (
-                            <div className={styles.successPanel}>
+                            <div className={styles.successPanel} ref={panelExitoRef}>
                                 <div className={styles.successIconBig}>✓</div>
                                 <h3 className={styles.successTitle}>¡Foja guardada!</h3>
                                 <p className={styles.successSub}>
-                                    El PDF está listo para descargar o compartir
+                                    El PDF está listo: podés verlo, descargarlo, imprimirlo o compartirlo
                                 </p>
                                 <div className={styles.successActions}>
                                     <button
@@ -889,7 +898,21 @@ export default function Foja() {
                                     >
                                         📤 Compartir
                                     </button>
+                                    <button
+                                        type="button"
+                                        className={styles.btnSecondary}
+                                        onClick={imprimirFoja}
+                                    >
+                                        🖨️ Imprimir
+                                    </button>
                                 </div>
+                                {autorizado && (
+                                    <p className={styles.successSub} style={{ margin: "14px 0 0" }}>
+                                        <Link href={listaHref} style={{ fontWeight: 700, textDecoration: "underline" }}>
+                                            Ver todas mis fojas
+                                        </Link>
+                                    </p>
+                                )}
                             </div>
                         )}
 

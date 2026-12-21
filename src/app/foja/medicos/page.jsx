@@ -8,6 +8,10 @@ import { esDelUsuario } from "@/lib/fojaDueno";
 import Header from "@/components/Header/HeaderSiPublico";
 import AutoTextarea from "@/components/AutoTextarea/AutoTextarea";
 import FechaCirugia from "@/components/FechaCirugia/FechaCirugia";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { imprimirPdf } from "@/lib/imprimirPdf";
+import { compartirPdf } from "@/lib/compartirPdf";
 import styles from "./medicos.module.css";
 import PlantillasProcedimientoModal from "./PlantillasProcedimientoModal";
 
@@ -464,6 +468,9 @@ function RegistroCard({ reg, onEdit, onDelete, onToast }) {
   const [expanded, setExpanded] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [viewing, setViewing] = useState(false);
+  // "imprimir" | "compartir" mientras se genera el PDF para esa acción.
+  const [accion, setAccion] = useState("");
+  const ocupado = viewing || downloading || Boolean(accion);
 
   const requestPdf = async () => {
     const payload = buildPdfPayload(reg);
@@ -537,6 +544,31 @@ function RegistroCard({ reg, onEdit, onDelete, onToast }) {
       onToast?.("✕ No se pudo generar el PDF");
     } finally {
       setDownloading(false);
+    }
+  };
+
+  const handlePrint = async () => {
+    setAccion("imprimir");
+    try {
+      const { blob, fileName } = await requestPdf();
+      imprimirPdf(blob, fileName);
+    } catch {
+      onToast?.("✕ No se pudo generar el PDF");
+    } finally {
+      setAccion("");
+    }
+  };
+
+  const handleShare = async () => {
+    setAccion("compartir");
+    try {
+      const { blob, fileName } = await requestPdf();
+      const r = await compartirPdf(blob, fileName, "Foja quirúrgica");
+      if (r === "descargado") onToast?.("✓ Este navegador no comparte archivos: se descargó el PDF para adjuntarlo");
+    } catch {
+      onToast?.("✕ No se pudo generar el PDF");
+    } finally {
+      setAccion("");
     }
   };
 
@@ -627,17 +659,27 @@ function RegistroCard({ reg, onEdit, onDelete, onToast }) {
             <button
               className={styles.btnDownload}
               onClick={handleView}
-              disabled={viewing || downloading}
+              disabled={ocupado}
               aria-label={`Ver foja de ${registro.apelidoynombre || "paciente"}`}
             >
               {viewing
                 ? <><span className={styles.btnSpinnerDark} /> Abriendo…</>
                 : <><EyeIcon /> Ver</>}
             </button>
-            <button className={styles.btnDownload} onClick={handleDownload} disabled={downloading}>
+            <button className={styles.btnDownload} onClick={handleDownload} disabled={ocupado}>
               {downloading
                 ? <><span className={styles.btnSpinnerDark} /> Generando…</>
-                : <><DownloadIcon /> Foja</>}
+                : <><DownloadIcon /> Descargar</>}
+            </button>
+            <button className={styles.btnDownload} onClick={handlePrint} disabled={ocupado}>
+              {accion === "imprimir"
+                ? <><span className={styles.btnSpinnerDark} /> Generando…</>
+                : <>🖨️ Imprimir</>}
+            </button>
+            <button className={styles.btnDownload} onClick={handleShare} disabled={ocupado}>
+              {accion === "compartir"
+                ? <><span className={styles.btnSpinnerDark} /> Generando…</>
+                : <>📤 Compartir</>}
             </button>
             <button className={styles.btnEdit} onClick={() => onEdit(reg)}>
               <EditIcon /> Editar
@@ -932,6 +974,12 @@ export default function MedicosPage() {
   const uid = status === "active" ? usuario?.uid : null;
   const verTodo = Boolean(usuario?.roles?.some((r) => r === "ROOT" || r === "ADM" || r === "ADMINISTRADOR"));
   const nombreUsuario = usuario?.nombre || "";
+  // Pantalla para crear una foja según el panel: /medico/fojas -> /medico/foja;
+  // /foja/medicos, /admin/cx/foja/medicos, /administrador/cx/foja/medicos -> sin "/medicos".
+  const pathname = usePathname() || "/foja/medicos";
+  const nuevaHref = pathname.startsWith("/medico")
+    ? "/medico/foja"
+    : pathname.replace(/\/medicos\/?$/, "") || "/foja";
 
   // Firebase. La base (database.rules.json) solo deja a cada médico leer las fojas y plantillas con
   // su uid en creadoPor, y solo con la consulta orderByChild("creadoPor/uid").equalTo(uid).
@@ -1117,6 +1165,7 @@ export default function MedicosPage() {
                 ? `Fojas de todos los médicos · ${registros.length} registros`
                 : `${nombreUsuario || "Tu usuario"} · solo las fojas y plantillas que hiciste vos · ${registros.length} registros`}
             </p>
+            <Link href={nuevaHref} className={styles.btnNuevaFoja}>+ Nueva foja quirúrgica</Link>
           </header>
 
           {/* Stats */}

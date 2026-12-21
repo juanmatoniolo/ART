@@ -58,6 +58,37 @@
   margin: 0;
 }
 
+.btnNuevaFoja {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 0.9rem;
+  min-height: 44px;
+  padding: 0 1.1rem;
+  border-radius: 0.75rem;
+  background: var(--cu-brand-700);
+  color: #fff;
+  font-weight: 700;
+  font-size: 0.95rem;
+  text-decoration: none;
+  transition: background 0.15s;
+}
+
+.btnNuevaFoja:hover {
+  background: var(--cu-brand-600);
+}
+
+.btnNuevaFoja:focus-visible {
+  outline: 2px solid var(--cu-brand-400);
+  outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+  .btnNuevaFoja {
+    width: 100%;
+  }
+}
+
 /* ─── STATS BAR ───────────────────────────────────────── */
 .statsBar {
   display: flex;
