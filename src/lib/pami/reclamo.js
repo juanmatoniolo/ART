@@ -16,7 +16,7 @@ export function leerEmails(texto) {
   return { validos: partes.filter((x) => EMAIL.test(x)), invalidos: partes.filter((x) => !EMAIL.test(x)) };
 }
 
-export const guardarDestinatarios = (lista) => set(ref(db, RUTA_DESTINATARIOS), lista.length ? lista : null);
+export const guardarDestinatarios = (lista, ruta = RUTA_DESTINATARIOS) => set(ref(db, ruta), lista.length ? lista : null);
 
 /** Deja el reclamo registrado en cada OP (una sola escritura). */
 export function registrarReclamo(filas, { usuario = "sistema", destinatarios = [] } = {}) {

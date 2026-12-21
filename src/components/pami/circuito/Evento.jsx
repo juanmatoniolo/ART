@@ -14,10 +14,10 @@ import { imprimirIngreso } from "@/lib/pami/imprimir";
 import { formatCurrency } from "@/app/farmacia/utils/farmacia";
 import Copiar from "./Copiar";
 import { FechaCirugiaDialogo } from "./Dialogos";
-import { BotonesMaterial } from "./Material";
+import { BotonesMaterial, BotonMailCierre } from "./Material";
 import s from "./circuito.module.css";
 
-const ICONO = { op: "📄", activacion: "✅", reclamo: "📧", material: "🔩", matAutorizado: "✅", llegada: "📦", cirugia: "🔪", internacion: "🏥", nota: "📝", presupuesto: "🛒", circuito: "🔒", oncoplan: "🎗️", alta: "👤" };
+const ICONO = { op: "📄", activacion: "✅", reclamo: "📧", mailCierre: "📧", material: "🔩", matAutorizado: "✅", llegada: "📦", cirugia: "🔪", internacion: "🏥", nota: "📝", presupuesto: "🛒", circuito: "🔒", oncoplan: "🎗️", alta: "👤" };
 const ESTADO_ATENCION = { programada: ["Programada", "info"], realizada: ["Realizada", "ok"], activa: ["Internado", "info"], cerrada: ["Con egreso", "neutro"] };
 const NODO = { op: "ops", cirugia: "cirugias", internacion: "internaciones", nota: "notas", material: "materiales" };
 
@@ -106,6 +106,7 @@ export default function Evento({ ev, dni, usuario, ingreso, puedeCargar, abrir, 
           <div className={s.evAcciones}>
             <button type="button" className={s.btn} onClick={() => abrir({ tipo: "matLlegada", material: ev.material, llegada: ev.raw })}>Corregir</button>
             <button type="button" className={s.btn} onClick={quitarLlegada}>Borrar llegada</button>
+            {ev.raw.completo && ev.material && <BotonMailCierre m={ev.material} abrir={abrir} />}
           </div>
         )}
         {ev.tipo === "matAutorizado" && (

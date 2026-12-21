@@ -3,13 +3,17 @@
 // autorización y llegada. Los usan la ficha, el modal de línea de tiempo y la lista de PAMI.
 import { useState } from "react";
 import { notify } from "@/lib/notify";
+import { singleFlight } from "@/lib/singleFlight";
 import { fechaTexto } from "@/lib/fechas";
 import FechaInput from "@/components/FechaInput/FechaInput";
 import {
   diasEntre, diasTexto, estadoMaterial, estadoOP, ESTADO_MATERIAL, ESTADO_OP_VISIBLE, fechaMaterial, hoyISO, llegadasMaterial, materialesDe, opsDe, textoOP,
 } from "@/lib/pami/circuito";
 import { autorizarMaterial, crearMaterial, editarLlegada, editarMaterial, registrarLlegada } from "@/lib/pami/material";
-import Dialogo, { Campo } from "./Dialogo";
+import { DESTINATARIO_CIERRE, RUTA_DESTINATARIOS_CIERRE, asuntoCierre, cuerpoCierre, faltanCierre, mailsCierre, registrarMailCierre } from "@/lib/pami/mailCierre";
+import { linkGmail, linkMailto } from "@/lib/pami/reclamo";
+import Dialogo, { Campo, Ventana } from "./Dialogo";
+import Destinatarios, { useDestinatarios } from "./Destinatarios";
 import { Guardar, useGuardar } from "./Dialogos";
 import s from "./circuito.module.css";
 
@@ -41,6 +45,7 @@ export function BotonesMaterial({ m, abrir }) {
     <>
       {e === "pendiente" && <button type="button" className={`${s.btn} ${s.btnOk}`} onClick={() => abrir({ tipo: "matAutorizar", material: m })}>Marcar autorizado</button>}
       {["pendiente", "autorizado", "parcial"].includes(e) && <button type="button" className={`${s.btn} ${s.btnOk}`} onClick={() => abrir({ tipo: "matLlegada", material: m })}>Registrar llegada</button>}
+      {e !== "rechazado" && <BotonMailCierre m={m} abrir={abrir} />}
     </>
   );
 }
@@ -157,7 +162,82 @@ function LlegadaDialogo({ dni, material: m, llegada, usuario, onCerrar }) {
   );
 }
 
-const VENTANAS = { material: PedidoDialogo, matAutorizar: AutorizarDialogo, matLlegada: LlegadaDialogo };
+/** "📧 Mail de cierre" (o "Mail de cierre enviado el ..." si ya se registró). */
+export function BotonMailCierre({ m, abrir }) {
+  const ult = mailsCierre(m).at(-1);
+  return (
+    <button type="button" className={`${s.btn} ${ult ? "" : s.btnPrimario}`} onClick={() => abrir({ tipo: "matMail", material: m })}>
+      {ult ? `📧 Mail de cierre enviado el ${fechaTexto(ult.at)}` : "📧 Mail de cierre"}
+    </button>
+  );
+}
+
+/** Mail de cierre de circuito a la droguería (por defecto pami@suizoargentina.com). */
+function MailCierreDialogo({ dni, p, material: m, usuario, onCerrar }) {
+  const dest = useDestinatarios(RUTA_DESTINATARIOS_CIERRE, DESTINATARIO_CIERRE);
+  const { para } = dest;
+  const [abierto, setAbierto] = useState(false);
+  const paciente = { ...p, dni: p?.dni || dni };
+  const asunto = asuntoCierre(paciente, m);
+  const cuerpo = cuerpoCierre(paciente, m);
+  const faltan = faltanCierre(paciente, m);
+  const enviados = mailsCierre(m);
+  const listo = para.length > 0;
+  const abrirMail = (cliente) => {
+    const url = (cliente === "gmail" ? linkGmail : linkMailto)({ para, asunto, cuerpo });
+    if (cliente === "gmail") window.open(url, "_blank", "noopener,noreferrer");
+    else window.location.assign(url);
+    setAbierto(true);
+  };
+  const copiar = async () => {
+    try {
+      await navigator.clipboard.writeText(`Para: ${para.join(", ")}\nAsunto: ${asunto}\n\n${cuerpo}`);
+      notify.success("Texto del mail copiado.");
+      setAbierto(true);
+    } catch {
+      notify.error("No se pudo copiar. Seleccioná el texto de la vista previa y copialo a mano.");
+    }
+  };
+  const confirmar = singleFlight("pami-mail-cierre", async () => {
+    try {
+      await registrarMailCierre(dni, m, { usuario, destinatarios: para });
+      notify.success("Mail de cierre registrado. Queda en la línea de tiempo.");
+      onCerrar();
+    } catch (e) {
+      notify.error("No se pudo registrar el mail: " + e.message);
+    }
+  });
+  return (
+    <Ventana titulo="Mail de cierre de circuito" ancho onCerrar={onCerrar}
+      subtitulo={<p className={s.tenue}>Material QX {m.nroSolicitud ? `N° ${m.nroSolicitud}` : "sin número"} · {m.descripcion}</p>}>
+      <div className={s.reclamo}>
+        {faltan.length > 0 && <p className={`${s.cartel} ${s.espera}`}>Falta {faltan.join(", ")}: completalo en la ficha (o el N° con {"\"Corregir\""} en el material) antes de mandar el mail.</p>}
+        {enviados.length > 0 && <p className={`${s.cartel} ${s.info}`}>Ya se registró {enviados.length === 1 ? "un mail de cierre" : `${enviados.length} mails de cierre`}; el último el {fechaTexto(enviados.at(-1).at)} a {enviados.at(-1).a || "-"}.</p>}
+        <section className={s.reclamoPaso}>
+          <h2 className={s.reclamoTitulo}><span>1</span> Para</h2>
+          <Destinatarios d={dest} ayuda="Los destinatarios quedan guardados para el próximo mail de cierre." />
+        </section>
+        <section className={s.reclamoPaso}>
+          <h2 className={s.reclamoTitulo}><span>2</span> Enviar</h2>
+          <p className={s.reclamoAsunto}><b>Asunto:</b> {asunto}</p>
+          <pre className={s.reclamoTexto}>{cuerpo}</pre>
+          <p className={s.cartel}>Si hay que mandar documentación, adjuntala en el mail que se abre (el navegador no puede adjuntar archivos solo).</p>
+          <div className={s.reclamoAcciones}>
+            <button type="button" className={`${s.btn} ${s.btnPrimario}`} onClick={() => abrirMail("gmail")} disabled={!listo}>Abrir en Gmail</button>
+            <button type="button" className={s.btn} onClick={() => abrirMail("pc")} disabled={!listo}>Abrir en el correo de la PC</button>
+            <button type="button" className={s.btn} onClick={copiar} disabled={!listo}>Copiar texto</button>
+          </div>
+          <div className={`${s.reclamoConfirmar} ${abierto ? s.reclamoConfirmarActivo : ""}`}>
+            <span>{abierto ? "¿Ya lo enviaste? Registralo para que quede en la línea de tiempo." : "Después de enviarlo, registralo acá."}</span>
+            <button type="button" className={`${s.btn} ${s.btnOk}`} onClick={confirmar}>Registrar mail enviado</button>
+          </div>
+        </section>
+      </div>
+    </Ventana>
+  );
+}
+
+const VENTANAS = { material: PedidoDialogo, matAutorizar: AutorizarDialogo, matLlegada: LlegadaDialogo, matMail: MailCierreDialogo };
 export const esDialogoMaterial = (d) => !!VENTANAS[d?.tipo];
 
 /** Abre la ventana que corresponda a dialogo = { tipo: "material" | "matAutorizar" | "matLlegada", material }. */

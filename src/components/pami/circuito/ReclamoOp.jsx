@@ -5,46 +5,26 @@
 import { useMemo, useState } from "react";
 import { notify } from "@/lib/notify";
 import { singleFlight } from "@/lib/singleFlight";
-import { useLiveNode } from "@/lib/dbCache";
 import { fechaTexto } from "@/lib/fechas";
 import { COLUMNAS_RECLAMO, opsParaReclamo, textoReclamo } from "@/lib/pami/circuito";
 import {
-  DESTINATARIO_PAMI, RUTA_DESTINATARIOS, asuntoReclamo, descargarExcelReclamo, guardarDestinatarios,
-  leerEmails, linkGmail, linkMailto, registrarReclamo,
+  DESTINATARIO_PAMI, RUTA_DESTINATARIOS, asuntoReclamo, descargarExcelReclamo, linkGmail, linkMailto, registrarReclamo,
 } from "@/lib/pami/reclamo";
 import { Ventana } from "./Dialogo";
+import Destinatarios, { useDestinatarios } from "./Destinatarios";
 import s from "./circuito.module.css";
 
 export default function ReclamoOp({ pacientes, usuario, onCerrar }) {
   const filas = useMemo(() => opsParaReclamo(pacientes), [pacientes]);
   const [fuera, setFuera] = useState(() => new Set()); // OP que se sacaron del reclamo
-  const { data: guardados, loaded } = useLiveNode(RUTA_DESTINATARIOS);
-  const para = useMemo(() => (Array.isArray(guardados) && guardados.length ? guardados : guardados ? Object.values(guardados) : [DESTINATARIO_PAMI]), [guardados]);
-  const [nuevo, setNuevo] = useState("");
+  const dest = useDestinatarios(RUTA_DESTINATARIOS, DESTINATARIO_PAMI);
+  const { para } = dest;
   const [abierto, setAbierto] = useState(false); // ya se abrió el mail: falta confirmar que se envió
 
   const elegidas = filas.filter((f) => !fuera.has(f.id));
   const asunto = asuntoReclamo(elegidas.length);
   const cuerpo = textoReclamo(elegidas);
 
-  const cambiarPara = singleFlight("pami-reclamo-para", async (lista) => {
-    try {
-      await guardarDestinatarios(lista);
-    } catch (e) {
-      notify.error("No se pudieron guardar los destinatarios: " + e.message);
-    }
-  });
-  const agregar = () => {
-    const { validos, invalidos } = leerEmails(nuevo);
-    if (invalidos.length) return notify.warning(`Revisá el mail: ${invalidos.join(", ")}`);
-    if (!validos.length) return;
-    cambiarPara([...new Set([...para, ...validos])]);
-    setNuevo("");
-  };
-  const quitar = (mail) => {
-    if (para.length === 1) return notify.warning("Tiene que quedar al menos un destinatario.");
-    cambiarPara(para.filter((x) => x !== mail));
-  };
   const alternar = (id) => setFuera((prev) => {
     const n = new Set(prev);
     if (n.has(id)) n.delete(id); else n.add(id);
@@ -91,19 +71,7 @@ export default function ReclamoOp({ pacientes, usuario, onCerrar }) {
         <div className={s.reclamo}>
           <section className={s.reclamoPaso}>
             <h2 className={s.reclamoTitulo}><span>1</span> Para</h2>
-            <ul className={s.mails} aria-label="Destinatarios">
-              {!loaded ? <li className={s.tenue}>Cargando…</li> : para.map((m) => (
-                <li key={m} className={s.mail}>{m}
-                  <button type="button" onClick={() => quitar(m)} aria-label={`Quitar ${m}`} title="Quitar">✕</button>
-                </li>
-              ))}
-            </ul>
-            <div className={s.mailNuevo}>
-              <input type="email" className={s.input} value={nuevo} onChange={(e) => setNuevo(e.target.value)} placeholder="Agregar otro mail"
-                onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); agregar(); } }} aria-label="Agregar destinatario" />
-              <button type="button" className={s.btn} onClick={agregar} disabled={!nuevo.trim()}>Agregar</button>
-            </div>
-            <p className={s.tenue}>Los destinatarios quedan guardados para el próximo reclamo.</p>
+            <Destinatarios d={dest} ayuda="Los destinatarios quedan guardados para el próximo reclamo." />
           </section>
 
           <section className={s.reclamoPaso}>
