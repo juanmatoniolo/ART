@@ -7,13 +7,18 @@ import { textoPdf } from "@/lib/server/textoPdf";
 
 export const runtime = "nodejs";
 
-// Ruta al template (ubicado en public/templates/FOJAQX.pdf)
-const TEMPLATE_PATH = path.join(
-	process.cwd(),
-	"public",
-	"templates",
-	"FOJAQX.pdf",
-);
+// Plantilla: src/templates/FOJAQX.pdf (incluida en la función por next.config.mjs)
+const TEMPLATE_PATH = path.join(process.cwd(), "src", "templates", "FOJAQX.pdf");
+
+const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+/** El campo "mes" del PDF es angosto: va el número ("Diciembre" -> "12"). */
+function mesNumero(v) {
+	const t = cleanText(v).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+	if (!t) return "";
+	if (/^\d{1,2}$/.test(t)) return pad2(t);
+	const i = MESES.findIndex((m) => m.startsWith(t.slice(0, 3)));
+	return i >= 0 ? pad2(i + 1) : t;
+}
 
 // Etiquetas que van en NEGRITA dentro del campo `cx`.
 const CX_LABELS = [
@@ -83,6 +88,7 @@ function drawRichText(page, logicalLines, opts) {
 	const fontFor = (bold) => (bold ? helvBold : helv);
 	const spaceW = helv.widthOfTextAtSize(" ", fontSize);
 	let y = yTop;
+	const dibujar = (texto, o) => page && page.drawText(texto, o);
 
 	for (const runs of logicalLines) {
 		// Aplanar runs en palabras, conservando el flag de negrita.
@@ -96,7 +102,6 @@ function drawRichText(page, logicalLines, opts) {
 		// Línea en blanco (separador entre secciones).
 		if (words.length === 0) {
 			y -= lineHeight;
-			if (y < minY) return;
 			continue;
 		}
 
@@ -107,7 +112,7 @@ function drawRichText(page, logicalLines, opts) {
 			let cx2 = x;
 			for (const w of lineWords) {
 				const f = fontFor(w.bold);
-				page.drawText(w.text, { x: cx2, y, size: fontSize, font: f });
+				dibujar(w.text, { x: cx2, y, size: fontSize, font: f });
 				cx2 += f.widthOfTextAtSize(w.text, fontSize) + spaceW;
 			}
 			y -= lineHeight;
@@ -120,18 +125,19 @@ function drawRichText(page, logicalLines, opts) {
 			const wWidth = f.widthOfTextAtSize(w.text, fontSize);
 			const add = (lineWords.length === 0 ? 0 : spaceW) + wWidth;
 			if (lineWords.length > 0 && lineWidth + add > maxWidth) {
+				if (y < minY) return false;
 				flush();
-				if (y < minY) return;
 			}
 			lineWords.push(w);
 			lineWidth += add;
 		}
 
 		if (lineWords.length) {
+			if (y < minY) return false;
 			flush();
-			if (y < minY) return;
 		}
 	}
+	return true;
 }
 
 // Campos del formulario (todos menos `cx`, que se dibuja aparte con negrita).
@@ -155,23 +161,32 @@ function buildPdfFields(payload) {
 		primerayudante: cleanText(equipo.primerayudante),
 		segundoayudante: cleanText(equipo.segundoayudante),
 		anestesista: cleanText(equipo.anestesista),
-		dia: pad2(fecha.dia),
-		mes: cleanText(fecha.mes),
+		dia: cleanText(fecha.dia) ? pad2(cleanText(fecha.dia)) : "",
+		mes: mesNumero(fecha.mes),
 		anio: cleanText(fecha.anio),
 		inichsinicio: cleanText(horario.inicio),
 		hsfin: cleanText(horario.fin),
 	};
 }
 
-async function fillFormFields(form, fields) {
+// Letra de 11 o más chica si el texto no entra en el ancho del campo (mínimo 6).
+function tamanoQueEntra(texto, ancho, helv) {
+	let size = 11;
+	while (size > 6 && helv.widthOfTextAtSize(texto, size) > ancho - 4) size -= 0.5;
+	return size;
+}
+
+async function fillFormFields(form, fields, helv) {
 	const missing = [];
 
 	for (const [name, value] of Object.entries(fields)) {
 		try {
 			const field = form.getTextField(name);
 			if (!field) throw new Error(`Field ${name} not found`);
-			field.setText(textoPdf(value, { multilinea: false }));
-			field.setFontSize(11);
+			const texto = textoPdf(value, { multilinea: false });
+			field.setText(texto);
+			const rect = field.acroField.getWidgets()[0]?.getRectangle();
+			field.setFontSize(rect && texto ? tamanoQueEntra(texto, rect.width, helv) : 11);
 		} catch (err) {
 			missing.push(name);
 		}
@@ -214,7 +229,9 @@ async function postHandler(req) {
 
 		// 1) Rellenar los campos normales (paciente, equipo, fecha, horario)
 		const fields = buildPdfFields(payload);
-		await fillFormFields(form, fields);
+		const helv = await pdfDoc.embedFont(StandardFonts.Helvetica);
+		const helvBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+		await fillFormFields(form, fields, helv);
 
 		// 2) Capturar la posición del campo `cx` y quitarlo del formulario,
 		//    porque la descripción la dibujamos a mano (con etiquetas en negrita).
@@ -240,23 +257,22 @@ async function postHandler(req) {
 
 		// 4) Dibujar la descripción con etiquetas en negrita
 		if (cxRect && cxPage && cxText.trim() !== "") {
-			const helv = await pdfDoc.embedFont(StandardFonts.Helvetica);
-			const helvBold = await pdfDoc.embedFont(
-				StandardFonts.HelveticaBold,
-			);
-			const fontSize = 10;
 			const pad = 5;
-
-			drawRichText(cxPage, buildRichLines(cxText), {
+			const lineas = buildRichLines(cxText);
+			// Se achica la letra hasta que entre todo lo escrito (de 10 a 6 puntos)
+			let fontSize = 10;
+			const opciones = (size) => ({
 				x: cxRect.x + pad,
-				yTop: cxRect.y + cxRect.height - pad - fontSize,
+				yTop: cxRect.y + cxRect.height - pad - size,
 				minY: cxRect.y + pad,
 				maxWidth: cxRect.width - pad * 2,
-				fontSize,
-				lineHeight: fontSize * 1.4,
+				fontSize: size,
+				lineHeight: size * 1.4,
 				helv,
 				helvBold,
 			});
+			while (fontSize > 6 && !drawRichText(null, lineas, opciones(fontSize))) fontSize -= 0.5;
+			drawRichText(cxPage, lineas, opciones(fontSize));
 		}
 
 		const pdfBytes = await pdfDoc.save();

@@ -4,7 +4,7 @@
 import { usePathname } from "next/navigation";
 import Header from "./Header";
 
-const PANELES = ["/medico"];
+const PANELES = ["/medico", "/admin", "/administrador"];
 
 export default function HeaderSiPublico() {
   const pathname = usePathname() || "";

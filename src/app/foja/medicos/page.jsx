@@ -6,6 +6,8 @@ import { ref, onValue, update, remove, query, orderByChild, equalTo } from "fire
 import { useSession } from "@/context/SessionContext";
 import { esDelUsuario } from "@/lib/fojaDueno";
 import Header from "@/components/Header/HeaderSiPublico";
+import AutoTextarea from "@/components/AutoTextarea/AutoTextarea";
+import FechaCirugia from "@/components/FechaCirugia/FechaCirugia";
 import styles from "./medicos.module.css";
 import PlantillasProcedimientoModal from "./PlantillasProcedimientoModal";
 
@@ -833,19 +835,9 @@ function EditModal({ registro, onClose, onSaved }) {
           {/* Fecha y horario */}
           <div className={styles.modalSection}>
             <p className={styles.modalSectionTitle}>Fecha y Horarios</p>
-            <div className={styles.modalGrid3}>
-              <div className={styles.modalField}>
-                <label className={styles.modalLabel}>Día</label>
-                <input name="dia" type="number" min="1" max="31" value={form.dia || ""} onChange={handleChange} className={styles.modalInput} />
-              </div>
-              <div className={styles.modalField}>
-                <label className={styles.modalLabel}>Mes</label>
-                <input name="mes" value={form.mes || ""} onChange={handleChange} className={styles.modalInput} />
-              </div>
-              <div className={styles.modalField}>
-                <label className={styles.modalLabel}>Año</label>
-                <input name="anio" type="number" value={form.anio || ""} onChange={handleChange} className={styles.modalInput} />
-              </div>
+            <div className={styles.modalField}>
+              <label className={styles.modalLabel}>Fecha de la cirugía</label>
+              <FechaCirugia value={{ dia: form.dia, mes: form.mes, anio: form.anio }} onChange={(f) => setForm((prev) => ({ ...prev, ...f }))} inputClassName={styles.modalInput} />
             </div>
             <div className={styles.modalGrid2}>
               <div className={styles.modalField}>
@@ -878,19 +870,19 @@ function EditModal({ registro, onClose, onSaved }) {
             </div>
             <div className={styles.modalField} style={{ gridColumn: "1/-1" }}>
               <label className={styles.modalLabel}>Diagnóstico Preoperatorio</label>
-              <textarea name="preoperatorio" rows="2" value={form.preoperatorio || ""} onChange={handleChange} className={styles.modalTextarea} />
+              <AutoTextarea name="preoperatorio" minRows={2} value={form.preoperatorio || ""} onChange={handleChange} className={styles.modalTextarea} />
             </div>
             <div className={styles.modalField}>
               <label className={styles.modalLabel}>Diagnóstico Posoperatorio</label>
-              <textarea name="posoperatorio" rows="2" value={form.posoperatorio || ""} onChange={handleChange} className={styles.modalTextarea} />
+              <AutoTextarea name="posoperatorio" minRows={2} value={form.posoperatorio || ""} onChange={handleChange} className={styles.modalTextarea} />
             </div>
             <div className={styles.modalField}>
               <label className={styles.modalLabel}>Procedimiento Quirúrgico</label>
-              <textarea name="procedimientoqx" rows="3" value={form.procedimientoqx || ""} onChange={handleChange} className={styles.modalTextarea} />
+              <AutoTextarea name="procedimientoqx" minRows={3} value={form.procedimientoqx || ""} onChange={handleChange} className={styles.modalTextarea} />
             </div>
             <div className={styles.modalField}>
               <label className={styles.modalLabel}>Hallazgos</label>
-              <textarea name="hallazgos" rows="2" value={form.hallazgos || ""} onChange={handleChange} className={styles.modalTextarea} />
+              <AutoTextarea name="hallazgos" minRows={2} value={form.hallazgos || ""} onChange={handleChange} className={styles.modalTextarea} />
             </div>
           </div>
         </div>
@@ -938,7 +930,7 @@ export default function MedicosPage() {
   // ROOT y ADM ven las fojas de todos los médicos; cada médico, solo las suyas.
   const { status, usuario } = useSession();
   const uid = status === "active" ? usuario?.uid : null;
-  const verTodo = Boolean(usuario?.roles?.some((r) => r === "ROOT" || r === "ADM"));
+  const verTodo = Boolean(usuario?.roles?.some((r) => r === "ROOT" || r === "ADM" || r === "ADMINISTRADOR"));
   const nombreUsuario = usuario?.nombre || "";
 
   // Firebase. La base (database.rules.json) solo deja a cada médico leer las fojas y plantillas con

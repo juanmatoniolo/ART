@@ -1320,4 +1320,5 @@
 .expandedValue {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-}
+}.modalTextarea { min-height: 0; }
+.modalInput[type="date"]::-webkit-calendar-picker-indicator { filter: invert(0.7); cursor: pointer; }

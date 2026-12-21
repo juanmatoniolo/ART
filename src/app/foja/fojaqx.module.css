@@ -996,3 +996,9 @@ select.input {
         animation: none;
     }
 }
+/* Duración de la cirugía y avisos de PDF (2026-12-21) */
+.duracion { margin: 10px 0 0; font-size: .9rem; color: var(--text-muted); }
+/* Las descripciones crecen con el texto (AutoTextarea): sin alto mínimo grande ni barra */
+.textarea { min-height: 0; }
+.input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(0.7); cursor: pointer; }
+.lightMode .input[type="date"]::-webkit-calendar-picker-indicator { filter: none; }

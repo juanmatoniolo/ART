@@ -146,7 +146,7 @@ export const AREAS = {
   "/admision": ["MESA_ENTRADA", "RECEPCION"],
   "/enfermeria": ["ENFERMERO"],
   "/uti": ["UTI"],
-  "/foja": ["MEDICO"],
+  "/foja": ["MEDICO", "ADMINISTRADOR"],
   "/medico": ["MEDICO"],
   "/os": ["OS"],
   "/ingresos": ["ADMINISTRADOR", "PAMI", "MESA_ENTRADA", "RECEPCION", "ENFERMERO"],

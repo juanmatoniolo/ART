@@ -13,6 +13,7 @@ const nextConfig = {
     // Formulario único de internación (frente) y su dorso: ver lib/server/formularioInternacion.js
     "/api/ingresos": ["./src/templates/INT-UIT-FOJA.pdf", "./src/templates/DORSO-CX.pdf"],
     "/api/cx": ["./src/templates/INT-UIT-FOJA.pdf", "./src/templates/DORSO-CX.pdf"],
+    "/api/fojaqx/pdf": ["./src/templates/FOJAQX.pdf"],
     // Nomencladores y CIE-10 que lee Consulta IA (lib/server/consultaIA/nomencladores.js)
     "/api/consulta-ia": ["./public/archivos/*.json"],
   },

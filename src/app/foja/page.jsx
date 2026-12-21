@@ -10,14 +10,12 @@ import Link from "next/link";
 import { useAreaAccess, MODO_CARGA_TEXTO } from "@/components/RoleGate/useAreaAccess";
 import { useSession } from "@/context/SessionContext";
 import { creadoPorDe, esDelUsuario } from "@/lib/fojaDueno";
+import AutoTextarea from "@/components/AutoTextarea/AutoTextarea";
+import FechaCirugia from "@/components/FechaCirugia/FechaCirugia";
+import { usePathname } from "next/navigation";
 import styles from "./fojaqx.module.css";
 
 /* ───────────────────────────── Constantes ───────────────────────────── */
-const MESES = [
-    "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
-    "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
-];
-
 const THEME_KEY = "fojaqx_theme";
 
 const INITIAL_FORM = {
@@ -40,6 +38,17 @@ const INITIAL_FORM = {
 };
 
 /* ───────────────────────────── Helpers ───────────────────────────── */
+/** Minutos entre dos horas "HH:MM" (si termina después de medianoche suma un día). */
+const duracionMin = (ini, fin) => {
+    const a = /^(\d{1,2}):(\d{2})$/.exec(ini || "");
+    const b = /^(\d{1,2}):(\d{2})$/.exec(fin || "");
+    if (!a || !b) return null;
+    let m = (Number(b[1]) * 60 + Number(b[2])) - (Number(a[1]) * 60 + Number(a[2]));
+    if (m < 0) m += 24 * 60;
+    return m;
+};
+const duracionTexto = (m) => (m == null ? "" : `${Math.floor(m / 60) ? `${Math.floor(m / 60)} h ` : ""}${m % 60} min`);
+
 const getCirujanoCompleto = (form) => {
     const nombre = (form.cirujano || "").trim();
     const titulo = (form.cirujanoTitulo || "Dr.").trim();
@@ -128,7 +137,8 @@ export default function Foja() {
     const [plantillasTodas, setTemplates] = useState([]);
     // Cada médico guarda quién hizo la foja y ve solo sus plantillas (ROOT y ADM ven todas).
     const { usuario } = useSession();
-    const verTodo = Boolean(usuario?.roles?.some((r) => r === "ROOT" || r === "ADM"));
+    const verTodo = Boolean(usuario?.roles?.some((r) => r === "ROOT" || r === "ADM" || r === "ADMINISTRADOR"));
+    const pathname = usePathname() || "/foja";
     const templates = verTodo
         ? plantillasTodas
         : plantillasTodas.filter((t) => esDelUsuario(t, usuario, t.cirujano || t.templateData?.cirujano));
@@ -217,6 +227,15 @@ export default function Foja() {
         pdfUrlRef.current = null;
     }, []);
 
+    const cambiarCampos = (campos) => {
+        setForm((prev) => ({ ...prev, ...campos }));
+        if (saveStatus === "saved") {
+            setSaveStatus("idle");
+            setSavedKey(null);
+            resetPdfState();
+        }
+    };
+
     const handleChange = (e) => {
         const { name, value } = e.target;
         setForm((prev) => ({ ...prev, [name]: value }));
@@ -278,6 +297,7 @@ export default function Foja() {
             preoperatorio: "Diagnóstico preoperatorio",
             procedimientoqx: "Procedimiento quirúrgico",
         };
+        etiquetas.dia = etiquetas.mes = etiquetas.anio = "Fecha de la cirugía";
 
         for (const field of required) {
             if (!form[field]) {
@@ -519,7 +539,7 @@ export default function Foja() {
                     {!autorizado && (
                         <div className={styles.templateBar} role="note">
                             {MODO_CARGA_TEXTO}{" "}
-                            <Link href="/login?next=/foja" style={{ fontWeight: 700, textDecoration: "underline" }}>
+                            <Link href={`/login?next=${pathname}`} style={{ fontWeight: 700, textDecoration: "underline" }}>
                                 Iniciar sesión
                             </Link>
                         </div>
@@ -688,51 +708,13 @@ export default function Foja() {
 
                         {/* 03 */}
                         <Section num="3" title="Fecha y horario" done={secciones[2].ok}>
-                            <div className={styles.grid3}>
-                                <Field label="Día" required done={!!form.dia}>
-                                    <input
-                                        name="dia"
-                                        type="number"
-                                        inputMode="numeric"
-                                        min="1"
-                                        max="31"
-                                        className={styles.input}
-                                        placeholder="DD"
-                                        value={form.dia}
-                                        onChange={handleChange}
-                                    />
-                                </Field>
-
-                                <Field label="Mes" required done={!!form.mes}>
-                                    <select
-                                        name="mes"
-                                        className={styles.input}
-                                        value={form.mes}
-                                        onChange={handleChange}
-                                    >
-                                        <option value="">—</option>
-                                        {MESES.map((m) => (
-                                            <option key={m} value={m}>
-                                                {m}
-                                            </option>
-                                        ))}
-                                    </select>
-                                </Field>
-
-                                <Field label="Año" required done={!!form.anio}>
-                                    <input
-                                        name="anio"
-                                        type="number"
-                                        inputMode="numeric"
-                                        min="2000"
-                                        max="2100"
-                                        className={styles.input}
-                                        placeholder="AAAA"
-                                        value={form.anio}
-                                        onChange={handleChange}
-                                    />
-                                </Field>
-                            </div>
+                            <Field label="Fecha de la cirugía" required done={!!(form.dia && form.mes && form.anio)}>
+                                <FechaCirugia
+                                    value={{ dia: form.dia, mes: form.mes, anio: form.anio }}
+                                    onChange={(f) => cambiarCampos(f)}
+                                    inputClassName={styles.input}
+                                />
+                            </Field>
 
                             <div className={styles.grid2} style={{ marginTop: 12 }}>
                                 <Field label="Hora inicio" required done={!!form.inichsinicio}>
@@ -754,6 +736,12 @@ export default function Foja() {
                                     />
                                 </Field>
                             </div>
+                            {duracionMin(form.inichsinicio, form.hsfin) != null && (
+                                <p className={styles.duracion}>
+                                    Duración: {duracionTexto(duracionMin(form.inichsinicio, form.hsfin))}
+                                    {form.hsfin < form.inichsinicio && " (terminó después de medianoche)"}
+                                </p>
+                            )}
                         </Section>
 
                         {/* 04 */}
@@ -767,10 +755,10 @@ export default function Foja() {
                                 required
                                 done={!!form.preoperatorio.trim()}
                             >
-                                <textarea
+                                <AutoTextarea
                                     name="preoperatorio"
                                     className={styles.textarea}
-                                    rows={3}
+                                    minRows={3}
                                     placeholder="Diagnóstico previo a la cirugía..."
                                     value={form.preoperatorio}
                                     onChange={handleChange}
@@ -781,10 +769,10 @@ export default function Foja() {
                                 label="2. Diagnóstico posoperatorio"
                                 done={!!form.posoperatorio.trim()}
                             >
-                                <textarea
+                                <AutoTextarea
                                     name="posoperatorio"
                                     className={styles.textarea}
-                                    rows={3}
+                                    minRows={3}
                                     placeholder="Opcional"
                                     value={form.posoperatorio}
                                     onChange={handleChange}
@@ -796,10 +784,10 @@ export default function Foja() {
                                 required
                                 done={!!form.procedimientoqx.trim()}
                             >
-                                <textarea
+                                <AutoTextarea
                                     name="procedimientoqx"
                                     className={styles.textarea}
-                                    rows={5}
+                                    minRows={3}
                                     placeholder="Descripción detallada de la técnica..."
                                     value={form.procedimientoqx}
                                     onChange={handleChange}
@@ -807,10 +795,10 @@ export default function Foja() {
                             </Field>
 
                             <Field label="4. Hallazgos" done={!!form.hallazgos.trim()}>
-                                <textarea
+                                <AutoTextarea
                                     name="hallazgos"
                                     className={styles.textarea}
-                                    rows={4}
+                                    minRows={3}
                                     placeholder="Opcional"
                                     value={form.hallazgos}
                                     onChange={handleChange}
@@ -903,6 +891,16 @@ export default function Foja() {
                                     </button>
                                 </div>
                             </div>
+                        )}
+
+                        {saveStatus === "saved" && pdfStatus === "error" && (
+                            <div className={styles.alertError} role="alert">
+                                La foja quedó guardada pero el PDF no se pudo generar{errorMsg ? `: ${errorMsg}` : "."}{" "}
+                                <button type="button" className={styles.btnLink} onClick={generarPDF}>Reintentar PDF</button>
+                            </div>
+                        )}
+                        {pdfStatus === "loading" && saveStatus === "saved" && (
+                            <p className={styles.duracion} role="status">Generando el PDF…</p>
                         )}
 
                         <div className={styles.bottomSpacer} />

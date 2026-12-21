@@ -54,8 +54,11 @@ export function push(r, valorOriginal) {
   const p = auditar({
     raiz: raizDe(r), accion: "alta", ruta,
     cambios: [{ ruta, valor }], leerAntes: false, ejecutar: () => RTDB.set(nueva, valor),
-  }).then(() => nueva);
-  // Igual que el SDK: la referencia también se puede esperar (ThenableReference)
+  }).then(() => RTDB.child(r, nueva.key));
+  // Igual que el SDK: la referencia también se puede esperar (ThenableReference).
+  // La promesa resuelve con una referencia común (no "nueva"): si resolviera con "nueva", que tiene
+  // este mismo then, la promesa se esperaría a sí misma y "await push(ref, valor)" no terminaba nunca
+  // (pasaba desde el 2026-12-14: botones que quedaban en "Guardando..." aunque el dato se guardara).
   nueva.then = p.then.bind(p);
   nueva.catch = p.catch.bind(p);
   return nueva;
