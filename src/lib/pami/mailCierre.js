@@ -12,9 +12,10 @@ export const RUTA_DESTINATARIOS_CIERRE = "PAMI/config/cierreMaterial/destinatari
 const limpio = (v) => String(v ?? "").trim();
 export const nombrePaciente = (p) => [p?.apellido, p?.nombre].map(limpio).filter(Boolean).join(" ").toUpperCase();
 
-/** CIERRE DE CIRCUITO "BALBUENA ANTONIA NOELIA" DNI "18086374" AFILIADO "150165680101/00" NUM SOL "2863907" */
-export const asuntoCierre = (p, m) =>
-  `CIERRE DE CIRCUITO "${nombrePaciente(p)}" DNI "${limpio(p?.dni)}" AFILIADO "${limpio(p?.afiliado)}" NUM SOL "${limpio(m?.nroSolicitud)}"`;
+const referencia = (p, m) => `${nombrePaciente(p)} DNI ${limpio(p?.dni)} AFILIADO ${limpio(p?.afiliado)} NUM SOL ${limpio(m?.nroSolicitud)}`;
+/** CIERRE DE CIRCUITO BALBUENA ANTONIA NOELIA DNI 18086374 AFILIADO 150165680101/00 NUM SOL 2863907 */
+export const asuntoCierre = (p, m) => `CIERRE DE CIRCUITO ${referencia(p, m)}`;
+export const asuntoDevolucion = (p, m) => `RETIRO DE INSUMOS NO UTILIZADOS ${referencia(p, m)}`;
 
 export const cuerpoCierre = (p, m) => [
   "Estimados:",
@@ -31,6 +32,32 @@ export const cuerpoCierre = (p, m) => [
   "Clínica de la Unión – Chajarí, Entre Ríos",
   "Sector PAMI",
 ].join("\n");
+
+/** Pedido de retiro de insumos no usados. insumos: lista de texto; contacto: persona y teléfono de referencia. */
+export const cuerpoDevolucion = (p, m, { insumos = [], contacto = "" } = {}) => {
+  const lista = insumos.map(limpio).filter(Boolean);
+  return [
+    "Buenos días Estimada, mediante la presente, solicito el retiro de los insumos no utilizados para esta paciente en la cirugía.",
+    "",
+    `Paciente: ${nombrePaciente(p)} - DNI ${limpio(p?.dni)} - Afiliado ${limpio(p?.afiliado)}`,
+    `Número de solicitud: ${limpio(m?.nroSolicitud)}`,
+    "Domicilio completo: ROQUE SAENZ PEÑA 3335 - CLÍNICA DE LA UNIÓN - CHAJARÍ E.R",
+    "Días y horarios de retiro: DE LUNES A VIERNES DE 8 HS A 12 HS",
+    "Sector: ADMINISTRACION",
+    `Persona y número de referencia: ${limpio(contacto)}`,
+    "",
+    ...(lista.length ? lista : [""]).map((x) => `- Insumo a retirar: ${x}`),
+    "",
+    "INSUMOS EN PERFECTO ESTADO SIN USO EN SUS RESPECTIVOS ENVASES",
+    "",
+    "Aguardo confirmación de retiro de insumos.",
+    "",
+    "Clínica de la Unión – Chajarí, Entre Ríos",
+    "Sector PAMI",
+  ].join("\n");
+};
+
+export const RUTA_DESTINATARIOS_DEVOLUCION = "PAMI/config/devolucionMaterial/destinatarios";
 
 /** Datos que faltan para que el mail salga completo. */
 export const faltanCierre = (p, m) => [

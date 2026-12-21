@@ -247,3 +247,17 @@ export const listarTodasLasCirugias = (pacientesDb = []) => {
 	}
 	return out.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
 };
+
+/** Cirugía que no se hizo (se suspendió o se canceló). Queda en la línea de tiempo como "Cancelada". */
+export async function cancelarCirugiaPami(pacienteDni, pamiId, { usuario = "sistema", nota = "" } = {}) {
+	const pacienteKey = String(pacienteDni || "").replace(/\D/g, "");
+	const now = Date.now();
+	const refCx = ref(db, `${PAMI_PATH}/${pacienteKey}/cirugias/${pamiId}`);
+	const snap = await get(refCx);
+	if (!snap.exists()) throw new Error("Cirugía no encontrada");
+	const data = snap.val();
+	const historial = Array.isArray(data.historial) ? [...data.historial] : Object.values(data.historial || {});
+	historial.push({ estado: "cancelada", fecha: now, usuario, nota: nota || "Cirugía cancelada" });
+	await update(refCx, { estado: "cancelada", historial, updatedAt: now, updatedBy: usuario });
+	sincronizarPacienteCoberturaSilencioso("PAMI", pacienteKey);
+}

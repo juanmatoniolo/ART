@@ -79,6 +79,7 @@ export const ESTADO_MATERIAL = {
   parcial: { label: "Llegó una parte", tono: "espera" },
   llegado: { label: "Llegó todo", tono: "ok" },
   rechazado: { label: "Rechazado", tono: "mal" },
+  devuelto: { label: "Devuelto", tono: "neutro" },
 };
 
 /** Entregas recibidas, de la primera a la última. */
@@ -86,6 +87,7 @@ export const llegadasMaterial = (m) => lista(m?.llegadas).sort((a, b) => (a.fech
 
 /** Si llegó manda lo que llegó, aunque nadie haya marcado la autorización. */
 export function estadoMaterial(m = {}) {
+  if (m.devuelto) return "devuelto";
   const l = llegadasMaterial(m);
   if (l.some((x) => x.completo)) return "llegado";
   if (l.length) return "parcial";
@@ -141,7 +143,7 @@ export function ingresosDeOtrasPantallas(p, dni, ingresos) {
 /**
  * Todo lo que pasó con el paciente, de lo más nuevo a lo más viejo, por la fecha REAL del hecho
  * (no por cuándo se cargó). Cada evento: { key, tipo, fecha (ISO), orden, titulo, texto, estado, tono, raw }.
- * Tipos: op, activacion, reclamo, mailCierre, material, matAutorizado, llegada, cirugia, internacion, nota, presupuesto, circuito, oncoplan, alta.
+ * Tipos: op, activacion, reclamo, mailCierre, devolucion, material, matAutorizado, llegada, cirugia, internacion, nota, presupuesto, circuito, oncoplan, alta.
  */
 export function lineaDeTiempo(p, dni, ingresos = {}) {
   const out = [];
@@ -157,6 +159,7 @@ export function lineaDeTiempo(p, dni, ingresos = {}) {
     poner({ key: `mat:${m.id}`, tipo: "material", fecha: fechaMaterial(m), orden: m.createdAt, titulo: `Solicitud de material QX ${nro}`, texto: m.descripcion, detalle: m.medicoSolicitante ? `Solicitó: ${m.medicoSolicitante}` : "", estado: estadoMaterial(m), op: opPor.get(m.opId) || null, raw: m });
     if (m.fechaAutorizacion) poner({ key: `matAut:${m.id}`, tipo: "matAutorizado", fecha: normalizarFecha(m.fechaAutorizacion), orden: Number.MAX_SAFE_INTEGER - 2000, titulo: `Material QX ${nro} autorizado`, raw: m });
     Object.entries(m.mailsCierre || {}).forEach(([id, e]) => poner({ key: `mcie:${m.id}:${id}`, tipo: "mailCierre", fecha: normalizarFecha(e.at), orden: e.at, titulo: `Mail de cierre de circuito · material QX ${nro}`, texto: e.a ? `Enviado a ${e.a}` : "", detalle: e.por, raw: { ...e, id } }));
+    Object.entries(m.devoluciones || {}).forEach(([id, d]) => poner({ key: `mdev:${m.id}:${id}`, tipo: "devolucion", fecha: normalizarFecha(d.at), orden: d.at, titulo: `Devolución de material QX ${nro}${d.cxCancelada ? " (cirugía cancelada)" : ""}`, texto: [d.insumos?.length ? `Insumos: ${d.insumos.join("; ")}` : "", d.a ? `Pedido de retiro a ${d.a}` : ""].filter(Boolean).join(" · "), detalle: d.por, raw: { ...d, id } }));
     llegadasMaterial(m).forEach((l, i) => poner({ key: `lle:${m.id}:${l.id}`, tipo: "llegada", fecha: normalizarFecha(l.fecha), orden: Number.MAX_SAFE_INTEGER - 1000 + i, titulo: l.completo ? `Llegó todo el material QX ${nro}` : `Llegó una parte del material QX ${nro}`, texto: l.que, detalle: l.por ? `Cargó: ${l.por}` : "", materialId: m.id, material: m, raw: l }));
   }
 
@@ -170,7 +173,7 @@ export function lineaDeTiempo(p, dni, ingresos = {}) {
   for (const c of lista(p?.cirugias)) {
     poner({ key: `cx:${c.id}`, tipo: "cirugia", fecha: normalizarFecha(c.fechaCirugia) || normalizarFecha(c.createdAt), orden: c.createdAt, titulo: "Cirugía",
       texto: [...new Set([c.procedimiento, c.diagnostico].map((x) => String(x || "").trim()).filter(Boolean))].join(" · "),
-      detalle: c.grupoMedico?.cirujano ? `Dr. ${c.grupoMedico.cirujano}` : "", estado: c.estado === "realizada" ? "realizada" : "programada", op: opDe(c, "cirugiaId"), ingresosId: c.ingresosId, raw: c });
+      detalle: c.grupoMedico?.cirujano ? `Dr. ${c.grupoMedico.cirujano}` : "", estado: ["realizada", "cancelada"].includes(c.estado) ? c.estado : "programada", op: opDe(c, "cirugiaId"), materiales: materialDe(opDe(c, "cirugiaId")), ingresosId: c.ingresosId, raw: c });
   }
   for (const i of lista(p?.internaciones)) {
     poner({ key: `int:${i.id}`, tipo: "internacion", fecha: normalizarFecha(i.fechaIngreso) || normalizarFecha(i.createdAt), orden: i.createdAt, titulo: `Internación ${i.tipo || "PISO"}`,
@@ -282,4 +285,13 @@ export function textoReclamo(filas, { firma = "Clínica de la Unión S.A. - Chaj
     "Saludos cordiales,",
     firma,
   ].join("\n");
+}
+
+/** Material que se puede devolver: llegó algo y todavía no se devolvió. */
+export const materialDevolvible = (m) => ["parcial", "llegado"].includes(estadoMaterial(m));
+/** Cirugía programada vinculada al material (por la OP), para cancelarla junto con la devolución. */
+export function cirugiaDeMaterial(p, m) {
+  if (!m?.opId) return null;
+  const op = opsDe(p).find((o) => o.id === m.opId);
+  return lista(p?.cirugias).find((c) => (c.opId === m.opId || (op && op.cirugiaId === c.id)) && !["realizada", "cancelada"].includes(c.estado)) || null;
 }

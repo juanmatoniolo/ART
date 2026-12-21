@@ -7,10 +7,14 @@ import { singleFlight } from "@/lib/singleFlight";
 import { fechaTexto } from "@/lib/fechas";
 import FechaInput from "@/components/FechaInput/FechaInput";
 import {
-  diasEntre, diasTexto, estadoMaterial, estadoOP, ESTADO_MATERIAL, ESTADO_OP_VISIBLE, fechaMaterial, hoyISO, llegadasMaterial, materialesDe, opsDe, textoOP,
+  cirugiaDeMaterial, diasEntre, diasTexto, materialDevolvible, estadoMaterial, estadoOP, ESTADO_MATERIAL, ESTADO_OP_VISIBLE, fechaMaterial, hoyISO, llegadasMaterial, materialesDe, opsDe, textoOP,
 } from "@/lib/pami/circuito";
-import { autorizarMaterial, crearMaterial, editarLlegada, editarMaterial, registrarLlegada } from "@/lib/pami/material";
-import { DESTINATARIO_CIERRE, RUTA_DESTINATARIOS_CIERRE, asuntoCierre, cuerpoCierre, faltanCierre, mailsCierre, registrarMailCierre } from "@/lib/pami/mailCierre";
+import { autorizarMaterial, crearMaterial, editarLlegada, editarMaterial, registrarDevolucion, registrarLlegada } from "@/lib/pami/material";
+import {
+  DESTINATARIO_CIERRE, RUTA_DESTINATARIOS_CIERRE, RUTA_DESTINATARIOS_DEVOLUCION, asuntoCierre, asuntoDevolucion, cuerpoCierre, cuerpoDevolucion,
+  faltanCierre, mailsCierre, registrarMailCierre,
+} from "@/lib/pami/mailCierre";
+import { cancelarCirugiaPami } from "@/lib/pami/cirugias";
 import { linkGmail, linkMailto } from "@/lib/pami/reclamo";
 import Dialogo, { Campo, Ventana } from "./Dialogo";
 import Destinatarios, { useDestinatarios } from "./Destinatarios";
@@ -45,7 +49,8 @@ export function BotonesMaterial({ m, abrir }) {
     <>
       {e === "pendiente" && <button type="button" className={`${s.btn} ${s.btnOk}`} onClick={() => abrir({ tipo: "matAutorizar", material: m })}>Marcar autorizado</button>}
       {["pendiente", "autorizado", "parcial"].includes(e) && <button type="button" className={`${s.btn} ${s.btnOk}`} onClick={() => abrir({ tipo: "matLlegada", material: m })}>Registrar llegada</button>}
-      {e !== "rechazado" && <BotonMailCierre m={m} abrir={abrir} />}
+      {materialDevolvible(m) && <BotonDevolver m={m} abrir={abrir} />}
+      {!["rechazado", "devuelto"].includes(e) && <BotonMailCierre m={m} abrir={abrir} />}
     </>
   );
 }
@@ -172,17 +177,42 @@ export function BotonMailCierre({ m, abrir }) {
   );
 }
 
-/** Mail de cierre de circuito a la droguería (por defecto pami@suizoargentina.com). */
-function MailCierreDialogo({ dni, p, material: m, usuario, onCerrar }) {
-  const dest = useDestinatarios(RUTA_DESTINATARIOS_CIERRE, DESTINATARIO_CIERRE);
+/** "↩ Devolver material": pedido de retiro de los insumos no usados (y cancelar la cirugía si no se hizo). */
+export function BotonDevolver({ m, abrir, cancelarCx = false }) {
+  return <button type="button" className={s.btn} onClick={() => abrir({ tipo: "matDevolver", material: m, cancelarCx })}>↩ Devolver material</button>;
+}
+
+const MAILS = {
+  cierre: {
+    titulo: "Mail de cierre de circuito", ruta: RUTA_DESTINATARIOS_CIERRE, asunto: asuntoCierre, flight: "pami-mail-cierre",
+    adjuntar: "Si hay que mandar documentación, adjuntala en el mail que se abre (el navegador no puede adjuntar archivos solo).",
+    registrar: "Registrar mail enviado",
+  },
+  devolucion: {
+    titulo: "Devolver material: pedido de retiro", ruta: RUTA_DESTINATARIOS_DEVOLUCION, asunto: asuntoDevolucion, flight: "pami-devolucion",
+    adjuntar: "Revisá que los insumos estén escritos antes de abrir el mail.",
+    registrar: "Registrar devolución",
+  },
+};
+
+/** Mail a la droguería (por defecto pami@suizoargentina.com): cierre de circuito o devolución de insumos. */
+function MailMaterialDialogo({ clase, dni, p, material: m, usuario, cancelarCx, onCerrar }) {
+  const cfg = MAILS[clase];
+  const devolucion = clase === "devolucion";
+  const dest = useDestinatarios(cfg.ruta, DESTINATARIO_CIERRE);
   const { para } = dest;
   const [abierto, setAbierto] = useState(false);
+  const [insumos, setInsumos] = useState(["", ""]);
+  const [contacto, setContacto] = useState(usuario && usuario !== "sistema" ? usuario : "");
+  const cirugia = devolucion ? cirugiaDeMaterial(p, m) : null;
+  const [cancelar, setCancelar] = useState(!!cancelarCx);
   const paciente = { ...p, dni: p?.dni || dni };
-  const asunto = asuntoCierre(paciente, m);
-  const cuerpo = cuerpoCierre(paciente, m);
+  const asunto = cfg.asunto(paciente, m);
+  const cuerpo = devolucion ? cuerpoDevolucion(paciente, m, { insumos, contacto }) : cuerpoCierre(paciente, m);
   const faltan = faltanCierre(paciente, m);
-  const enviados = mailsCierre(m);
-  const listo = para.length > 0;
+  const enviados = devolucion ? [] : mailsCierre(m);
+  const sinInsumos = devolucion && !insumos.some((x) => x.trim());
+  const listo = para.length > 0 && !sinInsumos;
   const abrirMail = (cliente) => {
     const url = (cliente === "gmail" ? linkGmail : linkMailto)({ para, asunto, cuerpo });
     if (cliente === "gmail") window.open(url, "_blank", "noopener,noreferrer");
@@ -198,30 +228,59 @@ function MailCierreDialogo({ dni, p, material: m, usuario, onCerrar }) {
       notify.error("No se pudo copiar. Seleccioná el texto de la vista previa y copialo a mano.");
     }
   };
-  const confirmar = singleFlight("pami-mail-cierre", async () => {
+  const confirmar = singleFlight(cfg.flight, async () => {
     try {
-      await registrarMailCierre(dni, m, { usuario, destinatarios: para });
-      notify.success("Mail de cierre registrado. Queda en la línea de tiempo.");
+      if (devolucion) {
+        if (sinInsumos) return notify.warning("Escribí qué insumos se devuelven.");
+        const cx = cancelar && cirugia;
+        await registrarDevolucion(dni, m, { insumos, destinatarios: para, cxCancelada: !!cx }, { usuario });
+        if (cx) await cancelarCirugiaPami(dni, cirugia.id, { usuario, nota: `Cancelada; se devolvió el material QX ${m.nroSolicitud || ""}`.trim() });
+        notify.success(cx ? "Devolución registrada y cirugía cancelada." : "Devolución registrada. Queda en la línea de tiempo.");
+      } else {
+        await registrarMailCierre(dni, m, { usuario, destinatarios: para });
+        notify.success("Mail de cierre registrado. Queda en la línea de tiempo.");
+      }
       onCerrar();
     } catch (e) {
-      notify.error("No se pudo registrar el mail: " + e.message);
+      notify.error("No se pudo registrar: " + e.message);
     }
   });
+  const setInsumo = (i, v) => setInsumos((xs) => xs.map((x, j) => (j === i ? v : x)));
   return (
-    <Ventana titulo="Mail de cierre de circuito" ancho onCerrar={onCerrar}
+    <Ventana titulo={cfg.titulo} ancho onCerrar={onCerrar}
       subtitulo={<p className={s.tenue}>Material QX {m.nroSolicitud ? `N° ${m.nroSolicitud}` : "sin número"} · {m.descripcion}</p>}>
       <div className={s.reclamo}>
         {faltan.length > 0 && <p className={`${s.cartel} ${s.espera}`}>Falta {faltan.join(", ")}: completalo en la ficha (o el N° con {"\"Corregir\""} en el material) antes de mandar el mail.</p>}
         {enviados.length > 0 && <p className={`${s.cartel} ${s.info}`}>Ya se registró {enviados.length === 1 ? "un mail de cierre" : `${enviados.length} mails de cierre`}; el último el {fechaTexto(enviados.at(-1).at)} a {enviados.at(-1).a || "-"}.</p>}
         <section className={s.reclamoPaso}>
           <h2 className={s.reclamoTitulo}><span>1</span> Para</h2>
-          <Destinatarios d={dest} ayuda="Los destinatarios quedan guardados para el próximo mail de cierre." />
+          <Destinatarios d={dest} ayuda={`Los destinatarios quedan guardados para el próximo ${devolucion ? "pedido de retiro" : "mail de cierre"}.`} />
         </section>
+        {devolucion && (
+          <section className={s.reclamoPaso}>
+            <h2 className={s.reclamoTitulo}><span>2</span> Qué se devuelve</h2>
+            <p className={s.tenue}>Llegó: {llegadasMaterial(m).map((l) => l.que).filter(Boolean).join("; ") || m.descripcion}</p>
+            {insumos.map((x, i) => (
+              <div key={i} className={s.mailNuevo}>
+                <input className={s.input} value={x} onChange={(e) => setInsumo(i, e.target.value)} placeholder="Insumo a retirar (ej.: 1 arpón de 4.5 mm)" aria-label={`Insumo a retirar ${i + 1}`} data-foco={i === 0 ? "" : undefined} />
+                {insumos.length > 1 && <button type="button" className={s.btn} onClick={() => setInsumos((xs) => xs.filter((_, j) => j !== i))} aria-label={`Quitar insumo ${i + 1}`}>✕</button>}
+              </div>
+            ))}
+            <div><button type="button" className={s.btn} onClick={() => setInsumos((xs) => [...xs, ""])}>+ Otro insumo</button></div>
+            <Campo label="Persona y número de referencia"><input className={s.input} value={contacto} onChange={(e) => setContacto(e.target.value)} placeholder="Ej.: Juan Pérez - 3456 123456" /></Campo>
+            {cirugia && (
+              <label className={s.tilde}>
+                <input type="checkbox" checked={cancelar} onChange={(e) => setCancelar(e.target.checked)} />
+                Cancelar también la cirugía programada{cirugia.fechaCirugia ? ` del ${fechaTexto(cirugia.fechaCirugia)}` : ""}
+              </label>
+            )}
+          </section>
+        )}
         <section className={s.reclamoPaso}>
-          <h2 className={s.reclamoTitulo}><span>2</span> Enviar</h2>
+          <h2 className={s.reclamoTitulo}><span>{devolucion ? 3 : 2}</span> Enviar</h2>
           <p className={s.reclamoAsunto}><b>Asunto:</b> {asunto}</p>
           <pre className={s.reclamoTexto}>{cuerpo}</pre>
-          <p className={s.cartel}>Si hay que mandar documentación, adjuntala en el mail que se abre (el navegador no puede adjuntar archivos solo).</p>
+          <p className={s.cartel}>{cfg.adjuntar}</p>
           <div className={s.reclamoAcciones}>
             <button type="button" className={`${s.btn} ${s.btnPrimario}`} onClick={() => abrirMail("gmail")} disabled={!listo}>Abrir en Gmail</button>
             <button type="button" className={s.btn} onClick={() => abrirMail("pc")} disabled={!listo}>Abrir en el correo de la PC</button>
@@ -229,7 +288,7 @@ function MailCierreDialogo({ dni, p, material: m, usuario, onCerrar }) {
           </div>
           <div className={`${s.reclamoConfirmar} ${abierto ? s.reclamoConfirmarActivo : ""}`}>
             <span>{abierto ? "¿Ya lo enviaste? Registralo para que quede en la línea de tiempo." : "Después de enviarlo, registralo acá."}</span>
-            <button type="button" className={`${s.btn} ${s.btnOk}`} onClick={confirmar}>Registrar mail enviado</button>
+            <button type="button" className={`${s.btn} ${s.btnOk}`} onClick={confirmar} disabled={sinInsumos}>{cfg.registrar}</button>
           </div>
         </section>
       </div>
@@ -237,11 +296,14 @@ function MailCierreDialogo({ dni, p, material: m, usuario, onCerrar }) {
   );
 }
 
-const VENTANAS = { material: PedidoDialogo, matAutorizar: AutorizarDialogo, matLlegada: LlegadaDialogo, matMail: MailCierreDialogo };
+const MailCierreDialogo = (props) => <MailMaterialDialogo clase="cierre" {...props} />;
+const DevolverDialogo = (props) => <MailMaterialDialogo clase="devolucion" {...props} />;
+
+const VENTANAS = { material: PedidoDialogo, matAutorizar: AutorizarDialogo, matLlegada: LlegadaDialogo, matMail: MailCierreDialogo, matDevolver: DevolverDialogo };
 export const esDialogoMaterial = (d) => !!VENTANAS[d?.tipo];
 
 /** Abre la ventana que corresponda a dialogo = { tipo: "material" | "matAutorizar" | "matLlegada", material }. */
 export function MaterialDialogos({ dialogo, ...props }) {
   const V = VENTANAS[dialogo?.tipo];
-  return V ? <V {...props} material={dialogo.material} llegada={dialogo.llegada} /> : null;
+  return V ? <V {...props} material={dialogo.material} llegada={dialogo.llegada} cancelarCx={dialogo.cancelarCx} /> : null;
 }

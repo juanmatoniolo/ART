@@ -59,7 +59,7 @@ function Fila({ p, href, onActivar, onVer, onMaterial }) {
   const pendientes = opsPendientes(p);
   const ops = opsDe(p).length;
   // El que ya llegó se sigue viendo mientras haya una OP sin activar (material en la clínica, cirugía sin autorizar)
-  const materiales = cerrado ? [] : materialesDe(p).filter((m) => estadoMaterial(m) !== "llegado" || pendientes.length > 0);
+  const materiales = cerrado ? [] : materialesDe(p).filter((m) => estadoMaterial(m) !== "devuelto" && (estadoMaterial(m) !== "llegado" || pendientes.length > 0));
   const programadas = lista(p.cirugias).filter((c) => c.estado === "programada");
   const internado = lista(p.internaciones).find((i) => i.estado === "activa");
   return (

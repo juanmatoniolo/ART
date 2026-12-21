@@ -75,3 +75,15 @@ export async function borrarMaterial(dni, id) {
   await remove(ref(db, `${base(dni)}/${id}`));
   sincronizarPacienteCoberturaSilencioso("PAMI", dni);
 }
+
+/** Devolución de insumos no usados: queda en devoluciones/{push} y el material pasa a "Devuelto". */
+export function registrarDevolucion(dni, m, { insumos = [], destinatarios = [], cxCancelada = false }, { usuario = "sistema" } = {}) {
+  const id = push(ref(db, `${base(dni)}/${m.id}/devoluciones`)).key;
+  return escribir(dni, m.id, {
+    [`devoluciones/${id}`]: { at: Date.now(), por: usuario, a: destinatarios.join(", "), insumos: insumos.map(texto).filter(Boolean), cxCancelada: !!cxCancelada },
+    devuelto: true,
+  }, cxCancelada ? "Material devuelto (cirugía cancelada)" : "Material devuelto", usuario);
+}
+
+export const deshacerDevolucion = (dni, m, { usuario = "sistema" } = {}) =>
+  escribir(dni, m.id, { devuelto: null }, "Se deshizo la devolución (sigue en la línea de tiempo)", usuario);

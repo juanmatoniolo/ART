@@ -7,9 +7,9 @@ import { notify } from "@/lib/notify";
 import { fechaTexto } from "@/lib/fechas";
 import { cambiarEstadoOP } from "@/lib/pami/op";
 import { cerrarInternacionPami } from "@/lib/pami/internaciones";
-import { cerrarCirugiaPami } from "@/lib/pami/cirugias";
-import { codigosOP, diasOP, diasTexto, estadoMaterial, estadoOP, ESTADO_MATERIAL, ESTADO_OP_VISIBLE } from "@/lib/pami/circuito";
-import { borrarLlegada, borrarMaterial, materialAPendiente, rechazarMaterial } from "@/lib/pami/material";
+import { cancelarCirugiaPami, cerrarCirugiaPami } from "@/lib/pami/cirugias";
+import { codigosOP, diasOP, diasTexto, materialDevolvible, estadoMaterial, estadoOP, ESTADO_MATERIAL, ESTADO_OP_VISIBLE } from "@/lib/pami/circuito";
+import { borrarLlegada, borrarMaterial, deshacerDevolucion, materialAPendiente, rechazarMaterial } from "@/lib/pami/material";
 import { imprimirIngreso } from "@/lib/pami/imprimir";
 import { formatCurrency } from "@/app/farmacia/utils/farmacia";
 import Copiar from "./Copiar";
@@ -17,8 +17,8 @@ import { FechaCirugiaDialogo } from "./Dialogos";
 import { BotonesMaterial, BotonMailCierre } from "./Material";
 import s from "./circuito.module.css";
 
-const ICONO = { op: "📄", activacion: "✅", reclamo: "📧", mailCierre: "📧", material: "🔩", matAutorizado: "✅", llegada: "📦", cirugia: "🔪", internacion: "🏥", nota: "📝", presupuesto: "🛒", circuito: "🔒", oncoplan: "🎗️", alta: "👤" };
-const ESTADO_ATENCION = { programada: ["Programada", "info"], realizada: ["Realizada", "ok"], activa: ["Internado", "info"], cerrada: ["Con egreso", "neutro"] };
+const ICONO = { op: "📄", activacion: "✅", reclamo: "📧", mailCierre: "📧", devolucion: "↩️", material: "🔩", matAutorizado: "✅", llegada: "📦", cirugia: "🔪", internacion: "🏥", nota: "📝", presupuesto: "🛒", circuito: "🔒", oncoplan: "🎗️", alta: "👤" };
+const ESTADO_ATENCION = { programada: ["Programada", "info"], realizada: ["Realizada", "ok"], cancelada: ["Cancelada", "mal"], activa: ["Internado", "info"], cerrada: ["Con egreso", "neutro"] };
 const NODO = { op: "ops", cirugia: "cirugias", internacion: "internaciones", nota: "notas", material: "materiales" };
 
 export default function Evento({ ev, dni, usuario, ingreso, puedeCargar, abrir, correr }) {
@@ -36,6 +36,13 @@ export default function Evento({ ev, dni, usuario, ingreso, puedeCargar, abrir, 
 
   const imprimir = (cara) => correr(() => imprimirIngreso(ingreso, cara), "", "No se pudo imprimir");
   const realizada = () => confirm("¿Marcar la cirugía como realizada?") && correr(() => cerrarCirugiaPami(dni, ev.raw.id, { usuario }), "Cirugía realizada.");
+  // Si llegó material para esta cirugía, cancelar abre la devolución (con la tilde de cancelar marcada)
+  const devolvible = ev.tipo === "cirugia" && !ev.deAdmision ? (ev.materiales || []).find(materialDevolvible) : null;
+  const cancelarCx = () => {
+    if (devolvible) return abrir({ tipo: "matDevolver", material: devolvible, cancelarCx: true });
+    return confirm("¿Cancelar la cirugía? Queda en la línea de tiempo como cancelada.") && correr(() => cancelarCirugiaPami(dni, ev.raw.id, { usuario }), "Cirugía cancelada.");
+  };
+  const sinDevolver = () => confirm("¿Deshacer la devolución? El material vuelve a figurar como llegado; el pedido de retiro sigue en la línea de tiempo.") && correr(() => deshacerDevolucion(dni, material, { usuario }), "Devolución deshecha.");
   const egreso = () => confirm("¿Registrar el egreso con fecha de hoy?") && correr(() => cerrarInternacionPami(dni, ev.raw.id, { usuario }), "Egreso registrado.");
   const rechazar = () => confirm("¿Marcar la OP como rechazada por PAMI?") && correr(() => cambiarEstadoOP(dni, op.id, "rechazado", { usuario }), "OP rechazada.");
   const volverPendiente = (o = op) => confirm(`¿Volver la OP ${o.nroOP || "sin número"} a pendiente de activación? Se borra la fecha de activación.`)
@@ -123,6 +130,7 @@ export default function Evento({ ev, dni, usuario, ingreso, puedeCargar, abrir, 
             {op && ev.estado === "activada" && <button type="button" className={s.btn} onClick={() => volverPendiente()}>Volver a pendiente</button>}
             {op && <button type="button" className={s.btn} onClick={() => abrir({ tipo: "op", op })}>{op.nroOP ? "Corregir" : "Cargar N°"}</button>}
             {propio && ev.estado === "programada" && <button type="button" className={s.btn} onClick={realizada}>Marcar realizada</button>}
+            {propio && ev.tipo === "cirugia" && ev.estado === "programada" && <button type="button" className={s.btn} onClick={cancelarCx}>{devolvible ? "Cancelar cirugía y devolver material" : "Cancelar cirugía"}</button>}
             {propio && ev.tipo === "cirugia" && <button type="button" className={s.btn} onClick={() => setCambiaFecha(true)}>Cambiar fecha</button>}
             {propio && ev.estado === "activa" && <button type="button" className={s.btn} onClick={egreso}>Dar egreso</button>}
             {atencion && ingreso && (
@@ -137,6 +145,7 @@ export default function Evento({ ev, dni, usuario, ingreso, puedeCargar, abrir, 
                 <div>
                   {material && ["pendiente", "autorizado"].includes(ev.estado) && <button type="button" className={s.btn} onClick={rechazarMat}>Rechazado</button>}
                   {material && ["autorizado", "rechazado"].includes(ev.estado) && <button type="button" className={s.btn} onClick={matPendiente}>Volver a sin autorizar</button>}
+                  {material && ev.estado === "devuelto" && <button type="button" className={s.btn} onClick={sinDevolver}>Deshacer devolución</button>}
                   {op && ev.estado !== "rechazada" && <button type="button" className={s.btn} onClick={rechazar}>Rechazada</button>}
                   {op && ev.estado === "rechazada" && <button type="button" className={s.btn} onClick={() => volverPendiente()}>Volver a pendiente</button>}
                   {historial.length > 0 && (
