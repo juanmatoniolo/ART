@@ -8,9 +8,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { notify } from "@/lib/notify";
 import { useLiveNode } from "@/lib/dbCache";
-import { edadTexto, fechaTexto } from "@/lib/fechas";
-import { estadoDef, puedeGenerarEventos } from "@/lib/pami/pacientes";
-import { circuitoCerrado, diasOP, diasTexto, lineaDeTiempo, opsPendientes } from "@/lib/pami/circuito";
+import { edadTexto } from "@/lib/fechas";
+import { puedeGenerarEventos } from "@/lib/pami/pacientes";
+import { circuitoCerrado, motivoCierre, textoCierre, diasOP, diasTexto, lineaDeTiempo, opsPendientes } from "@/lib/pami/circuito";
 import Copiar from "./Copiar";
 import Evento from "./Evento";
 import { ActivarDialogo } from "./Dialogos";
@@ -55,7 +55,7 @@ export default function PacienteLinea({ dni, href, usuario, onCerrar }) {
   const puedeCargar = puedeGenerarEventos(p);
   const espera = pendientes.length ? diasOP(pendientes[0]) : 0;
   const situacion = cerrado
-    ? `${estadoDef(p.estado).label}${p.estadoCambiado?.fecha ? ` desde el ${fechaTexto(p.estadoCambiado.fecha)}` : ""}`
+    ? `${textoCierre(p)}. Está en el Banco de datos`
     : pendientes.length
       ? `Esperando activación de ${pendientes.length} OP${espera > 0 ? `${pendientes.length > 1 ? ", la más vieja" : ""} hace ${diasTexto(espera)}` : ""}`
       : Object.keys(p.ops || {}).length ? "Sin OP pendientes" : "Todavía no tiene OP";
@@ -66,7 +66,7 @@ export default function PacienteLinea({ dni, href, usuario, onCerrar }) {
         <div className={s.filaCabeza}>
           {p.fechaNacimiento && <span className={s.tenue}>{edadTexto(p.fechaNacimiento)}</span>}
           {p.oncoplan && <span className={`${s.etiqueta} ${s.onco}`}>ONCOPLAN{p.oncoplanEstado === "habilitado" ? "" : " sin habilitar"}</span>}
-          <span className={`${s.etiqueta} ${cerrado ? s.neutro : s.ok}`}>{cerrado ? "Circuito cerrado" : "Activo"}</span>
+          <span className={`${s.etiqueta} ${cerrado ? s.neutro : s.ok}`}>{cerrado ? `Banco de datos · ${motivoCierre(p)}` : "Activo"}</span>
         </div>
       }>
       <p className={pendientes.length && !cerrado ? s.situacionEspera : s.situacion}>{situacion}</p>

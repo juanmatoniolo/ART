@@ -209,3 +209,18 @@ span.btnWaSin { cursor: default; }
 .filaTexto small { display: block; color: var(--muted); font-size: .8rem; }
 .ev_matAutorizado .evIcono, .ev_llegada .evIcono { border-color: var(--verde); }
 .ev_matAutorizado .evCuerpo { padding: .4rem 0; border: 0; background: none; }
+
+/* Cierre del circuito: motivo y Banco de datos */
+.motivos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; margin: 0 0 .9rem; padding: 0; border: 0; min-width: 0; }
+.motivos legend { margin-bottom: .5rem; padding: 0; font-weight: 700; }
+.motivo { display: flex; align-items: flex-start; gap: .55rem; min-width: 0; padding: .7rem .8rem; border: 1px solid var(--border); border-radius: var(--cu-radius-sm); background: var(--surface-2); cursor: pointer; }
+.motivo:has(input:checked) { border-color: var(--verde); background: rgba(79, 158, 116, .14); }
+.motivo input { margin-top: .2rem; flex: none; }
+.motivo span { display: grid; gap: .15rem; min-width: 0; }
+.motivo small { color: var(--muted); font-size: .8rem; line-height: 1.35; }
+.filtrosChicos { margin-top: .4rem; }
+.filtrosChicos button { min-height: 32px; font-size: .82rem; }
+@media (max-width: 640px) {
+  .motivos { grid-template-columns: minmax(0, 1fr); }
+}
+.separado { margin-top: .9rem; }

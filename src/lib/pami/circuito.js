@@ -101,8 +101,25 @@ export const esperaMaterial = (p) => !circuitoCerrado(p) && materialesEnEspera(p
 
 /* ───────────── Circuito ───────────── */
 
-/** Cerrado = "cerrado", "alta" o "fallecido". Sin estado (todos los viejos) = activo. */
-export const circuitoCerrado = (p) => ["cerrado", "alta", "fallecido"].includes(p?.estado);
+/** Motivos de cierre que se ofrecen. "cerrado" (circuito terminado) queda solo para los cierres viejos. */
+export const MOTIVOS_CIERRE = [
+  { id: "alta", label: "Egreso", ayuda: "Terminó el tratamiento o se fue de alta." },
+  { id: "derivado", label: "Derivación", ayuda: "Se derivó a otro prestador o institución." },
+  { id: "fallecido", label: "Óbito", ayuda: "El paciente falleció." },
+];
+const ETIQUETA_CIERRE = { cerrado: "Circuito terminado", ...Object.fromEntries(MOTIVOS_CIERRE.map((m) => [m.id, m.label])) };
+
+/** Cerrado = egreso ("alta"), derivación, óbito ("fallecido") o "cerrado" (viejo). Sin estado (todos los viejos) = activo. */
+export const circuitoCerrado = (p) => Object.hasOwn(ETIQUETA_CIERRE, p?.estado ?? "");
+/** Texto del motivo de cierre ("Egreso", "Derivación", "Óbito"), o "" si está activo. */
+export const motivoCierre = (p) => ETIQUETA_CIERRE[p?.estado] || "";
+/** "Cerrado por egreso el 12/12/2026" */
+export function textoCierre(p) {
+  const m = motivoCierre(p);
+  if (!m) return "";
+  const f = p?.estadoCambiado?.fecha ? ` el ${fechaTexto(p.estadoCambiado.fecha)}` : "";
+  return p.estado === "cerrado" ? `Circuito terminado${f}` : `Cerrado por ${m.toLowerCase()}${f}`;
+}
 
 /** OP que espera activación y la OP más vieja primero; los circuitos cerrados no cuentan. */
 export const esperaActivacion = (p) => !circuitoCerrado(p) && opsPendientes(p).length > 0;

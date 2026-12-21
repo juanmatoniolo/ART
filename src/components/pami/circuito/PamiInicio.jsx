@@ -13,7 +13,7 @@ import { useLiveNode } from "@/lib/dbCache";
 import { useSession } from "@/context/SessionContext";
 import { matchesAllTerms } from "@/app/farmacia/utils/farmacia";
 import { fechaTexto } from "@/lib/fechas";
-import { circuitoCerrado, diasOP, diasTexto, esperaActivacion, esperaMaterial, estadoMaterial, fechaOP, materialesDe, opsDe, opsPendientes, reclamosOP, textoOP } from "@/lib/pami/circuito";
+import { circuitoCerrado, motivoCierre, MOTIVOS_CIERRE, diasOP, diasTexto, esperaActivacion, esperaMaterial, estadoMaterial, fechaOP, materialesDe, opsDe, opsPendientes, reclamosOP, textoOP } from "@/lib/pami/circuito";
 import { descargarPendientes } from "@/lib/pami/excelPendientes";
 import EstadisticasPanel from "@/components/pami/presupuesto/EstadisticasPanel";
 import ClavesPami from "@/components/pami/claves/ClavesPami";
@@ -41,10 +41,11 @@ const FILTROS = [
   ["activos", "Activos", (p) => !circuitoCerrado(p)],
   ["pendientes", "OP pendientes", esperaActivacion],
   ["material", "Material pendiente", esperaMaterial],
-  ["cerrados", "Cerrados", circuitoCerrado],
   ["onco", "ONCOPLAN sin habilitar", oncoPendiente],
-  ["todos", "Todos", () => true],
+  ["cerrados", "Banco de datos", circuitoCerrado],
 ];
+// Dentro del Banco de datos: por motivo de cierre ("cerrado" = circuitos terminados antes de que existieran los motivos)
+const MOTIVOS_BANCO = [["", "Todos"], ...MOTIVOS_CIERRE.map((m) => [m.id, m.label]), ["cerrado", "Sin motivo"]];
 
 function Fila({ p, href, onActivar, onVer, onMaterial }) {
   const cerrado = circuitoCerrado(p);
@@ -58,7 +59,7 @@ function Fila({ p, href, onActivar, onVer, onMaterial }) {
     <li className={s.fila}>
       <div className={s.filaCabeza}>
         <button type="button" className={s.filaNombre} onClick={() => onVer(p.dni)} title="Ver la línea de tiempo">{nombreDe(p)}</button>
-        {cerrado && <span className={`${s.etiqueta} ${s.neutro}`}>Cerrado</span>}
+        {cerrado && <span className={`${s.etiqueta} ${s.neutro}`}>{motivoCierre(p)}{p.estadoCambiado?.fecha ? ` · ${fechaTexto(p.estadoCambiado.fecha)}` : ""}</span>}
         {p.oncoplan && <span className={`${s.etiqueta} ${s.onco}`}>{estadoOnco(p) === "habilitado" ? "ONCOPLAN" : `ONCOPLAN sin habilitar${fechaPedidoOnco(p) ? ` · pedido el ${fechaTexto(fechaPedidoOnco(p))}` : ""}`}</span>}
         {internado && <span className={`${s.etiqueta} ${s.info}`}>Internado desde {fechaTexto(internado.fechaIngreso)}</span>}
         {programadas.map((c, i) => <span key={i} className={`${s.etiqueta} ${s.info}`}>Cirugía {fechaTexto(c.fechaCirugia)}</span>)}
@@ -101,6 +102,7 @@ export default function PamiInicio({ basePath }) {
   const { data: clavesData } = useLiveNode("PAMI/claves");
   const [vista, setVista] = useState("pacientes");
   const [filtro, setFiltro] = useState("activos");
+  const [motivoBanco, setMotivoBanco] = useState("");
   const [q, setQ] = useState("");
   const [activar, setActivar] = useState(null);
   const [material, setMaterial] = useState(null); // { tipo, material, dni }
@@ -124,9 +126,10 @@ export default function PamiInicio({ basePath }) {
       const sinPuntos = /^[\d.\s/-]+$/.test(t) ? t.replace(/\./g, "") : t;
       return pacientes.filter((p) => matchesAllTerms(buscable.get(p.dni), sinPuntos));
     }
-    const r = pacientes.filter(FILTROS.find(([id]) => id === filtro)[2]);
+    const r = pacientes.filter(FILTROS.find(([id]) => id === filtro)[2]).filter((p) => filtro !== "cerrados" || !motivoBanco || p.estado === motivoBanco);
     return filtro === "pendientes" ? r.sort((a, b) => esperaMax(b) - esperaMax(a)) : r.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-  }, [pacientes, buscable, qDiferida, filtro]);
+  }, [pacientes, buscable, qDiferida, filtro, motivoBanco]);
+  const cuentaBanco = useMemo(() => Object.fromEntries(MOTIVOS_BANCO.map(([id]) => [id, pacientes.filter((p) => circuitoCerrado(p) && (!id || p.estado === id)).length])), [pacientes]);
 
   const excel = singleFlight("pami-excel", async () => {
     setDescargando(true);
@@ -182,14 +185,24 @@ export default function PamiInicio({ basePath }) {
       <input type="search" className={`${s.input} ${s.buscador}`} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar por apellido, DNI, afiliado, N° de OP o de material" aria-label="Buscar paciente" />
       <div className={s.filtros} role="group" aria-label="Filtrar pacientes">
         {FILTROS.filter(([id]) => !["onco", "material"].includes(id) || cuenta[id] > 0).map(([id, label]) => (
-          <button key={id} type="button" aria-pressed={!buscando && filtro === id} onClick={() => { setQ(""); setFiltro(id); }}>{label} <b>{cuenta[id]}</b></button>
+          <button key={id} type="button" aria-pressed={!buscando && filtro === id} onClick={() => { setQ(""); setFiltro(id); setMotivoBanco(""); }}>{label} <b>{cuenta[id]}</b></button>
         ))}
       </div>
+      {!buscando && filtro === "cerrados" && (
+        <>
+          <p className={s.tenue}>Pacientes con el circuito cerrado. No aparecen en Activos ni en las OP pendientes; se reabren desde su ficha.</p>
+          <div className={`${s.filtros} ${s.filtrosChicos}`} role="group" aria-label="Motivo de cierre">
+            {MOTIVOS_BANCO.filter(([id]) => id !== "cerrado" || cuentaBanco.cerrado > 0).map(([id, label]) => (
+              <button key={id || "todos"} type="button" aria-pressed={motivoBanco === id} onClick={() => setMotivoBanco(id)}>{label} <b>{cuentaBanco[id]}</b></button>
+            ))}
+          </div>
+        </>
+      )}
 
       {error && <p className={`${s.cartel} ${s.mal}`}>No se pudieron leer los pacientes PAMI.</p>}
       {!loaded && !error && <p className={s.tenue}>Cargando pacientes…</p>}
       {loaded && buscando && <p className={s.tenue} role="status">{visibles.length} {visibles.length === 1 ? "resultado" : "resultados"} entre todos los pacientes</p>}
-      {loaded && !visibles.length && <p className={s.vacio}>{buscando ? "No hay pacientes PAMI con esos datos." : filtro === "pendientes" ? "No hay OP esperando activación." : filtro === "material" ? "No hay material pendiente de llegar." : "No hay pacientes en esta lista."}</p>}
+      {loaded && !visibles.length && <p className={s.vacio}>{buscando ? "No hay pacientes PAMI con esos datos." : filtro === "pendientes" ? "No hay OP esperando activación." : filtro === "material" ? "No hay material pendiente de llegar." : filtro === "cerrados" ? "Todavía no hay pacientes en el Banco de datos." : "No hay pacientes en esta lista."}</p>}
       <ul className={s.filas}>{visibles.map((p) => <Fila key={p.dni} p={p} href={ir(`pacientes/${p.dni}`)} onActivar={setActivar} onVer={setVerDni} onMaterial={setMaterial} />)}</ul>
 
       {material && <MaterialDialogos dialogo={material} dni={material.dni} p={data?.[material.dni]} usuario={nombreUsuario} onCerrar={() => setMaterial(null)} />}

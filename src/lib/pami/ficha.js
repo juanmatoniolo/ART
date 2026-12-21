@@ -2,7 +2,7 @@
 import { db } from "@/lib/firebase";
 import { ref, push, update, get } from "firebase/database";
 import { sincronizarPacienteCoberturaSilencioso } from "@/lib/personas";
-import { circuitoCerrado } from "./circuito";
+import { circuitoCerrado, motivoCierre, MOTIVOS_CIERRE } from "./circuito";
 
 const PATH = "PAMI/pacientes";
 const sincronizar = (key) => sincronizarPacienteCoberturaSilencioso("PAMI", key);
@@ -26,14 +26,12 @@ async function cambiarCircuito(key, estado, registro, usuario) {
   sincronizar(key);
 }
 
-export const MOTIVOS_CIERRE = [
-  { id: "cerrado", label: "Circuito terminado" },
-  { id: "alta", label: "Alta" },
-  { id: "fallecido", label: "Fallecido" },
-];
+export { MOTIVOS_CIERRE };
 
-export const cerrarCircuito = (key, { estado = "cerrado", nota = "" }, usuario = "sistema") =>
-  cambiarCircuito(key, estado, { tipo: "cierre", motivo: MOTIVOS_CIERRE.find((m) => m.id === estado)?.label || "", nota }, usuario);
+export const cerrarCircuito = (key, { estado = "alta", nota = "" }, usuario = "sistema") => {
+  if (!MOTIVOS_CIERRE.some((m) => m.id === estado)) throw new Error("Elegí el motivo del cierre.");
+  return cambiarCircuito(key, estado, { tipo: "cierre", motivo: motivoCierre({ estado }), nota }, usuario);
+};
 
 export const reabrirCircuito = (key, { nota = "" } = {}, usuario = "sistema") =>
   cambiarCircuito(key, "activo", { tipo: "reapertura", nota }, usuario);

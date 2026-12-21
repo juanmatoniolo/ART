@@ -10,9 +10,9 @@ import { useLiveNode } from "@/lib/dbCache";
 import { useSession } from "@/context/SessionContext";
 import { edadTexto, fechaTexto } from "@/lib/fechas";
 import { asegurarPacientePami, dniKey, eliminarPacientePami } from "@/lib/pami";
-import { estadoDef, puedeGenerarEventos } from "@/lib/pami/pacientes";
+import { puedeGenerarEventos } from "@/lib/pami/pacientes";
 import { reabrirCircuito } from "@/lib/pami/ficha";
-import { circuitoCerrado, diasOP, diasTexto, lineaDeTiempo, materialesEnEspera, opsPendientes } from "@/lib/pami/circuito";
+import { circuitoCerrado, motivoCierre, textoCierre, diasOP, diasTexto, lineaDeTiempo, materialesEnEspera, opsPendientes } from "@/lib/pami/circuito";
 import { useHcPorDni } from "@/components/HcBuscador/useHcPorDni";
 import Copiar from "./Copiar";
 import Dialogo from "./Dialogo";
@@ -118,13 +118,13 @@ export default function PamiFicha({ basePath, dni: crudo, accion = "" }) {
   const delMenu = (fn) => (e) => { e.currentTarget.closest("details").open = false; fn(); };
   const espera = pendientes.length ? diasOP(pendientes[0]) : 0;
   const situacion = cerrado
-    ? `${estadoDef(p.estado).label}${p.estadoCambiado?.fecha ? ` desde el ${fechaTexto(p.estadoCambiado.fecha)}` : ""}`
+    ? `${textoCierre(p)}. Está en el Banco de datos`
     : pendientes.length
       ? `Esperando activación de ${pendientes.length} OP${espera > 0 ? `${pendientes.length > 1 ? ", la más vieja" : ""} hace ${diasTexto(espera)}` : ""}`
       : Object.keys(p.ops || {}).length ? "Sin OP pendientes. Si ya terminó, cerrá el circuito" : "Todavía no tiene OP";
 
   const corregirHC = () => correr(() => asegurarPacientePami({ dni, historiaClinica: hc.piso, historiaClinicaPiso: hc.piso, historiaClinicaUti: hc.uti }, { usuario }), "HC corregida en la ficha.");
-  const reabrir = () => confirm("¿Reabrir el circuito? El paciente vuelve a Activos.") && correr(() => reabrirCircuito(dni, {}, usuario), "Circuito reabierto.");
+  const reabrir = () => confirm("¿Reabrir el circuito? El paciente sale del Banco de datos y vuelve a Activos.") && correr(() => reabrirCircuito(dni, {}, usuario), "Circuito reabierto.");
   const eliminar = () => confirm(`¿Eliminar a ${nombre} de PAMI?\nSe borran también sus OP, cirugías, internaciones y notas. Si ya terminó, conviene cerrar el circuito.`)
     && correr(async () => { await eliminarPacientePami(dni); router.push(`${basePath}/pami`); }, "Paciente eliminado.", "No se pudo eliminar");
 
@@ -136,7 +136,7 @@ export default function PamiFicha({ basePath, dni: crudo, accion = "" }) {
           <h1 className={s.titulo}>{nombre}</h1>
           {p.fechaNacimiento && <span className={s.tenue}>{edadTexto(p.fechaNacimiento)}</span>}
           {p.oncoplan && <span className={`${s.etiqueta} ${s.onco}`}>ONCOPLAN{p.oncoplanEstado === "habilitado" ? "" : " sin habilitar"}</span>}
-          <span className={`${s.etiqueta} ${cerrado ? s.neutro : s.ok}`}>{cerrado ? "Circuito cerrado" : "Activo"}</span>
+          <span className={`${s.etiqueta} ${cerrado ? s.neutro : s.ok}`}>{cerrado ? `Banco de datos · ${motivoCierre(p)}` : "Activo"}</span>
         </div>
         <p className={pendientes.length && !cerrado ? s.situacionEspera : s.situacion}>{situacion}</p>
         <div className={s.datos}>

@@ -98,11 +98,11 @@ export function NotaDialogo({ dni, usuario, onCerrar }) {
 }
 
 export function CerrarDialogo({ dni, pendientes, materiales = 0, internado, usuario, onCerrar }) {
-  const [estado, setEstado] = useState("cerrado");
+  const [estado, setEstado] = useState("");
   const [nota, setNota] = useState("");
   const [ocupado, correr] = useGuardar("pami-cerrar", onCerrar);
   return (
-    <Dialogo titulo="Cerrar circuito del paciente" onCerrar={onCerrar} onSubmit={() => correr(() => cerrarCircuito(dni, { estado, nota: nota.trim() }, usuario), "Circuito cerrado.")}
+    <Dialogo titulo="Cerrar circuito del paciente" onCerrar={onCerrar} onSubmit={() => { if (!estado) return notify.warning("Elegí el motivo del cierre."); correr(() => cerrarCircuito(dni, { estado, nota: nota.trim() }, usuario), "Circuito cerrado: el paciente pasó al Banco de datos."); }}
       acciones={<Guardar ocupado={ocupado}>Cerrar circuito</Guardar>}>
       {(pendientes > 0 || materiales > 0 || internado) && (
         <p className={`${s.cartel} ${s.espera}`}>
@@ -111,11 +111,17 @@ export function CerrarDialogo({ dni, pendientes, materiales = 0, internado, usua
           {internado && "Tiene una internación activa: cerrar el circuito no le da el egreso."}
         </p>
       )}
-      <p className={s.texto}>El paciente pasa a Cerrados. No se borra nada y se puede reabrir.</p>
-      <div className={s.grilla}>
-        <Campo label="Motivo"><select className={s.input} data-foco value={estado} onChange={(e) => setEstado(e.target.value)}>{MOTIVOS_CIERRE.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}</select></Campo>
-        <Campo label="Comentario (opcional)"><input className={s.input} value={nota} onChange={(e) => setNota(e.target.value)} /></Campo>
-      </div>
+      <fieldset className={s.motivos}>
+        <legend>¿Por qué se cierra?</legend>
+        {MOTIVOS_CIERRE.map((m, i) => (
+          <label key={m.id} className={s.motivo}>
+            <input type="radio" name="motivo-cierre" value={m.id} checked={estado === m.id} onChange={() => setEstado(m.id)} data-foco={i === 0 ? "" : undefined} />
+            <span><b>{m.label}</b><small>{m.ayuda}</small></span>
+          </label>
+        ))}
+      </fieldset>
+      <Campo label="Comentario (opcional)"><input className={s.input} value={nota} onChange={(e) => setNota(e.target.value)} placeholder={estado === "derivado" ? "Ej.: derivado a Hospital de Concordia" : ""} /></Campo>
+      <p className={`${s.texto} ${s.separado}`}>El paciente sale de Activos y pasa al Banco de datos. No se borra nada: se sigue encontrando con el buscador y se puede reabrir.</p>
     </Dialogo>
   );
 }

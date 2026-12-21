@@ -20,7 +20,7 @@ export const ESTADOS_PACIENTE = [
 	},
 	{
 		id: "alta",
-		label: "Alta",
+		label: "Egreso",
 		color: "#2563eb",
 		bg: "rgba(37,99,235,.14)",
 		icon: "▲",
@@ -33,8 +33,15 @@ export const ESTADOS_PACIENTE = [
 		icon: "■",
 	},
 	{
+		id: "derivado",
+		label: "Derivación",
+		color: "#6b7280",
+		bg: "rgba(107,114,128,.14)",
+		icon: "➜",
+	},
+	{
 		id: "fallecido",
-		label: "Fallecido",
+		label: "Óbito",
 		color: "#6b7280",
 		bg: "rgba(107,114,128,.14)",
 		icon: "✕",
