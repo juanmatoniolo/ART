@@ -1,6 +1,7 @@
 "use client";
-// Mis anotaciones (PAMI): códigos CIE-10 con su código PAMI para una CX o práctica, notas libres y
-// atajos de pedidos de OP y de material (se importan con "⚡ Atajos" al cargar una OP o un material).
+// Mis anotaciones (PAMI): códigos CIE-10 con su código PAMI para una CX o práctica (con material y
+// médico opcionales) y notas libres. Los códigos se importan con "⚡ Atajos" al cargar una OP o un
+// material. Los tipos "op" y "material" (solo del 2026-12-21) se siguen mostrando si existen.
 // Búsqueda por palabras clave en todos los campos (sin tildes; los códigos también sin puntos).
 import { Fragment, useDeferredValue, useMemo, useState } from "react";
 import { useLiveNode } from "@/lib/dbCache";
@@ -80,8 +81,7 @@ function Formulario({ inicial, onGuardar, onCancelar }) {
         <div className={s.seg} role="group" aria-label="Tipo de anotación">
           <button type="button" aria-pressed={f.tipo === "codigo"} onClick={() => setF({ ...f, tipo: "codigo" })}>Código CIE-10 / PAMI</button>
           <button type="button" aria-pressed={f.tipo === "nota"} onClick={() => setF({ ...f, tipo: "nota" })}>Nota libre</button>
-          <button type="button" aria-pressed={f.tipo === "op"} onClick={() => setF({ ...f, tipo: "op" })}>Pedido de OP</button>
-          <button type="button" aria-pressed={f.tipo === "material"} onClick={() => setF({ ...f, tipo: "material" })}>Pedido de material</button>
+
         </div>
       </div>
 
@@ -106,6 +106,9 @@ function Formulario({ inicial, onGuardar, onCancelar }) {
           <label className={s.campo}><span>Código PAMI</span><input className={s.input} value={f.codigoPami} onChange={set("codigoPami")} placeholder="Ej: 10.91.01" /></label>
           <label className={`${s.campo} ${s.ancho2}`}><span>Cirugía o práctica</span><input className={s.input} value={f.practica} onChange={set("practica")} placeholder="Ej: apendicectomía laparoscópica" /></label>
           <label className={`${s.campo} ${s.anchoTodo}`}><span>Observaciones</span><textarea className={s.input} rows={2} value={f.texto} onChange={set("texto")} placeholder="Ej: pedir con OP de internación, lleva anestesista" /></label>
+          <label className={`${s.campo} ${s.anchoTodo}`}><span>Material quirúrgico (opcional)</span><textarea className={s.input} rows={2} value={f.material} onChange={set("material")} placeholder="Ej: 2 arpones de 4.5 mm y endobotton de 15 mm" /></label>
+          <label className={s.campo}><span>Médico solicitante (opcional)</span><input className={s.input} value={f.medico} onChange={set("medico")} /></label>
+          <p className={`${s.tenue} ${s.anchoTodo}`}>Al cargar una OP o un pedido de material, tocás este código en &quot;⚡ Atajos&quot; y se completan el diagnóstico, qué se pide, los códigos PAMI, el material y el médico.</p>
         </div>
       ) : (
         <div className={s.grilla}>
@@ -197,12 +200,10 @@ export default function Anotaciones() {
   return (
     <div className={s.wrap}>
       <div className={s.barra}>
-        <p className={s.ayuda}>Tus ayudamemorias de PAMI: qué CIE-10 va con qué código para cada cirugía, notas libres y atajos de pedidos de OP y de material (al cargar una OP o un material tocás &quot;⚡ Atajos&quot; y se completa solo). Se guardan en tu cuenta.</p>
+        <p className={s.ayuda}>Tus ayudamemorias de PAMI: qué CIE-10 va con qué código para cada cirugía, y notas libres. Al cargar una OP o un material, tocás el código en &quot;⚡ Atajos&quot; y se completa solo. Se guardan en tu cuenta.</p>
         <div className={s.botones}>
           <button type="button" className={`${s.btn} ${s.btnPrimario}`} onClick={() => setEditando({ ...VACIA, tipo: "codigo" })}>+ Código CIE-10 / PAMI</button>
           <button type="button" className={s.btn} onClick={() => setEditando({ ...VACIA, tipo: "nota" })}>+ Nota libre</button>
-          <button type="button" className={s.btn} onClick={() => setEditando({ ...VACIA, tipo: "op" })}>+ Pedido de OP</button>
-          <button type="button" className={s.btn} onClick={() => setEditando({ ...VACIA, tipo: "material" })}>+ Pedido de material</button>
         </div>
       </div>
 
@@ -213,7 +214,7 @@ export default function Anotaciones() {
           placeholder="Buscar por palabra clave, CIE-10, código PAMI o cirugía (ej: rodilla, K35, 109101)" aria-label="Buscar en mis anotaciones" />
         <div className={s.filtros}>
           <div className={s.seg} role="group" aria-label="Filtrar por tipo">
-            {TIPOS.map(([id, label]) => (
+            {TIPOS.filter(([id]) => !["op", "material"].includes(id) || cuenta[id] > 0).map(([id, label]) => (
               <button key={id} type="button" aria-pressed={tipo === id} onClick={() => setTipo(id)}>{label} <b>{cuenta[id]}</b></button>
             ))}
           </div>
@@ -256,6 +257,8 @@ export default function Anotaciones() {
                 </div>
                 {a.diagnostico && <p className={s.principal}><Resaltar texto={a.diagnostico} terms={terms} /></p>}
                 {a.practica && <p className={s.secundario}>Cirugía / práctica: <Resaltar texto={a.practica} terms={terms} /></p>}
+                {a.material && <p className={s.secundario}>Material: <Resaltar texto={a.material} terms={terms} /></p>}
+                {a.medico && <p className={s.secundario}>Médico: {a.medico}</p>}
               </>
             ) : (
               a.titulo && <p className={s.principal}><Resaltar texto={a.titulo} terms={terms} /></p>

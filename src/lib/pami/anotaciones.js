@@ -10,8 +10,39 @@ export const ruta = (uid) => `PAMI/anotaciones/${uid}`;
 
 export const VACIA = { tipo: "codigo", titulo: "", cie10: "", diagnostico: "", codigoPami: "", practica: "", texto: "", etiquetas: "", descripcion: "", medico: "", codigos: [], material: "" };
 export const TIPOS_ANOTACION = ["codigo", "nota", "op", "material"];
-/** Atajos que sirven para cada formulario: OP usa los de OP; material usa los de material y los de OP con material. */
-export const esAtajo = (a, para) => (para === "op" ? a.tipo === "op" : a.tipo === "material" || (a.tipo === "op" && !!String(a.material || "").trim()));
+/**
+ * Anotaciones que sirven de atajo al cargar una OP o un material: las de código CIE-10 / PAMI
+ * (y los tipos "op" / "material" que se hayan guardado el 2026-12-21, antes de unificarlos).
+ */
+export const esAtajo = (a, para) => a.tipo === "codigo" || a.tipo === "op" || (para === "material" && a.tipo === "material");
+
+/** Separa "10.91.01, 34.01.02" en códigos sueltos. */
+const codigosEscritos = (raw) => String(raw || "").split(/[,;\n/]+|\s{2,}|\s+y\s+/).map((x) => x.trim()).filter(Boolean);
+const soloDigitos = (c) => String(c || "").replace(/\D/g, "");
+
+/**
+ * Datos de una anotación para completar el formulario de OP o de material.
+ * nomenclador: items de /archivos/pami-nomenclador.json (para poner la descripción de cada código PAMI).
+ */
+export function datosAtajo(a, nomenclador = []) {
+  if (a.tipo !== "codigo") {
+    return { descripcion: a.descripcion || "", diagnostico: a.diagnostico || "", medico: a.medico || "", codigos: codigosDe(a), material: a.material || "" };
+  }
+  const porCodigo = new Map(nomenclador.map((i) => [soloDigitos(i.codigo), i]));
+  const codigos = codigosEscritos(a.codigoPami).map((c) => {
+    const i = porCodigo.get(soloDigitos(c));
+    return { codigo: i?.codigo || c, descripcion: i?.descripcion || a.practica || "", cantidad: 1 };
+  });
+  const cie = limpio(a.cie10).toUpperCase();
+  const dx = limpio(a.diagnostico);
+  return {
+    descripcion: [a.practica, a.texto].map(limpio).filter(Boolean).join("\n"),
+    diagnostico: cie && dx ? `${cie} - ${dx}` : cie || dx,
+    medico: a.medico || "",
+    codigos,
+    material: a.material || "",
+  };
+}
 /** Lista de códigos guardada (Firebase puede devolver objeto). */
 export const codigosDe = (a) => (Array.isArray(a?.codigos) ? a.codigos : Object.values(a?.codigos || {})).filter((c) => c?.codigo);
 
