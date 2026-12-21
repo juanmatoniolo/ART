@@ -1,5 +1,6 @@
 "use client";
-// Mis anotaciones (PAMI): códigos CIE-10 con su código PAMI para una CX o práctica, y notas libres.
+// Mis anotaciones (PAMI): códigos CIE-10 con su código PAMI para una CX o práctica, notas libres y
+// atajos de pedidos de OP y de material (se importan con "⚡ Atajos" al cargar una OP o un material).
 // Búsqueda por palabras clave en todos los campos (sin tildes; los códigos también sin puntos).
 import { Fragment, useDeferredValue, useMemo, useState } from "react";
 import { useLiveNode } from "@/lib/dbCache";
@@ -9,12 +10,16 @@ import { singleFlight } from "@/lib/singleFlight";
 import { fechaTexto } from "@/lib/fechas";
 import {
   VACIA, ruta, guardarAnotacion, fijarAnotacion, borrarAnotacion,
-  listaEtiquetas, textoBuscable, terminos, coincide, norm,
+  listaEtiquetas, textoBuscable, terminos, coincide, norm, codigosDe,
 } from "@/lib/pami/anotaciones";
 import Copiar from "@/components/pami/circuito/Copiar";
+import CodigosPami from "@/components/pami/circuito/CodigosPami";
+import DiagnosticoInput from "@/components/Cie10/DiagnosticoInput";
 import s from "./anotaciones.module.css";
 
-const TIPOS = [["todas", "Todas"], ["codigo", "Códigos"], ["nota", "Notas"]];
+const TIPOS = [["todas", "Todas"], ["codigo", "Códigos"], ["nota", "Notas"], ["op", "Pedidos de OP"], ["material", "Pedidos de material"]];
+const NOMBRE_TIPO = { codigo: "Código", nota: "Nota", op: "Pedido de OP", material: "Pedido de material" };
+const NUEVO = { codigo: "Nuevo código", nota: "Nueva nota", op: "Nuevo atajo de pedido de OP", material: "Nuevo atajo de pedido de material" };
 
 /** Marca en el texto las palabras buscadas (sin tener en cuenta tildes ni mayúsculas). */
 function Resaltar({ texto, terms }) {
@@ -49,9 +54,13 @@ function Formulario({ inicial, onGuardar, onCancelar }) {
   const [ocupado, setOcupado] = useState(false);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const esCodigo = f.tipo === "codigo";
+  const esPedido = f.tipo === "op" || f.tipo === "material";
 
   const guardar = (e) => {
     e.preventDefault();
+    if (esPedido && !f.titulo.trim()) return notify.warning("Poné un nombre para el atajo (ej.: Artroscopia de rodilla).");
+    if (f.tipo === "op" && !f.descripcion.trim()) return notify.warning("Escribí qué se pide en la OP.");
+    if (f.tipo === "material" && !f.material.trim()) return notify.warning("Escribí qué material se pide.");
     if (esCodigo && !f.cie10.trim() && !f.codigoPami.trim() && !f.diagnostico.trim()) return notify.warning("Cargá al menos el CIE-10, el diagnóstico o el código PAMI.");
     if (!esCodigo && !f.titulo.trim() && !f.texto.trim()) return notify.warning("Escribí un título o la nota.");
     singleFlight("pami-anotacion", async () => {
@@ -67,14 +76,30 @@ function Formulario({ inicial, onGuardar, onCancelar }) {
   return (
     <form className={s.form} onSubmit={guardar}>
       <div className={s.formCabeza}>
-        <strong>{inicial.id ? "Editar anotación" : esCodigo ? "Nuevo código" : "Nueva nota"}</strong>
+        <strong>{inicial.id ? "Editar anotación" : NUEVO[f.tipo]}</strong>
         <div className={s.seg} role="group" aria-label="Tipo de anotación">
-          <button type="button" aria-pressed={esCodigo} onClick={() => setF({ ...f, tipo: "codigo" })}>Código CIE-10 / PAMI</button>
-          <button type="button" aria-pressed={!esCodigo} onClick={() => setF({ ...f, tipo: "nota" })}>Nota libre</button>
+          <button type="button" aria-pressed={f.tipo === "codigo"} onClick={() => setF({ ...f, tipo: "codigo" })}>Código CIE-10 / PAMI</button>
+          <button type="button" aria-pressed={f.tipo === "nota"} onClick={() => setF({ ...f, tipo: "nota" })}>Nota libre</button>
+          <button type="button" aria-pressed={f.tipo === "op"} onClick={() => setF({ ...f, tipo: "op" })}>Pedido de OP</button>
+          <button type="button" aria-pressed={f.tipo === "material"} onClick={() => setF({ ...f, tipo: "material" })}>Pedido de material</button>
         </div>
       </div>
 
-      {esCodigo ? (
+      {esPedido ? (
+        <div className={s.grilla}>
+          <p className={`${s.tenue} ${s.anchoTodo}`}>Queda como atajo: al cargar {f.tipo === "op" ? "una OP" : "un pedido de material"} tocás &quot;⚡ Atajos&quot; y se completa solo.</p>
+          <label className={`${s.campo} ${s.anchoTodo}`}><span>Nombre del atajo *</span><input className={s.input} value={f.titulo} onChange={set("titulo")} placeholder="Ej: Artroscopia de rodilla con LCA" autoFocus /></label>
+          {f.tipo === "op" && (
+            <>
+              <label className={`${s.campo} ${s.anchoTodo}`}><span>¿Qué se pide en la OP? *</span><textarea className={s.input} rows={3} value={f.descripcion} onChange={set("descripcion")} placeholder="Ej: artroscopia de rodilla y 1 día de internación" /></label>
+              <div className={`${s.campo} ${s.anchoTodo}`}><span>Diagnóstico</span><DiagnosticoInput className={s.input} value={f.diagnostico} onChange={(diagnostico) => setF({ ...f, diagnostico })} /></div>
+              <div className={s.anchoTodo}><CodigosPami codigos={codigosDe(f)} onChange={(codigos) => setF({ ...f, codigos })} /></div>
+            </>
+          )}
+          <label className={`${s.campo} ${s.anchoTodo}`}><span>{f.tipo === "op" ? "Material quirúrgico que se pide con la OP (opcional)" : "¿Qué material se pide? *"}</span><textarea className={s.input} rows={2} value={f.material} onChange={set("material")} placeholder="Ej: 2 arpones de 4.5 mm y endobotton de 15 mm" /></label>
+          <label className={s.campo}><span>Médico solicitante (opcional)</span><input className={s.input} value={f.medico} onChange={set("medico")} /></label>
+        </div>
+      ) : esCodigo ? (
         <div className={s.grilla}>
           <label className={s.campo}><span>CIE-10</span><input className={s.input} value={f.cie10} onChange={set("cie10")} placeholder="Ej: K35.8" autoFocus /></label>
           <label className={`${s.campo} ${s.ancho2}`}><span>Diagnóstico</span><input className={s.input} value={f.diagnostico} onChange={set("diagnostico")} placeholder="Ej: apendicitis aguda" /></label>
@@ -124,12 +149,12 @@ export default function Anotaciones() {
   }, [todas]);
 
   const visibles = useMemo(() => todas
-    .filter((a) => tipo === "todas" || a.tipo === tipo)
+    .filter((a) => tipo === "todas" || (tipo === "nota" ? !["codigo", "op", "material"].includes(a.tipo) : a.tipo === tipo))
     .filter((a) => !terms.length || coincide(a.buscable, terms))
     .sort((a, b) => (b.fijada ? 1 : 0) - (a.fijada ? 1 : 0) || (b.updatedAt || 0) - (a.updatedAt || 0)),
   [todas, tipo, terms]);
 
-  const cuenta = { todas: todas.length, codigo: todas.filter((a) => a.tipo === "codigo").length, nota: todas.filter((a) => a.tipo !== "codigo").length };
+  const cuenta = Object.fromEntries(TIPOS.map(([id]) => [id, id === "todas" ? todas.length : todas.filter((a) => (id === "nota" ? !["codigo", "op", "material"].includes(a.tipo) : a.tipo === id)).length]));
 
   const guardar = async (f) => {
     try {
@@ -155,7 +180,7 @@ export default function Anotaciones() {
     try {
       const XLSX = await import("xlsx");
       const filas = visibles.map((a) => ({
-        Tipo: a.tipo === "codigo" ? "Código" : "Nota", "CIE-10": a.cie10, Diagnóstico: a.diagnostico, "Código PAMI": a.codigoPami,
+        Tipo: NOMBRE_TIPO[a.tipo] || "Nota", "CIE-10": a.cie10, "Qué se pide": a.descripcion, Códigos: codigosDe(a).map((c) => `${c.codigo} x${c.cantidad || 1}`).join(", "), Material: a.material, Médico: a.medico, Diagnóstico: a.diagnostico, "Código PAMI": a.codigoPami,
         "Cirugía o práctica": a.practica, Título: a.titulo, "Nota / observaciones": a.texto, "Palabras clave": a.etiquetas,
         Actualizada: fechaTexto(a.updatedAt),
       }));
@@ -172,10 +197,12 @@ export default function Anotaciones() {
   return (
     <div className={s.wrap}>
       <div className={s.barra}>
-        <p className={s.ayuda}>Tus ayudamemorias de PAMI: qué CIE-10 va con qué código para cada cirugía, y notas libres. Se guardan en tu cuenta.</p>
+        <p className={s.ayuda}>Tus ayudamemorias de PAMI: qué CIE-10 va con qué código para cada cirugía, notas libres y atajos de pedidos de OP y de material (al cargar una OP o un material tocás &quot;⚡ Atajos&quot; y se completa solo). Se guardan en tu cuenta.</p>
         <div className={s.botones}>
           <button type="button" className={`${s.btn} ${s.btnPrimario}`} onClick={() => setEditando({ ...VACIA, tipo: "codigo" })}>+ Código CIE-10 / PAMI</button>
           <button type="button" className={s.btn} onClick={() => setEditando({ ...VACIA, tipo: "nota" })}>+ Nota libre</button>
+          <button type="button" className={s.btn} onClick={() => setEditando({ ...VACIA, tipo: "op" })}>+ Pedido de OP</button>
+          <button type="button" className={s.btn} onClick={() => setEditando({ ...VACIA, tipo: "material" })}>+ Pedido de material</button>
         </div>
       </div>
 
@@ -211,7 +238,16 @@ export default function Anotaciones() {
       <ul className={s.lista}>
         {visibles.map((a) => (
           <li key={a.id} className={`${s.tarjeta} ${a.fijada ? s.fijada : ""}`}>
-            {a.tipo === "codigo" ? (
+            {a.tipo === "op" || a.tipo === "material" ? (
+              <>
+                <p className={s.principal}><Resaltar texto={a.titulo} terms={terms} /></p>
+                {a.descripcion && <p className={s.secundario}>Se pide: <Resaltar texto={a.descripcion} terms={terms} /></p>}
+                {a.diagnostico && <p className={s.secundario}>Diagnóstico: <Resaltar texto={a.diagnostico} terms={terms} /></p>}
+                {codigosDe(a).length > 0 && <p className={s.secundario}>Códigos: {codigosDe(a).map((c) => `${c.codigo}${Number(c.cantidad) > 1 ? ` x${c.cantidad}` : ""}`).join(", ")}</p>}
+                {a.material && <p className={s.secundario}>Material: <Resaltar texto={a.material} terms={terms} /></p>}
+                {a.medico && <p className={s.secundario}>Médico: {a.medico}</p>}
+              </>
+            ) : a.tipo === "codigo" ? (
               <>
                 <div className={s.codigos}>
                   <Copiar etiqueta="CIE-10" valor={a.cie10} vacio="sin cargar" />
@@ -227,7 +263,7 @@ export default function Anotaciones() {
             {a.texto && <p className={s.texto}><Resaltar texto={a.texto} terms={terms} /></p>}
             <div className={s.pie}>
               <div className={s.etiquetasTarjeta}>
-                <span className={a.tipo === "codigo" ? s.tipoCodigo : s.tipoNota}>{a.tipo === "codigo" ? "Código" : "Nota"}</span>
+                <span className={a.tipo === "nota" ? s.tipoNota : s.tipoCodigo}>{NOMBRE_TIPO[a.tipo] || "Nota"}</span>
                 {listaEtiquetas(a.etiquetas).map((t) => (
                   <button key={t} type="button" className={s.etiqueta} onClick={() => tocarEtiqueta(t)}>#<Resaltar texto={t} terms={terms} /></button>
                 ))}

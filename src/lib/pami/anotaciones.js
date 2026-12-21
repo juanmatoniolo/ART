@@ -1,12 +1,19 @@
 // Anotaciones propias de cada usuario en PAMI (ayudamemorias): códigos CIE-10 con su código
-// PAMI para una cirugía o práctica, y notas libres. Nodo PAMI/anotaciones/{uid}/{id}.
+// PAMI para una cirugía o práctica, notas libres y atajos de pedidos (tipo "op": qué se pide en una OP,
+// diagnóstico, médico, códigos y material; tipo "material": pedido de material) que se importan al
+// cargar una OP o un material. Nodo PAMI/anotaciones/{uid}/{id}.
 // Las ve cada uno en su cuenta (filtro de pantalla: las reglas dejan leer PAMI a todo el rol PAMI).
 import { db } from "@/lib/firebase";
 import { push, ref, remove, update } from "firebase/database";
 
 export const ruta = (uid) => `PAMI/anotaciones/${uid}`;
 
-export const VACIA = { tipo: "codigo", titulo: "", cie10: "", diagnostico: "", codigoPami: "", practica: "", texto: "", etiquetas: "" };
+export const VACIA = { tipo: "codigo", titulo: "", cie10: "", diagnostico: "", codigoPami: "", practica: "", texto: "", etiquetas: "", descripcion: "", medico: "", codigos: [], material: "" };
+export const TIPOS_ANOTACION = ["codigo", "nota", "op", "material"];
+/** Atajos que sirven para cada formulario: OP usa los de OP; material usa los de material y los de OP con material. */
+export const esAtajo = (a, para) => (para === "op" ? a.tipo === "op" : a.tipo === "material" || (a.tipo === "op" && !!String(a.material || "").trim()));
+/** Lista de códigos guardada (Firebase puede devolver objeto). */
+export const codigosDe = (a) => (Array.isArray(a?.codigos) ? a.codigos : Object.values(a?.codigos || {})).filter((c) => c?.codigo);
 
 const limpio = (v) => String(v ?? "").trim();
 
@@ -25,7 +32,7 @@ export async function guardarAnotacion(uid, datos, id = null) {
   if (!uid) throw new Error("Sin sesión");
   const now = Date.now();
   const reg = {
-    tipo: datos.tipo === "nota" ? "nota" : "codigo",
+    tipo: TIPOS_ANOTACION.includes(datos.tipo) ? datos.tipo : "codigo",
     titulo: limpio(datos.titulo),
     cie10: limpio(datos.cie10).toUpperCase(),
     diagnostico: limpio(datos.diagnostico),
@@ -33,6 +40,10 @@ export async function guardarAnotacion(uid, datos, id = null) {
     practica: limpio(datos.practica),
     texto: limpio(datos.texto),
     etiquetas: listaEtiquetas(datos.etiquetas).join(", "),
+    descripcion: limpio(datos.descripcion),
+    medico: limpio(datos.medico),
+    codigos: codigosDe(datos).map((c) => ({ codigo: limpio(c.codigo), descripcion: limpio(c.descripcion), cantidad: Number(c.cantidad) || 1 })),
+    material: limpio(datos.material),
     updatedAt: now,
   };
   if (id) return update(ref(db, `${ruta(uid)}/${id}`), reg);
@@ -52,8 +63,9 @@ export const norm = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u0
 const compacto = (t) => norm(t).replace(/[\s.\-/]/g, "");
 
 export function textoBuscable(a) {
-  const campos = [a.titulo, a.cie10, a.diagnostico, a.codigoPami, a.practica, a.texto, a.etiquetas].join(" ");
-  return `${norm(campos)} ${compacto(a.cie10)} ${compacto(a.codigoPami)}`;
+  const cods = codigosDe(a);
+  const campos = [a.titulo, a.cie10, a.diagnostico, a.codigoPami, a.practica, a.texto, a.etiquetas, a.descripcion, a.medico, a.material, ...cods.map((c) => `${c.codigo} ${c.descripcion}`)].join(" ");
+  return `${norm(campos)} ${compacto(a.cie10)} ${compacto(a.codigoPami)} ${cods.map((c) => compacto(c.codigo)).join(" ")}`;
 }
 
 /** Palabras de la búsqueda (se exigen todas, en cualquier campo y en cualquier orden). */

@@ -10,45 +10,11 @@ import { crearOP, editarOP, cambiarEstadoOP } from "@/lib/pami/op";
 import { crearMaterial } from "@/lib/pami/material";
 import { vincularOP } from "@/lib/pami/ficha";
 import { codigosOP, fechaOP, hoyISO } from "@/lib/pami/circuito";
+import { codigosDe } from "@/lib/pami/anotaciones";
 import Dialogo, { Campo } from "./Dialogo";
+import CodigosPami from "./CodigosPami";
+import Atajos from "./Atajos";
 import s from "./circuito.module.css";
-
-const sinTildes = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-
-function Codigos({ codigos, onChange }) {
-  const [items, setItems] = useState(null);
-  const [q, setQ] = useState("");
-  const cargar = (e) => {
-    if (!e.currentTarget.open || items) return;
-    fetch("/archivos/pami-nomenclador.json").then((r) => r.json()).then((j) => setItems(j.items || [])).catch(() => notify.error("No se pudo leer el nomenclador de PAMI."));
-  };
-  const t = sinTildes(q).trim();
-  const soloCod = t.replace(/[.\s]/g, "");
-  const palabras = t.split(/\s+/);
-  const hallados = t.length < 2 ? [] : (items || []).filter((i) =>
-    String(i.codigo).replace(/\./g, "").startsWith(soloCod) || palabras.every((p) => sinTildes(i.descripcion).includes(p))).slice(0, 10);
-  const agregar = (i) => {
-    if (!codigos.some((c) => c.codigo === i.codigo)) onChange([...codigos, { codigo: i.codigo, descripcion: i.descripcion, cantidad: 1 }]);
-    setQ("");
-  };
-  return (
-    <details className={`${s.plegable} ${s.ancho}`} onToggle={cargar}>
-      <summary>Códigos del nomenclador PAMI {codigos.length > 0 && <b>({codigos.length})</b>} <small>opcional</small></summary>
-      <input className={s.input} value={q} onChange={(e) => setQ(e.target.value)} placeholder={items ? "Código o palabras de la descripción" : "Cargando nomenclador…"} aria-label="Buscar código del nomenclador"
-        onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (hallados[0]) agregar(hallados[0]); } }} />
-      {hallados.length > 0 && <ul className={s.sugerencias}>{hallados.map((i, n) => <li key={`${i.codigo}-${n}`}><button type="button" onClick={() => agregar(i)}><b>{i.codigo}</b> {i.descripcion}</button></li>)}</ul>}
-      <ul className={s.codigos}>
-        {codigos.map((c) => (
-          <li key={c.codigo}>
-            <span><b>{c.codigo}</b> {c.descripcion}</span>
-            <input className={s.input} inputMode="numeric" aria-label={`Cantidad de ${c.codigo}`} value={c.cantidad ?? 1} onChange={(e) => onChange(codigos.map((x) => (x === c ? { ...x, cantidad: e.target.value.replace(/\D/g, "") } : x)))} />
-            <button type="button" className={s.btn} aria-label={`Quitar ${c.codigo}`} onClick={() => onChange(codigos.filter((x) => x !== c))}>✕</button>
-          </li>
-        ))}
-      </ul>
-    </details>
-  );
-}
 
 /** op: la que se corrige (sin op = nueva). vinculables: [{ key, titulo, texto, fecha }]. vinculo: evento ya elegido. */
 export default function OpDialogo({ dni, paciente, op, vinculables = [], vinculo = "", usuario, onCerrar }) {
@@ -61,6 +27,16 @@ export default function OpDialogo({ dni, paciente, op, vinculables = [], vinculo
   const [f, setF] = useState(inicial);
   const [guardando, setGuardando] = useState(false);
   const set = (cambio) => setF((x) => ({ ...x, ...cambio }));
+  // Atajo: completa lo que trae (lo vacío del atajo no borra lo ya escrito)
+  const usarAtajo = (a) => setF((x) => ({
+    ...x,
+    descripcion: a.descripcion || x.descripcion,
+    diagnostico: a.diagnostico || x.diagnostico,
+    medico: a.medico || x.medico,
+    codigos: codigosDe(a).length ? codigosDe(a).map((c) => ({ ...c })) : x.codigos,
+    ...(a.material ? { conMaterial: true, material: a.material } : {}),
+  }));
+  const actual = () => ({ descripcion: f.descripcion, diagnostico: f.diagnostico, medico: f.medico, codigos: f.codigos, material: f.conMaterial ? f.material : "" });
 
   const guardar = singleFlight("pami-op", async () => {
     if (!f.fecha) return notify.warning("Completá la fecha en que se generó la OP.");
@@ -98,6 +74,7 @@ export default function OpDialogo({ dni, paciente, op, vinculables = [], vinculo
     <Dialogo titulo={op ? "Corregir OP" : "Nueva OP"} onCerrar={onCerrar} onSubmit={guardar} sucio={f !== inicial}
       acciones={<button type="submit" className={`${s.btn} ${s.btnPrimario}`} disabled={guardando}>{guardando ? "Guardando…" : "Guardar OP"}</button>}>
       <div className={s.grilla}>
+        {!op && <Atajos para="op" onUsar={usarAtajo} actual={actual} />}
         <Campo label="¿Qué se pidió en esta OP? *" ancho><textarea className={s.input} rows={3} data-foco value={f.descripcion} onChange={(e) => set({ descripcion: e.target.value })} placeholder="Ej: prótesis de cadera y 3 días de internación" /></Campo>
         <Campo label="Día en que se generó *" grupo><FechaInput mostrarEdad={false} inputClassName={s.input} value={f.fecha} onChange={(fecha) => set({ fecha })} aria-label="Día en que se generó la OP" /></Campo>
         <Campo label="N° de OP (si ya lo tenés)"><input className={s.input} value={f.nroOP} onChange={(e) => set({ nroOP: e.target.value })} autoComplete="off" /></Campo>
@@ -111,7 +88,7 @@ export default function OpDialogo({ dni, paciente, op, vinculables = [], vinculo
             </select>
           </Campo>
         )}
-        <Codigos codigos={f.codigos} onChange={(codigos) => set({ codigos })} />
+        <CodigosPami codigos={f.codigos} onChange={(codigos) => set({ codigos })} />
         {!op && (
           <div className={s.ancho}>
             <label className={s.tilde}><input type="checkbox" checked={f.conMaterial} onChange={(e) => set({ conMaterial: e.target.checked })} /> También se pidió material quirúrgico (va con otro número)</label>

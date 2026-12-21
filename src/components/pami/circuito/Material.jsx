@@ -18,6 +18,7 @@ import { cancelarCirugiaPami } from "@/lib/pami/cirugias";
 import { linkGmail, linkMailto } from "@/lib/pami/reclamo";
 import Dialogo, { Campo, Ventana } from "./Dialogo";
 import Destinatarios, { useDestinatarios } from "./Destinatarios";
+import Atajos from "./Atajos";
 import { Guardar, useGuardar } from "./Dialogos";
 import s from "./circuito.module.css";
 
@@ -88,6 +89,7 @@ function PedidoDialogo({ dni, p, material: m, usuario, onCerrar }) {
   const set = (c) => setF((x) => ({ ...x, ...c }));
   const [ocupado, correr] = useGuardar("pami-material", onCerrar);
   const ops = opsDe(p);
+  const usarAtajo = (a) => set({ descripcion: a.material || a.descripcion || f.descripcion, medicoSolicitante: a.medico || f.medicoSolicitante });
   const guardar = () => {
     if (!f.descripcion.trim()) return notify.warning("Escribí qué material se pidió.");
     if (!f.fechaSolicitud || f.fechaSolicitud > hoyISO()) return notify.warning("Revisá la fecha del pedido.");
@@ -98,6 +100,7 @@ function PedidoDialogo({ dni, p, material: m, usuario, onCerrar }) {
   return (
     <Dialogo titulo={m ? "Corregir solicitud de material" : "Nueva solicitud de material QX"} onCerrar={onCerrar} onSubmit={guardar} sucio={f !== inicial} acciones={<Guardar ocupado={ocupado} />}>
       <div className={s.grilla}>
+        {!m && <Atajos para="material" onUsar={usarAtajo} actual={() => ({ material: f.descripcion, medico: f.medicoSolicitante })} />}
         <Campo label="¿Qué material se pidió? *" ancho><textarea className={s.input} rows={3} data-foco value={f.descripcion} onChange={(e) => set({ descripcion: e.target.value })} placeholder="Ej: prótesis total de cadera cementada" /></Campo>
         <Campo label="Día en que se pidió *" grupo><FechaInput mostrarEdad={false} inputClassName={s.input} value={f.fechaSolicitud} onChange={(fechaSolicitud) => set({ fechaSolicitud })} aria-label="Día en que se pidió el material" /></Campo>
         <Campo label="N° de solicitud (si ya lo tenés)"><input className={s.input} value={f.nroSolicitud} onChange={(e) => set({ nroSolicitud: e.target.value })} autoComplete="off" /></Campo>

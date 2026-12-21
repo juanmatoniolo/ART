@@ -224,3 +224,13 @@ span.btnWaSin { cursor: default; }
   .motivos { grid-template-columns: minmax(0, 1fr); }
 }
 .separado { margin-top: .9rem; }
+
+/* Atajos de pedidos (desde Mis anotaciones) */
+.atajos { display: grid; gap: .5rem; padding: .7rem .8rem; border: 1px dashed var(--azul); border-radius: var(--cu-radius-sm); background: rgba(125, 180, 245, .06); min-width: 0; }
+.atajosCabeza { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem .6rem; }
+.atajosLista { display: flex; flex-wrap: wrap; gap: .4rem; }
+.atajosLista button { min-height: 34px; padding: .3rem .8rem; border: 1px solid var(--border); border-radius: 999px; background: var(--surface-2); color: var(--text); font: inherit; font-size: .86rem; font-weight: 600; cursor: pointer; overflow-wrap: anywhere; text-align: left; }
+.atajosLista button:hover { border-color: var(--azul); }
+.atajosLista button[aria-pressed="true"] { border-color: var(--verde); background: rgba(79, 158, 116, .18); }
+.atajosGuardar summary { cursor: pointer; font-size: .85rem; color: var(--muted); }
+.atajosGuardar[open] summary { margin-bottom: .45rem; }
