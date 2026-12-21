@@ -63,6 +63,7 @@ const HABITACIONES = (editaCroquis) => ({
   que: "Croquis de camas de piso y UTI con su estado: libre, ocupada, reservada, en limpieza o bloqueada.",
   pasos: [
     "Tocá una cama para ver el paciente, cambiar el estado o dejar una nota.",
+    "Debajo de los colores: buscá un paciente por nombre, DNI o HC, elegí Todas, Piso o UTI, y filtrá por cobertura (PAMI, Obra social, ART, Particular). Con una búsqueda o una cobertura elegida se ven solo esas camas; \"Ver todas las camas\" vuelve al croquis completo.",
     "Cama libre -> \"Ingresar paciente\": buscá en el buscador general (por nombre, DNI o N° de HC) o por cobertura, o cargalo a mano. Al cargar a mano, el nombre muestra los pacientes ya cargados con su DNI y HC.",
     "La HC se asigna sola: si el paciente ya tiene, se usa esa; si no, se crea una nueva al guardar.",
     "Completá el recuadro \"Datos del paciente (los pide la CX)\": sexo, nacimiento, teléfono, domicilio y familiar.",
@@ -95,6 +96,7 @@ const CAMAS_MEDICO = {
   que: "Croquis de camas de piso y UTI con el paciente internado en cada una. Solo para ver: no se ocupan, trasladan ni editan desde acá.",
   pasos: [
     "Tocá una cama ocupada para ver el paciente, su cobertura, la HC, el médico y el diagnóstico.",
+    "Debajo de los colores: buscá un paciente por nombre, DNI o HC, elegí Todas, Piso o UTI, y filtrá por cobertura (PAMI, Obra social, ART, Particular). Con una búsqueda o una cobertura elegida se ven solo esas camas; \"Ver todas las camas\" vuelve al croquis completo.",
     "🦠 con muesca violeta: el paciente está en aislamiento, extremá los cuidados.",
     "Si algo está mal cargado, avisá a Admisión o a Enfermería.",
   ],

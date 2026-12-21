@@ -546,3 +546,18 @@
 .stats { grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); }
 .resumenCasilla small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .resumenCasilla span { white-space: nowrap; }
+
+/* Buscador y filtros del croquis (debajo de la leyenda) */
+.filtros { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.buscaCama {
+  flex: 1 1 260px; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 7px 12px;
+  border: 1px solid var(--cu-slate-700); border-radius: 10px; background: var(--cu-slate-900); color: var(--cu-slate-400);
+}
+.buscaCama:focus-within { border-color: var(--cu-brand-400); }
+.buscaCama input { flex: 1; min-width: 0; width: 100%; border: 0; outline: 0; background: transparent; color: var(--cu-slate-50); font: inherit; font-size: 0.9rem; }
+.filtroAviso { margin: 0; font-size: 0.82rem; color: var(--cu-slate-300); }
+.filtroAviso .linkBtn { border: 0; background: none; padding: 0; color: var(--cu-brand-300); font: inherit; font-weight: 700; cursor: pointer; text-decoration: underline; }
+@media (max-width: 640px) {
+  .filtros .seg { width: 100%; }
+  .buscaCama input { font-size: 16px; }
+}

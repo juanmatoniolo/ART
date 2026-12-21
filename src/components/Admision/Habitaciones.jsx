@@ -19,12 +19,12 @@
 // quien solo ve el croquis no necesite leer los nodos de pacientes.
 import { useEffect, useMemo, useState } from "react";
 import { ref, push, update } from "firebase/database";
-import { ChevronDown, ChevronUp, X, BedSingle, Wind, Minimize2, Maximize2, LayoutGrid, ArrowLeftRight, BarChart3, Pencil, Check, UserPlus } from "lucide-react";
+import { ChevronDown, ChevronUp, X, BedSingle, Wind, Minimize2, Maximize2, LayoutGrid, ArrowLeftRight, BarChart3, Pencil, Check, UserPlus, Search } from "lucide-react";
 import { db } from "@/lib/firebase";
 import { useLiveNode } from "@/lib/dbCache";
 import { useSession } from "@/context/SessionContext";
 import { canUse } from "@/lib/roles";
-import { puedeVerPaciente } from "@/lib/coberturaRol";
+import { puedeVerPaciente, coberturasPermitidas } from "@/lib/coberturaRol";
 import { notify } from "@/lib/notify";
 import { singleFlight } from "@/lib/singleFlight";
 import { cerrarIngreso, moverIngreso, siglaCobertura, pacienteMov, movimientoCambios, asignarHC } from "@/lib/ingresoUnico";
@@ -164,6 +164,30 @@ function cambiosDistribucion() {
 }
 
 /** Copia de un paciente sin datos personales (para roles que no ven su cobertura). */
+// Filtro por cobertura del croquis: sigla de la cama (siglaCobertura) -> texto
+const COBERTURAS = [
+  { id: "PAMI", label: "PAMI", sigla: "PAMI" },
+  { id: "OS", label: "Obra social", sigla: "OS" },
+  { id: "ART", label: "ART", sigla: "ART" },
+  { id: "PRIVADO", label: "Particular", sigla: "P" },
+];
+const sinTildes = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+/** ¿El paciente de la cama coincide con la búsqueda (nombre, DNI o HC) y la cobertura elegida? */
+function coincideCama(c, texto, cobertura) {
+  const p = c.paciente;
+  if (!p || p.oculto || !p.nombre) return false;
+  if (cobertura && siglaCobertura(p) !== cobertura) return false;
+  const q = sinTildes(texto).trim();
+  if (!q) return true;
+  const digitos = q.replace(/\D/g, "");
+  if (digitos && /^[\d.\s-]+$/.test(q)) {
+    return [p.dni, p.documento, p.hc].some((v) => String(v || "").replace(/\D/g, "").includes(digitos));
+  }
+  const nombre = sinTildes(p.nombre);
+  return q.split(/\s+/).every((w) => nombre.includes(w));
+}
+
 function ocultarPaciente(p) {
   return { oculto: true, nombre: "", desde: p.desde || null, ingresoDesde: p.ingresoDesde || null, tipoIngreso: p.tipoIngreso || null };
 }
@@ -182,6 +206,8 @@ export default function Habitaciones() {
 
   const { data, loaded, error } = useLiveNode(ROOT);
   const [filtro, setFiltro] = useState("TODOS");
+  const [busca, setBusca] = useState("");
+  const [filtroCob, setFiltroCob] = useState(""); // sigla de cobertura o ""
   const [editando, setEditando] = useState(false);
   const [camaAbierta, setCamaAbierta] = useState(null);
   const [nuevoSector, setNuevoSector] = useState({ nombre: "", tipo: "PISO" });
@@ -351,7 +377,18 @@ export default function Habitaciones() {
   if (error) return <div className={s.wrap}><div className={s.card}>No se pudo leer el croquis: {String(error.message || error)}</div></div>;
   if (!loaded) return <div className={s.wrap}><div className={s.empty}>Cargando habitaciones...</div></div>;
 
-  const visibles = sectores.filter((x) => filtro === "TODOS" || x.tipo === filtro);
+  // Buscar paciente o filtrar por cobertura: solo quedan las camas que coinciden
+  const filtrando = !editando && (busca.trim() !== "" || filtroCob !== "");
+  const camasDe = (habId) => {
+    const cs = camasPor[habId] || [];
+    return filtrando ? cs.filter((c) => coincideCama(c, busca, filtroCob)) : cs;
+  };
+  const coincidencias = filtrando ? camas.filter((c) => coincideCama(c, busca, filtroCob) && (filtro === "TODOS" || tipoCama(c) === filtro)).length : 0;
+  const coberturasRol = coberturasPermitidas(roles);
+  const opcionesCob = COBERTURAS.filter((x) => coberturasRol.includes(x.id));
+  const visibles = sectores
+    .filter((x) => filtro === "TODOS" || x.tipo === filtro)
+    .filter((x) => !filtrando || (habsPor[x.id] || []).some((h) => camasDe(h.id).length > 0));
   const cama = camaAbierta ? camas.find((c) => c.id === camaAbierta) : null;
   const habDe = (c) => lista(data?.habs).find((h) => h.id === c?.habId);
   // Camas a las que se puede trasladar (libres o reservadas)
@@ -390,15 +427,6 @@ export default function Habitaciones() {
             <button type="button" aria-pressed={vista === "estadisticas"} onClick={() => { setVista("estadisticas"); setEditando(false); }}><BarChart3 size={15} aria-hidden /> Estadísticas</button>
           )}
         </div>
-        {vista === "croquis" && (
-          <div className={`${s.seg} ${s.segSutil}`} role="group" aria-label="Tipo de cama">
-            {["TODOS", "PISO", "UTI"].map((f) => (
-              <button key={f} type="button" aria-pressed={filtro === f} onClick={() => setFiltro(f)}>
-                {f === "TODOS" ? "Todas" : f === "PISO" ? "Piso" : "UTI"}
-              </button>
-            ))}
-          </div>
-        )}
         <div className={s.toolbarAcciones}>
           {puedeEditar && vista === "croquis" && (
             <button type="button" className={`${s.btn} ${editando ? s.btnActive : ""}`} aria-pressed={editando} onClick={() => setEditando((v) => !v)}>
@@ -443,6 +471,36 @@ export default function Habitaciones() {
         <span className={s.legendItem}><MarcaGermen /> {GERMENES}</span>
       </div>
 
+      <div className={s.filtros} role="search">
+        <label className={s.buscaCama}>
+          <Search size={15} aria-hidden />
+          <input type="search" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar paciente por nombre, DNI o HC" aria-label="Buscar paciente en las camas" autoComplete="off" />
+        </label>
+        <div className={`${s.seg} ${s.segSutil}`} role="group" aria-label="Tipo de cama">
+          {["TODOS", "PISO", "UTI"].map((f) => (
+            <button key={f} type="button" aria-pressed={filtro === f} onClick={() => setFiltro(f)}>
+              {f === "TODOS" ? "Todas" : f === "PISO" ? "Piso" : "UTI"}
+            </button>
+          ))}
+        </div>
+        {opcionesCob.length > 1 && (
+          <div className={`${s.seg} ${s.segSutil}`} role="group" aria-label="Cobertura">
+            <button type="button" aria-pressed={filtroCob === ""} onClick={() => setFiltroCob("")}>Todas las coberturas</button>
+            {opcionesCob.map((x) => (
+              <button key={x.id} type="button" aria-pressed={filtroCob === x.sigla} onClick={() => setFiltroCob(filtroCob === x.sigla ? "" : x.sigla)}>
+                <span className={s.cobTag} data-cob={x.sigla}>{x.sigla}</span> {x.label}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      {filtrando && (
+        <p className={s.filtroAviso} aria-live="polite">
+          {coincidencias === 0 ? "Ningún paciente internado coincide." : `${coincidencias} ${coincidencias === 1 ? "paciente coincide" : "pacientes coinciden"}. Se muestran solo sus camas.`}{" "}
+          <button type="button" className={s.linkBtn} onClick={() => { setBusca(""); setFiltroCob(""); }}>Ver todas las camas</button>
+        </p>
+      )}
+
       {editando && (
         <div className={`${s.card} ${s.grid}`}>
           <label className={s.field}>
@@ -465,7 +523,7 @@ export default function Habitaciones() {
         </div>
       )}
 
-      {visibles.length === 0 && (
+      {visibles.length === 0 && !filtrando && (
         <div className={`${s.card} ${s.empty}`}>
           {sectores.length === 0
             ? puedeEditar
@@ -481,7 +539,7 @@ export default function Habitaciones() {
       )}
 
       {visibles.map((sec) => {
-        const hs = habsPor[sec.id] || [];
+        const hs = (habsPor[sec.id] || []).filter((h) => !filtrando || camasDe(h.id).length > 0);
         const cs = hs.flatMap((h) => camasPor[h.id] || []);
         const libres = cs.filter((c) => (c.estado || "libre") === "libre").length;
         return (
@@ -505,7 +563,7 @@ export default function Habitaciones() {
                 </div>
               )}
               {hs.length === 0 && <div className={s.muted}>Sin habitaciones.</div>}
-              {sec.tipo !== "UTI" && hs.length > 0 && !editando && (
+              {sec.tipo !== "UTI" && hs.length > 0 && !editando && !filtrando && (
                 <div className={s.row}>
                   {hs.every((h) => minimizadas.has(h.id)) ? (
                     <button type="button" className={`${s.btn} ${s.btnSm}`} onClick={() => minimizarSector(hs, false)}><Maximize2 size={13} aria-hidden /> Expandir todas</button>
@@ -516,9 +574,9 @@ export default function Habitaciones() {
               )}
               <div className={sec.tipo === "UTI" ? s.rooms : s.roomsPiso}>
                 {hs.map((h) => {
-                  const camasH = camasPor[h.id] || [];
+                  const camasH = camasDe(h.id);
                   const germenesH = camasH.filter(conGermenes).length;
-                  const min = sec.tipo !== "UTI" && !editando && minimizadas.has(h.id);
+                  const min = sec.tipo !== "UTI" && !editando && !filtrando && minimizadas.has(h.id);
                   return (
                   <div key={h.id} className={`${s.room} ${min ? s.roomMin : ""} ${germenesH ? s.roomGermen : ""}`} style={{ "--n": Math.max(1, camasH.length) }}>
                     <div className={s.roomHead}>
@@ -526,7 +584,7 @@ export default function Habitaciones() {
                         {h.nombre}
                         {h.oxigeno && <span className={s.o2} title="Con oxígeno">O₂</span>}
                         {germenesH > 0 && <> <MarcaGermen texto={GERMENES} /></>}
-                        <span className={s.muted}> · {camasH.length === 1 ? "individual" : `${camasH.length} camas`}</span>
+                        <span className={s.muted}> · {(camasPor[h.id] || []).length === 1 ? "individual" : `${(camasPor[h.id] || []).length} camas`}</span>
                       </span>
                       {sec.tipo !== "UTI" && !editando && (
                         <button type="button" className={s.btnIcon} aria-expanded={!min} aria-label={min ? `Expandir ${h.nombre}` : `Minimizar ${h.nombre}`} onClick={() => alternarMin(h.id)}>
