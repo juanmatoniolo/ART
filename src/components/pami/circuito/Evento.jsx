@@ -67,6 +67,7 @@ export default function Evento({ ev, dni, usuario, ingreso, puedeCargar, abrir, 
           <h3>{op?.nroOP ? <Copiar etiqueta="OP" valor={op.nroOP} /> : material?.nroSolicitud ? <Copiar etiqueta="Material QX" valor={material.nroSolicitud} /> : ev.titulo}</h3>
           {etiqueta && <span className={`${s.etiqueta} ${s[etiqueta[1]]}`}>{etiqueta[0]}{dias > 0 && ` · hace ${diasTexto(dias)}`}</span>}
           {ev.deAdmision && <span className={s.tenue}>cargado en Internaciones</span>}
+          {sePuedeBorrar && <button type="button" className={`${s.btn} ${s.btnPeligro} ${s.evBorrar}`} onClick={borrar} title="Borrar este registro cargado por error">Eliminar</button>}
         </div>
         {ev.texto && <p className={s.evTexto}>{ev.texto}</p>}
         {op?.descripcion && op.diagnostico && <p className={s.tenue}>Diagnóstico: {op.diagnostico}</p>}
@@ -113,7 +114,7 @@ export default function Evento({ ev, dni, usuario, ingreso, puedeCargar, abrir, 
           </div>
         )}
 
-        {(propio || (atencion && ingreso) || sePuedeBorrar) && (
+        {(propio || (atencion && ingreso)) && (
           <div className={s.evAcciones}>
             {material && <BotonesMaterial m={material} abrir={abrir} />}
             {material && <button type="button" className={s.btn} onClick={() => abrir({ tipo: "material", material })}>{material.nroSolicitud ? "Corregir" : "Cargar N° / corregir"}</button>}
@@ -129,7 +130,6 @@ export default function Evento({ ev, dni, usuario, ingreso, puedeCargar, abrir, 
                 <button type="button" className={s.btn} onClick={() => imprimir("dorso")}>Imprimir dorso</button>
               </>
             )}
-            {sePuedeBorrar && <button type="button" className={`${s.btn} ${s.btnPeligro}`} onClick={borrar} title="Borrar este registro cargado por error">Eliminar</button>}
             {propio && (material || op || historial.length > 0) && (
               <details className={s.evMas}>
                 <summary>Más</summary>

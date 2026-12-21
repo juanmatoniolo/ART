@@ -110,6 +110,7 @@ textarea.input { resize: vertical; }
 .evIcono { position: relative; display: grid; place-items: center; width: 36px; height: 36px; border: 2px solid var(--border); border-radius: 50%; background: var(--surface); font-size: 1rem; }
 .evCuerpo { display: grid; gap: .45rem; min-width: 0; padding: .7rem .85rem; border: 1px solid var(--border); border-radius: var(--cu-radius-md); background: var(--surface); }
 .evCabeza h3 { margin: 0; font-size: 1rem; font-weight: 700; }
+.evBorrar { margin-left: auto; min-height: 30px; padding: .3rem .7rem; font-size: .8rem; }
 .evTexto { margin: 0; line-height: 1.45; overflow-wrap: anywhere; white-space: pre-line; }
 .evCodigos, .evHistorial { display: grid; gap: .2rem; color: var(--muted); font-size: .82rem; overflow-wrap: anywhere; }
 .sinOp { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; color: var(--ambar); font-size: .88rem; font-weight: 600; }
