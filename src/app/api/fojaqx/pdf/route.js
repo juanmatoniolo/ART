@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import fs from "fs/promises";
 import path from "path";
 import { PDFDocument, StandardFonts } from "pdf-lib";
+import { textoPdf } from "@/lib/server/textoPdf";
 
 export const runtime = "nodejs";
 
@@ -169,7 +170,7 @@ async function fillFormFields(form, fields) {
 		try {
 			const field = form.getTextField(name);
 			if (!field) throw new Error(`Field ${name} not found`);
-			field.setText(value || "");
+			field.setText(textoPdf(value, { multilinea: false }));
 			field.setFontSize(11);
 		} catch (err) {
 			missing.push(name);
@@ -217,7 +218,7 @@ async function postHandler(req) {
 
 		// 2) Capturar la posición del campo `cx` y quitarlo del formulario,
 		//    porque la descripción la dibujamos a mano (con etiquetas en negrita).
-		const cxText = buildCx(payload);
+		const cxText = textoPdf(buildCx(payload));
 		let cxRect = null;
 		let cxPage = null;
 		try {

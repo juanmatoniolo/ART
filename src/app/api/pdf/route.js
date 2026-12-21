@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import fs from "fs/promises";
 import path from "path";
 import { PDFDocument } from "pdf-lib";
+import { textoPdf } from "@/lib/server/textoPdf";
 
 export const runtime = "nodejs";
 
@@ -252,7 +253,7 @@ function fillFormFields(form, fields) {
 
 		try {
 			const tf = form.getTextField(name);
-			tf.setText(value == null ? "" : String(value).toUpperCase());
+			tf.setText(textoPdf(value == null ? "" : String(value).toUpperCase(), { multilinea: tf.isMultiline() }));
 			ok = true;
 		} catch {}
 

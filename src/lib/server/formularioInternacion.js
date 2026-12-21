@@ -11,6 +11,7 @@ import fs from "fs/promises";
 import path from "path";
 import { PDFDocument, PDFName, PDFBool, StandardFonts, rgb, degrees } from "pdf-lib";
 import { DORSO_DE_HOJA } from "@/lib/formularioPaginas";
+import { textoPdf } from "@/lib/server/textoPdf";
 
 const PLANTILLA_FRENTE = "INT-UIT-FOJA.pdf";
 const PLANTILLA_DORSO = "DORSO-CX.pdf";
@@ -26,7 +27,10 @@ export function completarCampos(form, fields) {
   const faltan = [];
   for (const [name, value] of Object.entries(fields || {})) {
     const intentos = [
-      () => form.getTextField(name).setText(value == null ? "" : String(value)),
+      () => {
+        const tf = form.getTextField(name);
+        tf.setText(textoPdf(value, { multilinea: tf.isMultiline() }));
+      },
       () => (value === true ? form.getCheckBox(name).check() : form.getCheckBox(name).uncheck()),
       () => {
         const rg = form.getRadioGroup(name);
