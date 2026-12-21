@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { db } from "@/lib/firebase";
 import { ref, remove } from "firebase/database";
+import { notify } from "@/lib/notify";
 import { fechaTexto } from "@/lib/fechas";
 import { cambiarEstadoOP } from "@/lib/pami/op";
 import { cerrarInternacionPami } from "@/lib/pami/internaciones";
@@ -42,8 +43,20 @@ export default function Evento({ ev, dni, usuario, ingreso, puedeCargar, abrir, 
   const rechazarMat = () => confirm("¿Marcar el pedido de material como rechazado por PAMI?") && correr(() => rechazarMaterial(dni, material, { usuario }), "Material rechazado.");
   const matPendiente = () => confirm("¿Volver el pedido de material a sin autorizar?") && correr(() => materialAPendiente(dni, material, { usuario }), "El material quedó sin autorizar.");
   const quitarLlegada = () => confirm("¿Borrar esta llegada de material? Usalo solo si se cargó por error.") && correr(() => borrarLlegada(dni, ev.materialId, ev.raw.id, { usuario }), "Llegada borrada.");
-  const borrar = () => confirm(`¿Eliminar "${ev.titulo}" de la línea de tiempo? No se puede deshacer.`)
-    && correr(() => material ? borrarMaterial(dni, material.id) : remove(ref(db, `PAMI/pacientes/${dni}/${NODO[ev.tipo]}/${ev.raw.id}`)), "Registro eliminado.", "No se pudo eliminar");
+  const borrar = () => {
+    if (ev.deAdmision) {
+      // Lo cargado en Internaciones vive en ingresos-pacientes: borrarlo lo quita de todos lados
+      if (ev.tipo === "internacion" && ev.estado === "activa") {
+        notify.warning("Ese paciente figura internado. Primero dale el egreso en Habitaciones y después eliminá la internación.");
+        return;
+      }
+      return confirm(`¿Eliminar "${ev.titulo}" del ${fechaTexto(ev.fecha) || "sin fecha"}?\nSe borra también de Internaciones (no queda guardado en ningún lado). No se puede deshacer.`)
+        && correr(() => remove(ref(db, `ingresos-pacientes/${ev.raw.id}`)), "Registro eliminado.", "No se pudo eliminar");
+    }
+    return confirm(`¿Eliminar "${ev.titulo}" de la línea de tiempo? No se puede deshacer.`)
+      && correr(() => material ? borrarMaterial(dni, material.id) : remove(ref(db, `PAMI/pacientes/${dni}/${NODO[ev.tipo]}/${ev.raw.id}`)), "Registro eliminado.", "No se pudo eliminar");
+  };
+  const sePuedeBorrar = propio || (ev.deAdmision && atencion);
 
   return (
     <li className={`${s.evento} ${s[`ev_${ev.tipo}`] || ""} ${pendiente || ev.estado === "pendiente" ? s.ev_espera : ""}`}>
@@ -100,7 +113,7 @@ export default function Evento({ ev, dni, usuario, ingreso, puedeCargar, abrir, 
           </div>
         )}
 
-        {(propio || (atencion && ingreso)) && (
+        {(propio || (atencion && ingreso) || sePuedeBorrar) && (
           <div className={s.evAcciones}>
             {material && <BotonesMaterial m={material} abrir={abrir} />}
             {material && <button type="button" className={s.btn} onClick={() => abrir({ tipo: "material", material })}>{material.nroSolicitud ? "Corregir" : "Cargar N° / corregir"}</button>}
@@ -116,7 +129,8 @@ export default function Evento({ ev, dni, usuario, ingreso, puedeCargar, abrir, 
                 <button type="button" className={s.btn} onClick={() => imprimir("dorso")}>Imprimir dorso</button>
               </>
             )}
-            {propio && (
+            {sePuedeBorrar && <button type="button" className={`${s.btn} ${s.btnPeligro}`} onClick={borrar} title="Borrar este registro cargado por error">Eliminar</button>}
+            {propio && (material || op || historial.length > 0) && (
               <details className={s.evMas}>
                 <summary>Más</summary>
                 <div>
@@ -124,7 +138,6 @@ export default function Evento({ ev, dni, usuario, ingreso, puedeCargar, abrir, 
                   {material && ["autorizado", "rechazado"].includes(ev.estado) && <button type="button" className={s.btn} onClick={matPendiente}>Volver a sin autorizar</button>}
                   {op && ev.estado !== "rechazada" && <button type="button" className={s.btn} onClick={rechazar}>Rechazada</button>}
                   {op && ev.estado === "rechazada" && <button type="button" className={s.btn} onClick={() => volverPendiente()}>Volver a pendiente</button>}
-                  <button type="button" className={`${s.btn} ${s.btnPeligro}`} onClick={borrar}>Eliminar</button>
                   {historial.length > 0 && (
                     <ul className={s.evHistorial}>
                       {historial.map((h, i) => <li key={i}>{fechaTexto(Number(h?.fecha))} · {h?.nota || h?.estado}{h?.usuario && ` · ${h.usuario}`}</li>)}
