@@ -4,13 +4,14 @@
 // (PAMI/pacientes + personas). Después se imprime el formulario único con las hojas de CX
 // (carpeta de internación quirúrgica, con habitación si ya se sabe). Desde acá también se puede
 // cargar la internación PAMI del paciente o ir a Internaciones (PISO / UTI / CX).
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { notify } from "@/lib/notify";
 import { singleFlight } from "@/lib/singleFlight";
 import { useLiveNode } from "@/lib/dbCache";
 import { dniKey, asegurarPacientePami } from "@/lib/pami";
 import { guardarCirugiaPami } from "@/lib/pami/cirugias";
+import { datosPacientePorDni } from "@/lib/pami/datosPorDni";
 import { estadoOP, ESTADO_OP_VISIBLE, textoOP } from "@/lib/pami/circuito";
 import { registroDesdePersona } from "@/lib/personas";
 import { normalizarFecha, partesFecha } from "@/lib/fechas";
@@ -33,6 +34,13 @@ const VACIO = {
   famNombre: "", famParentezco: "", famTelefono: "",
   // Vacía a propósito: el día de la cirugía no es el del ingreso ni el de hoy
   fechaCirugia: "", oncoplan: false,
+};
+
+// Datos del paciente que se buscan en todo el sistema por DNI (nombre visible para el aviso).
+const CAMPOS_EXTRA = {
+  afiliado: "N° de afiliado", fechaNacimiento: "fecha de nacimiento", sexo: "sexo", telefono: "teléfono",
+  domicilio: "domicilio", localidad: "localidad", provincia: "provincia",
+  famNombre: "familiar", famParentezco: "parentesco", famTelefono: "teléfono del familiar",
 };
 
 /** Datos de la cirugía que se conservan al cambiar de paciente */
@@ -85,6 +93,32 @@ export default function CirugiaPami({ basePath = "/admin", dniInicial = "", opId
   const hcUti = useHcPorDni(form.dni, "UTI");
   // La HC de UTI solo se muestra si ya existe o si escribieron un número (en CX la HC es la de piso)
   const hcUtiLookup = hcUti.hcLookup && (hcUti.hcLookup.match || String(form.hcUti || "").trim()) ? hcUti.hcLookup : null;
+
+  // Con el DNI, se buscan en todo el sistema (padrón, internaciones, cirugías, ART, OS, privados) los
+  // datos que falten y se completan solos. Nunca pisa lo que ya está escrito.
+  const dniBuscar = dniKey(form.dni);
+  const [completado, setCompletado] = useState(null); // { dni, datos, fuentes }
+  useEffect(() => {
+    if (dniBuscar.length < 7) return undefined;
+    let vigente = true;
+    const t = setTimeout(async () => {
+      const { datos, fuentes } = await datosPacientePorDni(dniBuscar);
+      if (!vigente) return;
+      setForm((f) => {
+        if (dniKey(f.dni) !== dniBuscar) return f;
+        const cambios = Object.fromEntries(
+          Object.keys(CAMPOS_EXTRA).filter((k) => datos[k] && !String(f[k] || "").trim()).map((k) => [k, datos[k]]),
+        );
+        return Object.keys(cambios).length ? { ...f, ...cambios } : f;
+      });
+      setCompletado({ dni: dniBuscar, datos, fuentes });
+    }, 400);
+    return () => { vigente = false; clearTimeout(t); };
+  }, [dniBuscar]);
+  const avisoDatos = completado && completado.dni === dniBuscar
+    ? { ...completado, cargados: Object.keys(CAMPOS_EXTRA).filter((k) => completado.datos[k] && form[k] === completado.datos[k]) }
+    : null;
+  const faltantes = Object.keys(CAMPOS_EXTRA).filter((k) => !k.startsWith("fam") && !String(form[k] || "").trim());
 
   const elegirPami = (key, opId = "") => {
     setForm((f) => ({ ...VACIO, ...datosCirugia(f), ...desdePami(key, pacientes[key]), opId }));
@@ -340,6 +374,16 @@ export default function CirugiaPami({ basePath = "/admin", dniInicial = "", opId
                 style={{ marginTop: 6 }}
               />
             </div>
+          )}
+          {avisoDatos && (avisoDatos.cargados.length > 0 || faltantes.length > 0) && (
+            <p className={`${s.spanAll} ${s.muted}`} role="status" style={{ margin: 0 }}>
+              {avisoDatos.cargados.length > 0
+                ? `Se completaron ${avisoDatos.cargados.map((k) => CAMPOS_EXTRA[k]).join(", ")} con lo cargado en ${avisoDatos.fuentes.join(", ")}. `
+                : ""}
+              {faltantes.length > 0
+                ? `No hay en el sistema: ${faltantes.map((k) => CAMPOS_EXTRA[k]).join(", ")}. Completalo acá y queda guardado en la ficha PAMI.`
+                : ""}
+            </p>
           )}
           <div className={`${cx.field} ${s.span2}`}><span className={cx.fieldLabel}>Fecha de nacimiento</span>
             <FechaInput inputClassName={cx.input} value={form.fechaNacimiento} onChange={(iso) => setV("fechaNacimiento", iso)} /></div>
