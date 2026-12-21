@@ -35,17 +35,24 @@ const NuevoPacienteForm = dynamic(() => import("./PamiNuevoPaciente").then((m) =
 const nombreDe = (p) => [p.apellido, p.nombre].filter(Boolean).join(" ") || `DNI ${p.dni}`;
 const lista = (o) => Object.values(o || {});
 const esperaMax = (p) => Math.max(...opsPendientes(p).map((o) => diasOP(o) ?? 0));
-const oncoPendiente = (p) => !circuitoCerrado(p) && p.oncoplan && p.oncoplanEstado !== "habilitado";
+const conOncoplan = (p) => !circuitoCerrado(p) && !!p.oncoplan;
 
 const FILTROS = [
   ["activos", "Activos", (p) => !circuitoCerrado(p)],
   ["pendientes", "OP pendientes", esperaActivacion],
   ["material", "Material pendiente", esperaMaterial],
-  ["onco", "ONCOPLAN sin habilitar", oncoPendiente],
+  ["onco", "ONCOPLAN", conOncoplan],
   ["cerrados", "Banco de datos", circuitoCerrado],
 ];
 // Dentro del Banco de datos: por motivo de cierre ("cerrado" = circuitos terminados antes de que existieran los motivos)
 const MOTIVOS_BANCO = [["", "Todos"], ...MOTIVOS_CIERRE.map((m) => [m.id, m.label]), ["cerrado", "Sin motivo"]];
+// Dentro de ONCOPLAN (solo circuitos activos): por estado del alta
+const ESTADOS_ONCO = [["", "Todos"], ["pendiente", "Sin habilitar"], ["habilitado", "Habilitados"]];
+// Subfiltros: [opciones, prueba(p, id), texto de ayuda]
+const SUBFILTROS = {
+  cerrados: [MOTIVOS_BANCO, (p, id) => p.estado === id, "Pacientes con el circuito cerrado. No aparecen en Activos ni en las OP pendientes; se reabren desde su ficha."],
+  onco: [ESTADOS_ONCO, (p, id) => estadoOnco(p) === id, "Pacientes activos con ONCOPLAN. Los sin habilitar, primero los pedidos hace más tiempo."],
+};
 
 function Fila({ p, href, onActivar, onVer, onMaterial }) {
   const cerrado = circuitoCerrado(p);
@@ -102,7 +109,7 @@ export default function PamiInicio({ basePath }) {
   const { data: clavesData } = useLiveNode("PAMI/claves");
   const [vista, setVista] = useState("pacientes");
   const [filtro, setFiltro] = useState("activos");
-  const [motivoBanco, setMotivoBanco] = useState("");
+  const [sub, setSub] = useState(""); // subfiltro de Banco de datos u ONCOPLAN
   const [q, setQ] = useState("");
   const [activar, setActivar] = useState(null);
   const [material, setMaterial] = useState(null); // { tipo, material, dni }
@@ -126,10 +133,17 @@ export default function PamiInicio({ basePath }) {
       const sinPuntos = /^[\d.\s/-]+$/.test(t) ? t.replace(/\./g, "") : t;
       return pacientes.filter((p) => matchesAllTerms(buscable.get(p.dni), sinPuntos));
     }
-    const r = pacientes.filter(FILTROS.find(([id]) => id === filtro)[2]).filter((p) => filtro !== "cerrados" || !motivoBanco || p.estado === motivoBanco);
+    const prueba = SUBFILTROS[filtro]?.[1];
+    const r = pacientes.filter(FILTROS.find(([id]) => id === filtro)[2]).filter((p) => !prueba || !sub || prueba(p, sub));
+    if (filtro === "onco") return r.sort((a, b) => (estadoOnco(a) === "pendiente" ? 0 : 1) - (estadoOnco(b) === "pendiente" ? 0 : 1) || (fechaPedidoOnco(a) || "9999").localeCompare(fechaPedidoOnco(b) || "9999"));
     return filtro === "pendientes" ? r.sort((a, b) => esperaMax(b) - esperaMax(a)) : r.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-  }, [pacientes, buscable, qDiferida, filtro, motivoBanco]);
-  const cuentaBanco = useMemo(() => Object.fromEntries(MOTIVOS_BANCO.map(([id]) => [id, pacientes.filter((p) => circuitoCerrado(p) && (!id || p.estado === id)).length])), [pacientes]);
+  }, [pacientes, buscable, qDiferida, filtro, sub]);
+  const subfiltro = SUBFILTROS[filtro];
+  const cuentaSub = useMemo(() => {
+    if (!subfiltro) return {};
+    const base = pacientes.filter(FILTROS.find(([id]) => id === filtro)[2]);
+    return Object.fromEntries(subfiltro[0].map(([id]) => [id, base.filter((p) => !id || subfiltro[1](p, id)).length]));
+  }, [pacientes, filtro, subfiltro]);
 
   const excel = singleFlight("pami-excel", async () => {
     setDescargando(true);
@@ -184,16 +198,16 @@ export default function PamiInicio({ basePath }) {
 
       <input type="search" className={`${s.input} ${s.buscador}`} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar por apellido, DNI, afiliado, N° de OP o de material" aria-label="Buscar paciente" />
       <div className={s.filtros} role="group" aria-label="Filtrar pacientes">
-        {FILTROS.filter(([id]) => !["onco", "material"].includes(id) || cuenta[id] > 0).map(([id, label]) => (
-          <button key={id} type="button" aria-pressed={!buscando && filtro === id} onClick={() => { setQ(""); setFiltro(id); setMotivoBanco(""); }}>{label} <b>{cuenta[id]}</b></button>
+        {FILTROS.filter(([id]) => id !== "material" || cuenta[id] > 0).map(([id, label]) => (
+          <button key={id} type="button" aria-pressed={!buscando && filtro === id} onClick={() => { setQ(""); setFiltro(id); setSub(""); }}>{label} <b>{cuenta[id]}</b></button>
         ))}
       </div>
-      {!buscando && filtro === "cerrados" && (
+      {!buscando && subfiltro && (
         <>
-          <p className={s.tenue}>Pacientes con el circuito cerrado. No aparecen en Activos ni en las OP pendientes; se reabren desde su ficha.</p>
-          <div className={`${s.filtros} ${s.filtrosChicos}`} role="group" aria-label="Motivo de cierre">
-            {MOTIVOS_BANCO.filter(([id]) => id !== "cerrado" || cuentaBanco.cerrado > 0).map(([id, label]) => (
-              <button key={id || "todos"} type="button" aria-pressed={motivoBanco === id} onClick={() => setMotivoBanco(id)}>{label} <b>{cuentaBanco[id]}</b></button>
+          <p className={s.tenue}>{subfiltro[2]}</p>
+          <div className={`${s.filtros} ${s.filtrosChicos}`} role="group" aria-label={filtro === "onco" ? "Estado del ONCOPLAN" : "Motivo de cierre"}>
+            {subfiltro[0].filter(([id]) => id !== "cerrado" || cuentaSub.cerrado > 0).map(([id, label]) => (
+              <button key={id || "todos"} type="button" aria-pressed={sub === id} onClick={() => setSub(id)}>{label} <b>{cuentaSub[id]}</b></button>
             ))}
           </div>
         </>
