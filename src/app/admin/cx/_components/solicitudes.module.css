@@ -20,6 +20,8 @@
 .tabla { border: 1px solid rgba(255, 255, 255, 0.07); border-radius: 12px; }
 
 .estadoProgramada { background: rgba(59, 130, 246, 0.15); color: #93c5fd; border: 1px solid rgba(59, 130, 246, 0.4); }
+.estadoCancelada { background: rgba(148, 163, 184, 0.15); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.4); }
+.tagPami { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; font-size: 0.72rem; font-weight: 700; color: #93c5fd; background: rgba(59, 130, 246, 0.15); border: 1px solid rgba(59, 130, 246, 0.4); vertical-align: middle; }
 
 .acciones { display: flex; flex-wrap: wrap; gap: 6px; }
 .btn {

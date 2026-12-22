@@ -6,7 +6,7 @@ import CirugiaPami from "@/components/pami/cirugia/CirugiaPami";
 
 function Inner() {
     const sp = useSearchParams();
-    return <CirugiaPami basePath="/admin" dniInicial={sp.get("dni") || ""} opIdInicial={sp.get("opId") || ""} />;
+    return <CirugiaPami basePath="/admin" dniInicial={sp.get("dni") || ""} opIdInicial={sp.get("opId") || ""} cxInicial={sp.get("cx") || ""} />;
 }
 
 export default function CirugiaPamiPage() {

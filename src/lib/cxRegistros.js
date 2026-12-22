@@ -1,7 +1,9 @@
 // Cirugías guardadas (`cirugias`) y solicitudes del formulario público (`solicitudes-cirugia`):
 // imprimir, marcar como realizada y volver a cargarlas en el formulario de CX.
 // Lo usan admin/cx, administrador/cx (pestaña Solicitudes) y os/cx (solo imprimir).
-import { ref, update } from "firebase/database";
+import { ref, update, get } from "firebase/database";
+import { PAGINAS_FORMULARIO } from "./formularioPaginas";
+import { pedirDorsoIngreso } from "./formularioCliente";
 import { db } from "./firebase";
 import { creadoPorDe } from "./fojaDueno";
 import { normalizarFecha } from "./fechas";
@@ -24,6 +26,29 @@ export async function pdfCX(payload, type, fileName) {
 /** Genera el PDF y abre el cuadro de impresión (no lo descarga). */
 export async function imprimirCX(payload, type, fileName) {
   imprimirPdf(await pdfCX(payload, type, fileName), fileName);
+}
+
+/**
+ * Cirugía cargada desde PAMI: su carpeta sale del ingreso (`ingresos-pacientes`), igual que en
+ * Cirugía PAMI. type: "Frente" | "Dorso". Abre el cuadro de impresión.
+ */
+export async function imprimirCirugiaPami(ingresosId, type, fileName) {
+  const payload = ingresosId ? (await get(ref(db, `ingresos-pacientes/${ingresosId}`))).val() : null;
+  if (!payload) throw new Error("No se encontró la carpeta de esta cirugía");
+  delete payload.documentacion;
+  let blob;
+  if (type === "Dorso") {
+    blob = await pedirDorsoIngreso({ payload, pages: PAGINAS_FORMULARIO.CX, fileName });
+  } else {
+    const res = await fetch("/api/ingresos", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ payload, fileName, pages: PAGINAS_FORMULARIO.CX }),
+    });
+    if (!res.ok) throw new Error(`Error ${res.status}`);
+    blob = await res.blob();
+  }
+  imprimirPdf(blob, fileName);
 }
 
 /** Datos para el PDF a partir de una cirugía guardada. */
