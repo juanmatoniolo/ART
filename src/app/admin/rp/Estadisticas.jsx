@@ -3,6 +3,7 @@
 import { notify } from "@/lib/notify";
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Banknote, BarChart3, Calendar, Check, ClipboardList, Copy, FileText, Filter, Info, Moon, Receipt, SlidersHorizontal, Star, Stethoscope, Sun, TrendingUp, User, Users, X } from 'lucide-react';
 import styles from './Estadisticas.module.css';
 import { fmtDate, extraerValoresConvenio, convenioMasNuevo, calcularPracticaRP } from './helpers';
 import { buildStatsPrintHtml } from './statsPrint';
@@ -178,8 +179,9 @@ function MultiSelect({ icon, labelAll, items, selected, onChange, placeholder })
 
     return (
         <div className={styles.multiSelect} ref={boxRef}>
-            <button type="button" className={styles.multiSelectBtn} onClick={() => setOpen((v) => !v)}>
-                <span className={styles.multiSelectName}>{icon} {label}</span>
+            <button type="button" className={`${styles.multiSelectBtn} ${selected.length ? styles.multiSelectBtnOn : ''}`} onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+                <span className={styles.multiSelectIcon} aria-hidden="true">{icon}</span>
+                <span className={styles.multiSelectName}>{label}</span>
                 <span className={`${styles.multiSelectArrow} ${open ? styles.multiSelectArrowOpen : ''}`}>▾</span>
             </button>
             {open && (
@@ -232,6 +234,9 @@ function FechaFilter({ desde, hasta, onChange }) {
             case '90d': { const dd = new Date(hoy); dd.setDate(dd.getDate() - 89); return desde === iso(dd) && hasta === iso(hoy); }
             case 'mes-actual': return desde === iso(new Date(hoy.getFullYear(), hoy.getMonth(), 1)) && hasta === iso(new Date(hoy.getFullYear(), hoy.getMonth() + 1, 0));
             case 'mes-pasado': return desde === iso(new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1)) && hasta === iso(new Date(hoy.getFullYear(), hoy.getMonth(), 0));
+            case 'trimestre': { const q = Math.floor(hoy.getMonth() / 3); return desde === iso(new Date(hoy.getFullYear(), q * 3, 1)) && hasta === iso(new Date(hoy.getFullYear(), q * 3 + 3, 0)); }
+            case 'año': return desde === `${hoy.getFullYear()}-01-01` && hasta === `${hoy.getFullYear()}-12-31`;
+            case 'todo': return !desde && !hasta;
             default: return false;
         }
     };
@@ -262,12 +267,14 @@ function FechaFilter({ desde, hasta, onChange }) {
 
     return (
         <div className={styles.filterGroup}>
-            <div className={styles.filterGroupTitle}>📅 Fecha</div>
-            <div className={styles.dateQuickRow}>
+            <div className={styles.filterGroupTitle}><Calendar size={14} aria-hidden="true" /> Período</div>
+            <div className={styles.dateQuickRow} role="group" aria-label="Períodos rápidos">
                 {presets.map(([id, label]) => (
                     <button
                         key={id}
-                        className={`${styles.btnGhost} ${activo(id) ? styles.btnGhostActive : ''}`}
+                        type="button"
+                        className={`${styles.quickBtn} ${activo(id) ? styles.quickBtnOn : ''}`}
+                        aria-pressed={activo(id)}
                         onClick={() => aplicar(id)}
                     >
                         {label}
@@ -288,15 +295,18 @@ function FechaFilter({ desde, hasta, onChange }) {
     );
 }
 
-function RangeInputs({ title, minVal, maxVal, onMin, onMax }) {
+function MontosFilter({ filas }) {
     return (
-        <div className={styles.filterGroup}>
-            <div className={styles.filterGroupTitle}>{title}</div>
-            <div className={styles.rangeRow}>
-                <input className={styles.input} inputMode="decimal" placeholder="Mín $" value={minVal} onChange={(e) => onMin(e.target.value)} />
-                <span className={styles.rangeSep}>–</span>
-                <input className={styles.input} inputMode="decimal" placeholder="Máx $" value={maxVal} onChange={(e) => onMax(e.target.value)} />
-            </div>
+        <div className={`${styles.filterGroup} ${styles.montosGroup}`}>
+            <div className={styles.filterGroupTitle}><Banknote size={14} aria-hidden="true" /> Montos por RP</div>
+            {filas.map(({ label, minVal, maxVal, onMin, onMax }) => (
+                <div key={label} className={styles.rangeRow} role="group" aria-label={`${label} por RP`}>
+                    <span className={styles.rangeLabel}>{label}</span>
+                    <input className={styles.input} inputMode="decimal" placeholder="Desde $" aria-label={`${label} desde`} value={minVal} onChange={(e) => onMin(e.target.value)} />
+                    <span className={styles.rangeSep} aria-hidden="true">a</span>
+                    <input className={styles.input} inputMode="decimal" placeholder="Hasta $" aria-label={`${label} hasta`} value={maxVal} onChange={(e) => onMax(e.target.value)} />
+                </div>
+            ))}
         </div>
     );
 }
@@ -452,83 +462,101 @@ function DataTable({ columns, rows, rowKey, footer, defaultSort, renderDetail, p
 // =====================================================================
 //  MINI BAR CHART
 // =====================================================================
-function MiniBarChart({ items, valueKey = 'total', labelKey = 'nombre', max = 5, color = '#44794d', formatValue }) {
+function Ranking({ items, valueKey = 'total', labelKey = 'nombre', max = 5, formatValue, subFn, titulo }) {
     const top = useMemo(() => [...items].sort((a, b) => (b[valueKey] || 0) - (a[valueKey] || 0)).slice(0, max), [items, valueKey, max]);
     const maxVal = top.length ? Math.max(...top.map((i) => i[valueKey] || 0)) : 0;
-    if (!top.length || maxVal === 0) return <p className={styles.emptyMsg}>Sin datos.</p>;
+    if (!top.length || maxVal === 0) return <p className={styles.emptyMsg}>Sin datos en el período.</p>;
     const fmt = formatValue || ((v) => peso(v));
     return (
-        <div className={styles.miniChart}>
+        <ol className={styles.ranking} aria-label={titulo}>
             {top.map((it, i) => {
-                const pct = ((it[valueKey] || 0) / maxVal) * 100;
+                const v = it[valueKey] || 0;
+                const sub = subFn ? subFn(it) : '';
                 return (
-                    <div key={it.key || i} className={styles.miniChartRow} style={{ animationDelay: `${i * 40}ms` }}>
-                        <div className={styles.miniChartLabel} title={it[labelKey]}>{it[labelKey]}</div>
-                        <div className={styles.miniChartTrack}>
-                            <div className={styles.miniChartBar} style={{ width: `${pct}%`, background: color }} />
+                    <li key={it.key || i} className={styles.rankRow}>
+                        <span className={styles.rankPos} aria-hidden="true">{i + 1}</span>
+                        <div className={styles.rankBody}>
+                            <div className={styles.rankTop}>
+                                <span className={styles.rankName} title={it[labelKey]}>{it[labelKey] || '(sin nombre)'}</span>
+                                <span className={styles.rankValue}>{fmt(v)}</span>
+                            </div>
+                            {sub && <div className={styles.rankSub} title={sub}>{sub}</div>}
+                            <div className={styles.rankTrack} aria-hidden="true">
+                                <div className={styles.rankBar} style={{ width: `${Math.max(2, (v / maxVal) * 100)}%` }} />
+                            </div>
                         </div>
-                        <div className={styles.miniChartValue}>{fmt(it[valueKey] || 0)}</div>
-                    </div>
+                    </li>
                 );
             })}
-        </div>
+        </ol>
     );
 }
 
 // =====================================================================
-//  DONUT CHART
+//  FACTURACIÓN POR MES (columnas apiladas: honorarios + gastos)
 // =====================================================================
-function DonutChart({ segments, size = 160, thickness = 24 }) {
-    const total = segments.reduce((a, s) => a + s.value, 0);
-    if (total === 0) return <p className={styles.emptyMsg}>Sin datos.</p>;
+const MESES_CORTOS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const mesCorto = (key) => {
+    if (!/^\d{4}-\d{2}$/.test(key)) return 'Sin fecha';
+    const [y, m] = key.split('-');
+    return `${MESES_CORTOS[Number(m) - 1]} ${y.slice(2)}`;
+};
+const compacto = (n) => {
+    const a = Math.abs(n);
+    if (a >= 1e6) return `$ ${(n / 1e6).toLocaleString('es-AR', { maximumFractionDigits: 1 })} M`;
+    if (a >= 1e3) return `$ ${Math.round(n / 1e3).toLocaleString('es-AR')} mil`;
+    return `$ ${Math.round(n).toLocaleString('es-AR')}`;
+};
 
-    const radius = (size - thickness) / 2;
-    const circumference = 2 * Math.PI * radius;
-    let offset = 0;
-
+function MesesChart({ meses }) {
+    const todos = useMemo(() => meses.filter((m) => /^\d{4}-\d{2}$/.test(m.key)).sort((a, b) => a.key.localeCompare(b.key)), [meses]);
+    const datos = todos.slice(-12);
+    const maxVal = datos.length ? Math.max(...datos.map((m) => m.total)) : 0;
+    if (!datos.length || maxVal === 0) return <p className={styles.emptyMsg}>Sin RPs con fecha en el período.</p>;
+    const n = datos.length;
     return (
-        <div className={styles.donutWrap}>
-            <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className={styles.donutSvg}>
-                <g transform={`translate(${size / 2}, ${size / 2}) rotate(-90)`}>
-                    <circle r={radius} cx={0} cy={0} fill="none" stroke="rgba(148,163,184,0.15)" strokeWidth={thickness} />
-                    {segments.map((s, i) => {
-                        const len = (s.value / total) * circumference;
-                        const el = (
-                            <circle
-                                key={i}
-                                r={radius} cx={0} cy={0} fill="none"
-                                stroke={s.color} strokeWidth={thickness}
-                                strokeDasharray={`${len} ${circumference - len}`}
-                                strokeDashoffset={-offset}
-                                strokeLinecap="butt"
-                                style={{ transition: 'stroke-dasharray 0.6s ease, stroke-dashoffset 0.6s ease' }}
-                            />
-                        );
-                        offset += len;
-                        return el;
-                    })}
-                </g>
-                <text x={size / 2} y={size / 2 - 4} textAnchor="middle" className={styles.donutTotal}>{peso(total)}</text>
-                <text x={size / 2} y={size / 2 + 14} textAnchor="middle" className={styles.donutTotalLabel}>Total</text>
-            </svg>
-            <div className={styles.donutLegend}>
-                {segments.map((s, i) => (
-                    <div key={i} className={styles.donutLegendRow}>
-                        <span className={styles.donutLegendDot} style={{ background: s.color }} />
-                        <span className={styles.donutLegendLabel}>{s.label}</span>
-                        <span className={styles.donutLegendValue}>{peso(s.value)}</span>
-                        <span className={styles.donutLegendPct}>{((s.value / total) * 100).toFixed(1)}%</span>
-                    </div>
-                ))}
+        <>
+            <div className={styles.serieLeyenda}>
+                <span><i className={`${styles.serieDot} ${styles.serieHon}`} /> Honorarios</span>
+                <span><i className={`${styles.serieDot} ${styles.serieGto}`} /> Gastos clínicos</span>
+                {todos.length > n && <span className={styles.serieNota}>Últimos 12 meses de {todos.length}</span>}
             </div>
-        </div>
+            <ul className={styles.mesChart} style={{ '--cols': n }}>
+                {datos.map((m, i) => {
+                    const lado = n > 2 && i < n / 3 ? styles.mesTipIzq : n > 2 && i >= (2 * n) / 3 ? styles.mesTipDer : '';
+                    return (
+                        <li
+                            key={m.key}
+                            className={styles.mesCol}
+                            tabIndex={0}
+                            aria-label={`${m.nombre}: total ${peso(m.total)}, honorarios ${peso(m.hon)}, gastos ${peso(m.gto)}, ${m.cantidad} RP`}
+                        >
+                            <div className={styles.mesPlot}>
+                                <span className={styles.mesTotal}>{compacto(m.total)}</span>
+                                <div className={styles.mesBarra} style={{ height: `${Math.max(1.5, (m.total / maxVal) * 100)}%` }}>
+                                    {m.gto > 0 && <div className={styles.mesGto} style={{ flexGrow: m.gto }} />}
+                                    {m.hon > 0 && <div className={styles.mesHon} style={{ flexGrow: m.hon }} />}
+                                </div>
+                            </div>
+                            <span className={styles.mesLabel}>{mesCorto(m.key)}</span>
+                            <div className={`${styles.mesTip} ${lado}`} aria-hidden="true">
+                                <strong>{m.nombre}</strong>
+                                <span><i className={`${styles.serieDot} ${styles.serieHon}`} /> Honorarios <b>{peso(m.hon)}</b></span>
+                                <span><i className={`${styles.serieDot} ${styles.serieGto}`} /> Gastos <b>{peso(m.gto)}</b></span>
+                                <span className={styles.mesTipTotal}>Total <b>{peso(m.total)}</b> · {m.cantidad} RP</span>
+                            </div>
+                        </li>
+                    );
+                })}
+            </ul>
+        </>
     );
 }
 
 // =====================================================================
 //  KPI CARD con tendencia
 // =====================================================================
-function KpiCard({ icon, label, value, sub, trend }) {
+function KpiCard({ icon, label, value, sub, trend, destacado, texto, marca, children }) {
     const trendClass =
         trend == null ? '' :
         trend > 0 ? styles.kpiTrendUp :
@@ -536,16 +564,40 @@ function KpiCard({ icon, label, value, sub, trend }) {
         styles.kpiTrendFlat;
     const trendIcon = trend == null ? '' : trend > 0 ? '▲' : trend < 0 ? '▼' : '=';
     return (
-        <div className={styles.kpiCard}>
-            <div className={styles.kpiLabel}>{icon} {label}</div>
-            <div className={styles.kpiValue}>{value}</div>
-            <div className={styles.kpiBottom}>
-                {sub && <div className={styles.kpiSub}>{sub}</div>}
-                {trend != null && (
-                    <span className={`${styles.kpiTrend} ${trendClass}`} title="Comparación con período anterior">
-                        {trendIcon} {Math.abs(trend).toFixed(1)}%
-                    </span>
-                )}
+        <div className={`${styles.kpiCard} ${destacado ? styles.kpiDestacado : ''}`}>
+            <div className={styles.kpiLabel}>
+                {marca ? <i className={`${styles.serieDot} ${marca}`} aria-hidden="true" /> : <span className={styles.kpiIcon} aria-hidden="true">{icon}</span>}
+                {label}
+            </div>
+            <div className={`${styles.kpiValue} ${texto ? styles.kpiValueTexto : ''}`} title={texto ? String(value) : undefined}>{value}</div>
+            {(sub || trend != null) && (
+                <div className={styles.kpiBottom}>
+                    {sub && <div className={styles.kpiSub}>{sub}</div>}
+                    {trend != null && (
+                        <span className={`${styles.kpiTrend} ${trendClass}`} title="Diferencia con el período anterior de igual duración">
+                            {trendIcon} {Math.abs(trend).toFixed(1)}% <span className={styles.kpiTrendTxt}>vs. anterior</span>
+                        </span>
+                    )}
+                </div>
+            )}
+            {children}
+        </div>
+    );
+}
+
+function Composicion({ hon, gto }) {
+    const total = hon + gto;
+    if (total <= 0) return null;
+    const pHon = (hon / total) * 100;
+    return (
+        <div className={styles.compo}>
+            <div className={styles.compoBar} role="img" aria-label={`Honorarios ${pHon.toFixed(1)}%, gastos ${(100 - pHon).toFixed(1)}%`}>
+                {hon > 0 && <div className={styles.serieHon} style={{ flexGrow: hon }} />}
+                {gto > 0 && <div className={styles.serieGto} style={{ flexGrow: gto }} />}
+            </div>
+            <div className={styles.compoLeyenda}>
+                <span><i className={`${styles.serieDot} ${styles.serieHon}`} /> Honorarios <b>{pHon.toFixed(1)}%</b></span>
+                <span><i className={`${styles.serieDot} ${styles.serieGto}`} /> Gastos <b>{(100 - pHon).toFixed(1)}%</b></span>
             </div>
         </div>
     );
@@ -638,8 +690,8 @@ function PresetFilters({ currentFilter, onApply }) {
 
     return (
         <div className={styles.presetWrap} ref={boxRef}>
-            <button className={styles.btnGhost} onClick={() => setOpen((v) => !v)} title="Presets de filtros">
-                ⭐ Presets ({presets.length})
+            <button type="button" className={styles.btnGhost} onClick={() => setOpen((v) => !v)} title="Guardar o aplicar combinaciones de filtros" aria-expanded={open}>
+                <Star size={15} aria-hidden="true" /> Filtros guardados{presets.length > 0 ? ` (${presets.length})` : ''}
             </button>
             {open && (
                 <div className={styles.presetDropdown}>
@@ -1126,10 +1178,6 @@ export default function Estadisticas({ historial, convenios = {}, nacional = [],
     const medicosTop = medicos.slice(0, f.topN);
     const pacientesTop = pacientes.slice(0, f.topN);
 
-    const donutSegments = [
-        { label: 'Honorarios', value: totales.hon, color: '#44794d' },
-        { label: 'Gastos clínicos', value: totales.gto, color: '#b45309' },
-    ];
 
     return (
         <section className={styles.stats} data-theme={theme}>
@@ -1141,14 +1189,15 @@ export default function Estadisticas({ historial, convenios = {}, nacional = [],
                 </div>
                 <div className={styles.statsHeaderRight}>
                     <PresetFilters currentFilter={f} onApply={(p) => setF({ ...FILTROS_INICIALES, ...p })} />
-                    <button className={styles.btnGhost} onClick={copiarFiltros} title="Copiar filtros activos">
-                        {copied ? '✅ Copiado' : '📋 Copiar filtros'}
+                    <button type="button" className={styles.btnGhost} onClick={copiarFiltros} title="Copiar los filtros activos como texto">
+                        {copied ? <><Check size={15} aria-hidden="true" /> Copiado</> : <><Copy size={15} aria-hidden="true" /> Copiar filtros</>}
                     </button>
-                    <button className={styles.btnGhost} onClick={() => setCompare((v) => !v)} title="Comparar con período anterior" style={compare ? { background: 'var(--c-primary-soft)', color: 'var(--c-primary-dark)', borderColor: 'var(--c-primary-light)' } : undefined}>
-                        📈 Comparar {compare ? 'ON' : 'OFF'}
+                    <button type="button" className={`${styles.btnGhost} ${styles.switchBtn}`} onClick={() => setCompare((v) => !v)} aria-pressed={compare} title="Muestra en los indicadores la diferencia con el período anterior de igual duración">
+                        <TrendingUp size={15} aria-hidden="true" /> Comparar con período anterior
+                        <span className={styles.switchTrack} aria-hidden="true"><span className={styles.switchThumb} /></span>
                     </button>
-                    <button className={styles.btnGhost} onClick={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))} title="Cambiar tema">
-                        {theme === 'light' ? '🌙' : '☀️'}
+                    <button type="button" className={`${styles.btnGhost} ${styles.iconBtn}`} onClick={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))} title={theme === 'light' ? 'Tema oscuro' : 'Tema claro'} aria-label={theme === 'light' ? 'Cambiar a tema oscuro' : 'Cambiar a tema claro'}>
+                        {theme === 'light' ? <Moon size={16} aria-hidden="true" /> : <Sun size={16} aria-hidden="true" />}
                     </button>
                 </div>
             </div>
@@ -1156,13 +1205,17 @@ export default function Estadisticas({ historial, convenios = {}, nacional = [],
             {/* ================= FILTROS ================= */}
             <div className={`${styles.filtersPanel} ${collapsed ? styles.filtersPanelCollapsed : ''}`}>
                 <div className={styles.filtersHeader}>
-                    <button className={styles.filtersToggle} onClick={() => setCollapsed((v) => !v)} aria-label="Toggle filtros">
-                        <span className={`${styles.filtersToggleArrow} ${collapsed ? styles.filtersToggleArrowCollapsed : ''}`}>▾</span>
-                        <span className={styles.filtersToggleLabel}>🔎 Filtros</span>
+                    <button type="button" className={styles.filtersToggle} onClick={() => setCollapsed((v) => !v)} aria-expanded={!collapsed}>
+                        <span className={`${styles.filtersToggleArrow} ${collapsed ? styles.filtersToggleArrowCollapsed : ''}`} aria-hidden="true">▾</span>
+                        <Filter size={16} aria-hidden="true" />
+                        <span className={styles.filtersToggleLabel}>Filtros</span>
+                        {activeFilters.length > 0 && (
+                            <span className={styles.filtersActivos}>{activeFilters.length} activo{activeFilters.length === 1 ? '' : 's'}</span>
+                        )}
                     </button>
                     <span className={styles.filtersCount}>{rows.length} de {historial.length} RPs</span>
                     {activeFilters.length > 0 && (
-                        <button className={styles.btnGhost} onClick={() => setF(FILTROS_INICIALES)}>✕ Limpiar todo</button>
+                        <button type="button" className={styles.btnGhost} onClick={() => setF(FILTROS_INICIALES)}><X size={14} aria-hidden="true" /> Limpiar todo</button>
                     )}
                 </div>
 
@@ -1171,10 +1224,10 @@ export default function Estadisticas({ historial, convenios = {}, nacional = [],
                         <div className={styles.filterGrid}>
                             <FechaFilter desde={f.desde} hasta={f.hasta} onChange={({ desde, hasta }) => patch({ desde, hasta })} />
                             <div className={styles.filterGroup}>
-                                <div className={styles.filterGroupTitle}>Quién / qué</div>
-                                <MultiSelect icon="🩺" labelAll="Todos los médicos" placeholder="Buscar médico…" items={opciones.medicos} selected={f.medicos} onChange={(v) => patch({ medicos: v })} />
-                                <MultiSelect icon="👤" labelAll="Todos los pacientes" placeholder="Buscar paciente o DNI…" items={opciones.pacientes} selected={f.pacientes} onChange={(v) => patch({ pacientes: v })} />
-                                <MultiSelect icon="🔝" labelAll="Todas las prácticas" placeholder="Buscar código o descripción…" items={opciones.codigos} selected={f.codigos} onChange={(v) => patch({ codigos: v })} />
+                                <div className={styles.filterGroupTitle}><Users size={14} aria-hidden="true" /> Médico, paciente y práctica</div>
+                                <MultiSelect icon={<Stethoscope size={15} />} labelAll="Todos los médicos" placeholder="Buscar médico…" items={opciones.medicos} selected={f.medicos} onChange={(v) => patch({ medicos: v })} />
+                                <MultiSelect icon={<User size={15} />} labelAll="Todos los pacientes" placeholder="Buscar paciente o DNI…" items={opciones.pacientes} selected={f.pacientes} onChange={(v) => patch({ pacientes: v })} />
+                                <MultiSelect icon={<ClipboardList size={15} />} labelAll="Todas las prácticas" placeholder="Buscar código o descripción…" items={opciones.codigos} selected={f.codigos} onChange={(v) => patch({ codigos: v })} />
                                 {f.codigos.length > 0 && (
                                     <label className={styles.checkInline}>
                                         <input type="checkbox" checked={f.soloFiltradas} onChange={(e) => patch({ soloFiltradas: e.target.checked })} />
@@ -1183,25 +1236,27 @@ export default function Estadisticas({ historial, convenios = {}, nacional = [],
                                 )}
                             </div>
                             <div className={styles.filterGroup}>
-                                <div className={styles.filterGroupTitle}>Tipo / estado</div>
-                                <select className={styles.select} value={f.tipo} onChange={(e) => patch({ tipo: e.target.value })}>
+                                <div className={styles.filterGroupTitle}><SlidersHorizontal size={14} aria-hidden="true" /> Tipo, impresión y convenio</div>
+                                <select className={styles.select} aria-label="Tipo de RP" value={f.tipo} onChange={(e) => patch({ tipo: e.target.value })}>
                                     <option value="todos">Prácticas y laboratorio</option>
                                     <option value="rp">Solo prácticas</option>
                                     <option value="lab">Solo laboratorio</option>
                                 </select>
-                                <select className={styles.select} value={f.impreso} onChange={(e) => patch({ impreso: e.target.value })}>
+                                <select className={styles.select} aria-label="Impresión" value={f.impreso} onChange={(e) => patch({ impreso: e.target.value })}>
                                     <option value="todos">Impresas y sin imprimir</option>
                                     <option value="si">Solo impresas</option>
                                     <option value="no">Solo sin imprimir</option>
                                 </select>
-                                <select className={styles.select} value={f.convenio} onChange={(e) => patch({ convenio: e.target.value })}>
+                                <select className={styles.select} aria-label="Convenio" value={f.convenio} onChange={(e) => patch({ convenio: e.target.value })}>
                                     <option value="todos">Todos los convenios</option>
                                     {opciones.convenios.map((c) => (<option key={c} value={c}>{c}</option>))}
                                 </select>
                             </div>
-                            <RangeInputs title="💰 Honorarios por RP" minVal={f.honMin} maxVal={f.honMax} onMin={(v) => patch({ honMin: v })} onMax={(v) => patch({ honMax: v })} />
-                            <RangeInputs title="🏥 Gastos por RP" minVal={f.gtoMin} maxVal={f.gtoMax} onMin={(v) => patch({ gtoMin: v })} onMax={(v) => patch({ gtoMax: v })} />
-                            <RangeInputs title="🧾 Total por RP" minVal={f.totMin} maxVal={f.totMax} onMin={(v) => patch({ totMin: v })} onMax={(v) => patch({ totMax: v })} />
+                            <MontosFilter filas={[
+                                { label: 'Honorarios', minVal: f.honMin, maxVal: f.honMax, onMin: (v) => patch({ honMin: v }), onMax: (v) => patch({ honMax: v }) },
+                                { label: 'Gastos', minVal: f.gtoMin, maxVal: f.gtoMax, onMin: (v) => patch({ gtoMin: v }), onMax: (v) => patch({ gtoMax: v }) },
+                                { label: 'Total', minVal: f.totMin, maxVal: f.totMax, onMin: (v) => patch({ totMin: v }), onMax: (v) => patch({ totMax: v }) },
+                            ]} />
                         </div>
 
                         {activeFilters.length > 0 && (
@@ -1209,7 +1264,7 @@ export default function Estadisticas({ historial, convenios = {}, nacional = [],
                                 {activeFilters.map((a) => (
                                     <span key={a.id} className={styles.filterChip}>
                                         <b>{a.label}:</b> {a.value}
-                                        <button type="button" onClick={() => patch(a.clear)} title="Quitar filtro">×</button>
+                                        <button type="button" onClick={() => patch(a.clear)} title="Quitar filtro" aria-label={`Quitar filtro ${a.label}`}>×</button>
                                     </span>
                                 ))}
                             </div>
@@ -1220,6 +1275,7 @@ export default function Estadisticas({ historial, convenios = {}, nacional = [],
 
             {/* ================= CONVENIO ================= */}
             <p className={styles.convenioNota} role="status">
+                <Info size={15} aria-hidden="true" className={styles.convenioNotaIcon} />
                 {cargandoValores ? (
                     <>Cargando convenios y nomencladores para calcular los montos…</>
                 ) : (
@@ -1240,12 +1296,14 @@ export default function Estadisticas({ historial, convenios = {}, nacional = [],
 
             {/* ================= KPIs ================= */}
             <div className={styles.kpiGrid}>
-                <KpiCard icon="📄" label="RPs" value={totales.rps} sub={`${totales.pacientes} paciente(s) · ${totales.medicos} médico(s)`} trend={trend(totales.rps, totalesPrev.rps)} />
-                <KpiCard icon="💰" label="Honorarios" value={peso(totales.hon)} sub={`${fmtPct(totales.hon, totales.total)} del total`} trend={trend(totales.hon, totalesPrev.hon)} />
-                <KpiCard icon="🏥" label="Gastos clínicos" value={peso(totales.gto)} sub={`${fmtPct(totales.gto, totales.total)} del total`} trend={trend(totales.gto, totalesPrev.gto)} />
-                <KpiCard icon="🧾" label="Total facturado" value={peso(totales.total)} sub={totales.rps ? `Prom. ${peso(totales.total / totales.rps)} / RP` : 'Sin datos'} trend={trend(totales.total, totalesPrev.total)} />
-                <KpiCard icon="🏆" label="Médico top" value={topMedico?.nombre || '—'} sub={topMedico ? `${peso(topMedico.total)} · ${topMedico.cantidad} RP` : '—'} />
-                <KpiCard icon="🔝" label="Código más pedido" value={topCodigo?.codigo || '—'} sub={topCodigo ? `${topCodigo.nombre} · ${topCodigo.cantidad} vez(ces)` : '—'} />
+                <KpiCard destacado icon={<Receipt size={15} />} label="Total facturado" value={peso(totales.total)} sub={totales.rps ? `Promedio ${peso(totales.total / totales.rps)} por RP` : 'Sin RPs en el período'} trend={trend(totales.total, totalesPrev.total)}>
+                    <Composicion hon={totales.hon} gto={totales.gto} />
+                </KpiCard>
+                <KpiCard marca={styles.serieHon} label="Honorarios" value={peso(totales.hon)} sub={`${fmtPct(totales.hon, totales.total)} del total`} trend={trend(totales.hon, totalesPrev.hon)} />
+                <KpiCard marca={styles.serieGto} label="Gastos clínicos" value={peso(totales.gto)} sub={`${fmtPct(totales.gto, totales.total)} del total`} trend={trend(totales.gto, totalesPrev.gto)} />
+                <KpiCard icon={<FileText size={15} />} label="RPs" value={totales.rps.toLocaleString('es-AR')} sub={`${totales.pacientes} paciente${totales.pacientes === 1 ? '' : 's'} · ${totales.medicos} médico${totales.medicos === 1 ? '' : 's'}`} trend={trend(totales.rps, totalesPrev.rps)} />
+                <KpiCard texto icon={<Stethoscope size={15} />} label="Médico con más facturación" value={topMedico?.nombre || 'Sin datos'} sub={topMedico ? `${peso(topMedico.total)} · ${topMedico.cantidad} RP` : ''} />
+                <KpiCard texto icon={<ClipboardList size={15} />} label="Práctica más pedida" value={topCodigo ? `${topCodigo.codigo}${topCodigo.nombre ? ` · ${topCodigo.nombre}` : ''}` : 'Sin datos'} sub={topCodigo ? `${topCodigo.cantidad} ${topCodigo.cantidad === 1 ? 'vez' : 'veces'}` : ''} />
             </div>
 
             {/* ================= INSIGHTS ================= */}
@@ -1253,21 +1311,21 @@ export default function Estadisticas({ historial, convenios = {}, nacional = [],
 
             {/* ================= CHARTS ================= */}
             <div className={styles.chartsGrid}>
-                <div className={styles.chartCard}>
-                    <h4 className={styles.chartTitle}>🥧 Distribución Honorarios / Gastos</h4>
-                    <DonutChart segments={donutSegments} />
+                <div className={`${styles.chartCard} ${styles.chartAncho}`}>
+                    <h4 className={styles.chartTitle}><BarChart3 size={16} aria-hidden="true" /> Facturación por mes</h4>
+                    <MesesChart meses={meses} />
                 </div>
                 <div className={styles.chartCard}>
-                    <h4 className={styles.chartTitle}>🏆 Top médicos por facturación</h4>
-                    <MiniBarChart items={medicos} valueKey="total" labelKey="nombre" max={5} color="#44794d" />
+                    <h4 className={styles.chartTitle}><Stethoscope size={16} aria-hidden="true" /> Médicos con más facturación <span className={styles.chartSub}>Top 5</span></h4>
+                    <Ranking titulo="Médicos con más facturación" items={medicos} subFn={(m) => `${m.cantidad} RP · ${fmtPct(m.total, totales.total)} del total`} />
                 </div>
                 <div className={styles.chartCard}>
-                    <h4 className={styles.chartTitle}>🔝 Top prácticas por veces pedidas</h4>
-                    <MiniBarChart items={codigos} valueKey="cantidad" labelKey="codigo" max={5} color="#0f172a" formatValue={(v) => `${v}×`} />
+                    <h4 className={styles.chartTitle}><ClipboardList size={16} aria-hidden="true" /> Prácticas más pedidas <span className={styles.chartSub}>Top 5</span></h4>
+                    <Ranking titulo="Prácticas más pedidas" items={codigos} valueKey="cantidad" labelKey="codigo" subFn={(c) => c.nombre} formatValue={(v) => `${v} ${v === 1 ? 'vez' : 'veces'}`} />
                 </div>
                 <div className={styles.chartCard}>
-                    <h4 className={styles.chartTitle}>👤 Top pacientes por facturación</h4>
-                    <MiniBarChart items={pacientes} valueKey="total" labelKey="nombre" max={5} color="#0e7490" />
+                    <h4 className={styles.chartTitle}><User size={16} aria-hidden="true" /> Pacientes con más facturación <span className={styles.chartSub}>Top 5</span></h4>
+                    <Ranking titulo="Pacientes con más facturación" items={pacientes} subFn={(p) => `${p.dni ? `DNI ${p.dni} · ` : ''}${p.cantidad} RP`} />
                 </div>
             </div>
 
