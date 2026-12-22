@@ -66,6 +66,35 @@ export default function PasoMedico({ medico, setMedico }) {
         {medico && (
           <button className={styles.clearBtn} onClick={handleClear}>✕</button>
         )}
+        {/* Lista pegada al buscador (antes se abría debajo de todo el recuadro) */}
+        {showList && (
+          <div className={styles.dropdown}>
+            {filtrados.length > 0 ? (
+              <>
+                <div className={styles.dropdownHeader}>
+                  {filtrados.length} médico{filtrados.length > 1 ? "s" : ""} encontrado
+                  {filtrados.length > 1 ? "s" : ""}
+                </div>
+                {filtrados.map((doc) => (
+                  <button
+                    key={doc.id}
+                    className={styles.dropdownItem}
+                    onMouseDown={() => handleSelect(doc)}
+                  >
+                    <span className={styles.itemName}>
+                      {doc.apellido}, {doc.nombre}
+                    </span>
+                    <span className={styles.itemMeta}>
+                      🏷️ Mat. {doc.matricula || "—"}
+                    </span>
+                  </button>
+                ))}
+              </>
+            ) : search ? (
+              <div className={styles.emptyState}>No se encontró &quot;{search}&quot;</div>
+            ) : null}
+          </div>
+        )}
       </div>
 
       {/* Datos del médico elegido, igual que el paciente */}
@@ -76,35 +105,6 @@ export default function PasoMedico({ medico, setMedico }) {
           {elegido.telefono && (
             <span className={styles.pacienteSelDato}><small>Teléfono</small> {elegido.telefono}</span>
           )}
-        </div>
-      )}
-
-      {showList && (
-        <div className={styles.dropdown}>
-          {filtrados.length > 0 ? (
-            <>
-              <div className={styles.dropdownHeader}>
-                {filtrados.length} médico{filtrados.length > 1 ? "s" : ""} encontrado
-                {filtrados.length > 1 ? "s" : ""}
-              </div>
-              {filtrados.map((doc) => (
-                <button
-                  key={doc.id}
-                  className={styles.dropdownItem}
-                  onMouseDown={() => handleSelect(doc)}
-                >
-                  <span className={styles.itemName}>
-                    {doc.apellido}, {doc.nombre}
-                  </span>
-                  <span className={styles.itemMeta}>
-                    🏷️ Mat. {doc.matricula || "—"}
-                  </span>
-                </button>
-              ))}
-            </>
-          ) : search ? (
-            <div className={styles.emptyState}>No se encontró &quot;{search}&quot;</div>
-          ) : null}
         </div>
       )}
     </div>

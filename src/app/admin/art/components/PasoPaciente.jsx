@@ -174,6 +174,95 @@ export default function PasoPaciente({
         {paciente && (
           <button className={styles.clearBtn} onClick={handleClear}>✕</button>
         )}
+        {/* Lista pegada al buscador (antes se abría debajo de todo el recuadro) */}
+        {showSuggestions && (
+          <div className={styles.dropdown}>
+            {filtered.length > 0 ? (
+              <>
+                <div className={styles.dropdownHeader}>
+                  {filtered.length} resultado{filtered.length > 1 ? "s" : ""}
+                  {tieneArtsSeleccionadas && (
+                    <span style={{ opacity: 0.7, marginLeft: 6 }}>
+                      · ordenados por ART {selectedArtsLabel}
+                    </span>
+                  )}
+                </div>
+  
+                {filtered.map((p) => {
+                  const patientArt = p.ART?.nombre || "Sin ART";
+                  const matches = p._matchesArt;
+  
+                  return (
+                    <button
+                      key={p.id}
+                      className={styles.dropdownItem}
+                      onMouseDown={() => handleSelect(p)}
+                      style={{
+                        display: "flex",
+                        flexDirection: "column",
+                        alignItems: "flex-start",
+                        gap: 4,
+                        opacity: matches ? 1 : 0.65,
+                        borderLeft: matches
+                          ? "3px solid #22c55e"
+                          : tieneArtsSeleccionadas
+                          ? "3px solid #f59e0b"
+                          : "3px solid transparent",
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          width: "100%",
+                          gap: 8,
+                          flexWrap: "wrap",
+                        }}
+                      >
+                        <span className={styles.itemName}>
+                          {p.fullName || "Sin nombre"}
+                        </span>
+                        <span
+                          style={{
+                            fontSize: "0.75em",
+                            padding: "2px 8px",
+                            borderRadius: 999,
+                            fontWeight: 600,
+                            background: matches ? "#dcfce7" : "#fef3c7",
+                            color: matches ? "#15803d" : "#92400e",
+                            whiteSpace: "nowrap",
+                          }}
+                        >
+                          🏢 {patientArt}
+                        </span>
+                      </div>
+  
+                      <span className={styles.itemMeta}>
+                        DNI {p.trabajador?.dni || "—"} · Stro{" "}
+                        {p.ART?.nroSiniestro || "—"}
+                      </span>
+  
+                      {!matches && tieneArtsSeleccionadas && (
+                        <span
+                          style={{
+                            fontSize: "0.75em",
+                            color: "#b45309",
+                            fontWeight: 500,
+                            marginTop: 2,
+                          }}
+                        >
+                          ⚠ No pertenece a {selectedArtsLabel}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </>
+            ) : searchTerm ? (
+              <div className={styles.emptyState}>No se encontró &quot;{searchTerm}&quot;</div>
+            ) : null}
+          </div>
+        )}
       </div>
 
       {/* Datos del paciente elegido (ART, DNI y siniestro) */}
@@ -182,95 +271,6 @@ export default function PasoPaciente({
           <span className={styles.pacienteSelArt}>🏢 {paciente.ART?.nombre || "Sin ART"}</span>
           <span className={styles.pacienteSelDato}><small>DNI</small> {paciente.trabajador?.dni || "—"}</span>
           <span className={styles.pacienteSelDato}><small>Siniestro</small> {paciente.ART?.nroSiniestro || "sin número"}</span>
-        </div>
-      )}
-
-      {showSuggestions && (
-        <div className={styles.dropdown}>
-          {filtered.length > 0 ? (
-            <>
-              <div className={styles.dropdownHeader}>
-                {filtered.length} resultado{filtered.length > 1 ? "s" : ""}
-                {tieneArtsSeleccionadas && (
-                  <span style={{ opacity: 0.7, marginLeft: 6 }}>
-                    · ordenados por ART {selectedArtsLabel}
-                  </span>
-                )}
-              </div>
-
-              {filtered.map((p) => {
-                const patientArt = p.ART?.nombre || "Sin ART";
-                const matches = p._matchesArt;
-
-                return (
-                  <button
-                    key={p.id}
-                    className={styles.dropdownItem}
-                    onMouseDown={() => handleSelect(p)}
-                    style={{
-                      display: "flex",
-                      flexDirection: "column",
-                      alignItems: "flex-start",
-                      gap: 4,
-                      opacity: matches ? 1 : 0.65,
-                      borderLeft: matches
-                        ? "3px solid #22c55e"
-                        : tieneArtsSeleccionadas
-                        ? "3px solid #f59e0b"
-                        : "3px solid transparent",
-                    }}
-                  >
-                    <div
-                      style={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        width: "100%",
-                        gap: 8,
-                        flexWrap: "wrap",
-                      }}
-                    >
-                      <span className={styles.itemName}>
-                        {p.fullName || "Sin nombre"}
-                      </span>
-                      <span
-                        style={{
-                          fontSize: "0.75em",
-                          padding: "2px 8px",
-                          borderRadius: 999,
-                          fontWeight: 600,
-                          background: matches ? "#dcfce7" : "#fef3c7",
-                          color: matches ? "#15803d" : "#92400e",
-                          whiteSpace: "nowrap",
-                        }}
-                      >
-                        🏢 {patientArt}
-                      </span>
-                    </div>
-
-                    <span className={styles.itemMeta}>
-                      DNI {p.trabajador?.dni || "—"} · Stro{" "}
-                      {p.ART?.nroSiniestro || "—"}
-                    </span>
-
-                    {!matches && tieneArtsSeleccionadas && (
-                      <span
-                        style={{
-                          fontSize: "0.75em",
-                          color: "#b45309",
-                          fontWeight: 500,
-                          marginTop: 2,
-                        }}
-                      >
-                        ⚠ No pertenece a {selectedArtsLabel}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </>
-          ) : searchTerm ? (
-            <div className={styles.emptyState}>No se encontró &quot;{searchTerm}&quot;</div>
-          ) : null}
         </div>
       )}
     </div>
