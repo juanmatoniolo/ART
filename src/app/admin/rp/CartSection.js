@@ -2,6 +2,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import { Stethoscope } from 'lucide-react';
 import styles from './page.module.css';
 import { fmtDate, getSubCodigoInfo, tipoCostoPorOrigen } from './helpers';
 import { money } from '../Facturacion/utils/calculos';
@@ -305,107 +306,89 @@ function RpCard({
                 rp.impreso ? styles.rpCardPrinted  : '',
             ].join(' ').trim()}
         >
-            {/* --- Header compacto --- */}
+            {/* --- Cabecera: tilde, tipo + paciente (siempre 2 renglones), fecha e impresa --- */}
             <div className={styles.rpCardCompactHeader}>
                 <input
                     type="checkbox"
                     className={styles.rpCardCheckbox}
                     checked={!!selected}
                     onChange={onToggleSelected}
-                    aria-label="Seleccionar RP"
+                    aria-label={`Seleccionar RP de ${pac.nombreCompleto || 'paciente sin nombre'}`}
                 />
 
                 <div className={styles.rpCardCompactMain}>
-                    <div
-                        className={styles.rpCardTitle}
-                        title={`${rp.tipoDoc || 'RP'}${rp.esLab ? ' LAB' : ''} · ${pac.nombreCompleto || ''}`}
-                    >
-                        {rp.tipoDoc}{rp.esLab ? ' LAB' : ''} · {pac.nombreCompleto || 'Sin paciente'}
-                    </div>
-                    <div className={styles.rpCardMeta}>
-                        <span>DNI <strong>{pac.dni || '—'}</strong></span>
-                        {pac.artSeguro && <span>ART <strong>{pac.artSeguro}</strong></span>}
-                        {med.apellido && (
-                            <span>
-                                🩺 <strong>{med.apellido}{med.nombre ? `, ${med.nombre}` : ''}</strong>
-                            </span>
-                        )}
+                    <span className={styles.rpTipo}>{rp.tipoDoc || 'RP'}{rp.esLab ? ' LAB' : ''}</span>
+                    <div className={styles.rpCardTitle} title={pac.nombreCompleto || ''}>
+                        {pac.nombreCompleto || 'Sin paciente'}
                     </div>
                 </div>
 
-                <button
-                    type="button"
-                    className={`${styles.printIconBtn} ${rp.impreso ? styles.printIconOn : ''}`}
-                    onClick={onTogglePrinted}
-                    title={rp.impreso ? 'Impresa — click para desmarcar' : 'Sin imprimir — click para marcar'}
-                    aria-label={rp.impreso ? 'Marcar como no impresa' : 'Marcar como impresa'}
-                >
-                    {rp.impreso ? '✓' : '🖨️'}
-                </button>
-
-                <span className={styles.badge}>{fmtDate(rp.fecha)}</span>
+                <div className={styles.rpCardSide}>
+                    <span className={styles.badge}>{fmtDate(rp.fecha)}</span>
+                    <button
+                        type="button"
+                        className={`${styles.printIconBtn} ${rp.impreso ? styles.printIconOn : ''}`}
+                        onClick={onTogglePrinted}
+                        title={rp.impreso ? 'Impresa: tocá para desmarcar' : 'Sin imprimir: tocá para marcar como impresa'}
+                        aria-label={rp.impreso ? 'Marcar como no impresa' : 'Marcar como impresa'}
+                    >
+                        {rp.impreso ? '✓ Impresa' : '🖨️ Sin imprimir'}
+                    </button>
+                </div>
             </div>
 
-            {/* --- Resumen --- */}
-            <div className={styles.rpCardSummary}>
-                <span className={styles.summaryChip}>
-                    {rp.esLibre && itemsCount === 0
-                        ? '✏️ Texto libre'
-                        : `${rp.esLab ? '🧪' : '📋'} ${itemsCount} ${rp.esLab ? 'estudio(s)' : 'práctica(s)'}`}
-                </span>
-                {insumosCount > 0 && (
-                    <span className={styles.summaryChip}>💊 {insumosCount} insumo(s)</span>
-                )}
-                {!rp.esLab && total > 0 && (
-                    <span className={styles.summaryChip} style={{ marginLeft: 'auto', color: '#a7f3d0', fontWeight: 700 }}>
-                        {money(total)}
+            {/* --- Datos: siempre las mismas filas y en el mismo orden --- */}
+            <dl className={styles.rpDatos}>
+                <dt>DNI</dt>
+                <dd>{pac.dni || '—'}</dd>
+                <dt>ART</dt>
+                <dd title={pac.artSeguro || ''}>{pac.artSeguro || '—'}</dd>
+                <dt><Stethoscope size={13} aria-label="Médico" /></dt>
+                <dd title={med.apellido ? `${med.apellido}${med.nombre ? `, ${med.nombre}` : ''}` : ''}>
+                    {med.apellido ? `${med.apellido}${med.nombre ? `, ${med.nombre}` : ''}` : '—'}
+                </dd>
+            </dl>
+
+            {/* --- Pie: resumen y acciones, siempre abajo --- */}
+            <div className={styles.rpCardPie}>
+                <div className={styles.rpCardSummary}>
+                    <span className={styles.summaryChip}>
+                        {rp.esLibre && itemsCount === 0
+                            ? '✏️ Texto libre'
+                            : `${rp.esLab ? '🧪' : '📋'} ${itemsCount} ${rp.esLab ? (itemsCount === 1 ? 'estudio' : 'estudios') : (itemsCount === 1 ? 'práctica' : 'prácticas')}`}
                     </span>
-                )}
-            </div>
+                    {insumosCount > 0 && (
+                        <span className={styles.summaryChip}>💊 {insumosCount} {insumosCount === 1 ? 'insumo' : 'insumos'}</span>
+                    )}
+                    {!rp.esLab && total > 0 && (
+                        <span className={styles.rpTotal}>$ {money(total)}</span>
+                    )}
+                </div>
 
-            {/* --- Fila de acciones --- */}
-            <div className={styles.rpCardExpandRow}>
-                <button
-                    className={styles.expandToggle}
-                    onClick={onToggleExpanded}
-                    aria-expanded={expanded}
-                    title={expanded ? 'Ocultar detalles' : 'Ver detalles'}
-                >
-                    {expanded ? '▲' : '▼'}
-                </button>
-                <button
-                    className={styles.btnGhost}
-                    style={{ fontSize: 12, padding: '4px 10px' }}
-                    onClick={onToggleExpanded}
-                >
-                    {expanded ? 'Ocultar detalles' : 'Ver detalles'}
-                </button>
+                <div className={styles.rpCardExpandRow}>
+                    <button
+                        type="button"
+                        className={styles.rpDetallesBtn}
+                        onClick={onToggleExpanded}
+                        aria-expanded={expanded}
+                    >
+                        {expanded ? '▲ Ocultar detalles' : '▼ Ver detalles'}
+                    </button>
 
-                <div style={{ marginLeft: 'auto', display: 'flex', gap: 4 }}>
-                    {onPrint && (
-                        <button className={styles.btnGhost} style={{ fontSize: 12, padding: '4px 10px' }}
-                            onClick={() => onPrint(rp)} title="Imprimir">
-                            🖨️
-                        </button>
-                    )}
-                    {onDownload && (
-                        <button className={styles.btnGhost} style={{ fontSize: 12, padding: '4px 10px' }}
-                            onClick={() => onDownload(rp)} title="Descargar PDF">
-                            📥
-                        </button>
-                    )}
-                    {onEdit && (
-                        <button className={styles.btnGhost} style={{ fontSize: 12, padding: '4px 10px' }}
-                            onClick={() => onEdit(rp)} title="Editar">
-                            ✏️
-                        </button>
-                    )}
-                    {onDelete && (
-                        <button className={styles.btnRemove}
-                            onClick={() => onDelete(rp.id)} title="Eliminar">
-                            ×
-                        </button>
-                    )}
+                    <div className={styles.rpAcciones}>
+                        {onPrint && (
+                            <button type="button" className={styles.rpAccion} onClick={() => onPrint(rp)} title="Imprimir" aria-label="Imprimir">🖨️</button>
+                        )}
+                        {onDownload && (
+                            <button type="button" className={styles.rpAccion} onClick={() => onDownload(rp)} title="Descargar PDF" aria-label="Descargar PDF">📥</button>
+                        )}
+                        {onEdit && (
+                            <button type="button" className={styles.rpAccion} onClick={() => onEdit(rp)} title="Editar" aria-label="Editar">✏️</button>
+                        )}
+                        {onDelete && (
+                            <button type="button" className={styles.btnRemove} onClick={() => onDelete(rp.id)} title="Eliminar" aria-label="Eliminar">×</button>
+                        )}
+                    </div>
                 </div>
             </div>
 

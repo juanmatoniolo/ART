@@ -501,6 +501,11 @@ export function buildPrintHtml(rps, logoSrc, mode = "print") {
         background: #fff;
     }
     .sheet:last-child { page-break-after: auto; break-after: auto; }
+    /* Orden en la hoja: de derecha a izquierda, de arriba hacia abajo */
+    .sheet > .rp:nth-child(1) { grid-column: 2; grid-row: 1; }
+    .sheet > .rp:nth-child(2) { grid-column: 1; grid-row: 1; }
+    .sheet > .rp:nth-child(3) { grid-column: 2; grid-row: 2; }
+    .sheet > .rp:nth-child(4) { grid-column: 1; grid-row: 2; }
 
     .rp {
         width: 100%; height: 100%;
