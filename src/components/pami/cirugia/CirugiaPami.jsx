@@ -56,6 +56,24 @@ const usuarioActual = () => {
   return ses.user || ses.usuario || ses.nombre || "sistema";
 };
 
+// Opciones para "Cirugía a realizar" y "Médico cirujano": lo ya cargado en las cirugías y OP de
+// PAMI, sin repetir, las más usadas primero. Lo que se guarda aparece solo la próxima vez.
+const limpiarMedico = (v) => String(v || "").trim().toUpperCase().replace(/^DRA?\.?\s+/, "").replace(/\s+/g, " ");
+const limpiarCx = (v) => String(v || "").trim().toUpperCase().replace(/\s+/g, " ");
+function opcionesRecordadas(pacientes) {
+  const cirugias = new Map(), medicos = new Map();
+  const sumar = (mapa, v) => { if (v.length >= 3) mapa.set(v, (mapa.get(v) || 0) + 1); };
+  Object.values(pacientes || {}).forEach((p) => {
+    Object.values(p?.cirugias || {}).forEach((c) => {
+      sumar(cirugias, limpiarCx(c?.procedimiento));
+      sumar(medicos, limpiarMedico(c?.grupoMedico?.cirujano));
+    });
+    Object.values(p?.ops || {}).forEach((o) => sumar(medicos, limpiarMedico(o?.medicoSolicitante)));
+  });
+  const ordenar = (mapa) => [...mapa].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "es")).map(([v]) => v);
+  return { cirugias: ordenar(cirugias), medicos: ordenar(medicos) };
+}
+
 /** Registro de PAMI/pacientes -> formulario */
 function desdePami(key, p = {}) {
   const fam = p.familiar || {};
@@ -92,6 +110,7 @@ export default function CirugiaPami({ basePath = "/admin", dniInicial = "", opId
   const router = useRouter();
   const { data: pacientesData, loaded } = useLiveNode("PAMI/pacientes");
   const pacientes = useMemo(() => pacientesData || {}, [pacientesData]);
+  const recordadas = useMemo(() => opcionesRecordadas(pacientes), [pacientes]);
 
   const [modo, setModo] = useState("existente");
   const [q, setQ] = useState("");
@@ -360,9 +379,17 @@ export default function CirugiaPami({ basePath = "/admin", dniInicial = "", opId
         <div className={cx.sectionHeader}><span className={cx.sectionIcon}>🏥</span><h2 className={cx.sectionTitle}>Datos de la cirugía</h2></div>
         <div className={`${cx.sectionBody} ${s.grid}`}>
           <label className={`${cx.field} ${s.span2}`}><span className={cx.fieldLabel}>Cirugía a realizar</span>
-            <input className={cx.input} value={form.cirugia} onChange={set("cirugia")} placeholder="Describir la cirugía…" /></label>
+            <input className={cx.input} value={form.cirugia} onChange={set("cirugia")} list="pami-cx-recordadas" autoComplete="off"
+              placeholder={recordadas.cirugias.length ? "Escribí o elegí una cirugía ya cargada…" : "Describir la cirugía…"} /></label>
           <label className={cx.field}><span className={cx.fieldLabel}>Médico cirujano</span>
-            <input className={cx.input} value={form.medico} onChange={set("medico")} placeholder="Nombre del profesional…" /></label>
+            <input className={cx.input} value={form.medico} onChange={set("medico")} list="pami-medicos-recordados" autoComplete="off"
+              placeholder={recordadas.medicos.length ? "Escribí o elegí un médico…" : "Nombre del profesional…"} /></label>
+          <datalist id="pami-cx-recordadas">
+            {recordadas.cirugias.map((v) => <option key={v} value={v} />)}
+          </datalist>
+          <datalist id="pami-medicos-recordados">
+            {recordadas.medicos.map((v) => <option key={v} value={v} />)}
+          </datalist>
           <div className={`${cx.field} ${s.span2}`}><span className={cx.fieldLabel}>Diagnóstico CIE-10 (queda en la ficha, no se imprime)</span>
             <DiagnosticoInput className={cx.input} value={form.diagnostico} onChange={(v) => setV("diagnostico", v)} /></div>
           <label className={cx.field}><span className={cx.fieldLabel}>N° de afiliado PAMI *</span>
