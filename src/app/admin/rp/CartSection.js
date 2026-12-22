@@ -327,12 +327,13 @@ function RpCard({
                     <span className={styles.badge}>{fmtDate(rp.fecha)}</span>
                     <button
                         type="button"
-                        className={`${styles.printIconBtn} ${rp.impreso ? styles.printIconOn : ''}`}
+                        className={styles.impresaSwitch}
                         onClick={onTogglePrinted}
-                        title={rp.impreso ? 'Impresa: tocá para desmarcar' : 'Sin imprimir: tocá para marcar como impresa'}
-                        aria-label={rp.impreso ? 'Marcar como no impresa' : 'Marcar como impresa'}
+                        aria-pressed={!!rp.impreso}
+                        title={rp.impreso ? 'Tocá para pasarla a sin imprimir' : 'Tocá para marcarla como impresa'}
                     >
-                        {rp.impreso ? '✓ Impresa' : '🖨️ Sin imprimir'}
+                        <span>{rp.impreso ? 'Impresa' : 'Sin imprimir'}</span>
+                        <span className={styles.impresaTrack} aria-hidden="true"><span className={styles.impresaThumb} /></span>
                     </button>
                 </div>
             </div>

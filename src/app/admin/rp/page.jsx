@@ -1374,6 +1374,17 @@ export default function RPPage() {
         setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
     }, []);
 
+    // Abrir la impresión no marca nada: no se sabe si la hoja salió. Se pregunta
+    // después (barra "¿Salieron bien impresas?") y se marca solo si se confirma.
+    const [porConfirmar, setPorConfirmar] = useState(null); // { ids, source }
+
+    const confirmarImpresas = useCallback(() => {
+        if (!porConfirmar) return;
+        if (porConfirmar.source === 'cart') markPrintedCart(porConfirmar.ids);
+        else markPrintedHistorial(porConfirmar.ids);
+        setPorConfirmar(null);
+    }, [porConfirmar, markPrintedCart, markPrintedHistorial]);
+
     const printList = useCallback((list, source = 'historial') => {
         if (!list?.length) return;
         const toPrint = selectedIds.size > 0
@@ -1381,11 +1392,8 @@ export default function RPPage() {
             : list;
         if (!toPrint.length) return;
         openOutputWindow(toPrint, 'print');
-
-        const ids = toPrint.map((r) => r.id);
-        if (source === 'cart') markPrintedCart(ids);
-        else markPrintedHistorial(ids);
-    }, [selectedIds, openOutputWindow, markPrintedCart, markPrintedHistorial]);
+        setPorConfirmar({ ids: toPrint.map((r) => r.id), source });
+    }, [selectedIds, openOutputWindow]);
 
     const downloadList = useCallback((list) => {
         if (!list?.length) return;
@@ -1398,9 +1406,8 @@ export default function RPPage() {
 
     const printOne = useCallback((r, source = 'historial') => {
         openOutputWindow([r], 'print');
-        if (source === 'cart') markPrintedCart([r.id]);
-        else markPrintedHistorial([r.id]);
-    }, [openOutputWindow, markPrintedCart, markPrintedHistorial]);
+        setPorConfirmar({ ids: [r.id], source });
+    }, [openOutputWindow]);
 
     const downloadOne = useCallback((r) => openOutputWindow([r], 'download'), [openOutputWindow]);
 
@@ -1500,6 +1507,21 @@ export default function RPPage() {
 
     return (
         <div className={styles.page}>
+            {porConfirmar && (
+                <div className={styles.confirmarImpresion} role="dialog" aria-live="polite" aria-label="Confirmar impresión">
+                    <span>
+                        ¿{porConfirmar.ids.length === 1 ? 'Salió bien impresa la RP' : `Salieron bien impresas las ${porConfirmar.ids.length} RP`}?
+                    </span>
+                    <div className={styles.confirmarImpresionBtns}>
+                        <button type="button" className={styles.btnPrimary} onClick={confirmarImpresas}>
+                            ✓ Sí, marcar como {porConfirmar.ids.length === 1 ? 'impresa' : 'impresas'}
+                        </button>
+                        <button type="button" className={styles.btnGhost} onClick={() => setPorConfirmar(null)}>
+                            No, dejar sin imprimir
+                        </button>
+                    </div>
+                </div>
+            )}
             <header className={styles.header}>
                 <div>
                     <h1 className={styles.title}>🩺 Recetas / RP</h1>
