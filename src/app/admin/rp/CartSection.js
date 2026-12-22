@@ -328,7 +328,7 @@ function RpCard({
                     <button
                         type="button"
                         className={styles.impresaSwitch}
-                        onClick={onTogglePrinted}
+                        onClick={() => onTogglePrinted?.(rp.id)}
                         aria-pressed={!!rp.impreso}
                         title={rp.impreso ? 'Tocá para pasarla a sin imprimir' : 'Tocá para marcarla como impresa'}
                     >
