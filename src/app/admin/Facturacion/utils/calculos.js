@@ -781,6 +781,197 @@ export const obtenerHonorariosAoter = (complejidad, valoresConvenio) => {
 };
 
 // ============================================================================
+//  CONVENIO: valores y convenio vigente (mismos que usa Facturación)
+// ============================================================================
+
+const VALORES_POR_DEFECTO = {
+  gastoRx: 1648,
+  galenoRx: 1411,
+  gastoOperatorio: 3281,
+  galenoQuir: 1435.5,
+  pension: 2838,
+  otrosGastos: 0,
+  valorUB: 1224.11,
+  consulta: 34650,
+  Curaciones_R: 0,
+  unidadBioquimica: 1224.11,
+  Dia_Pension_Internacion_Piso: 0,
+  Dia_UTI: 0,
+  Ecografia_Abdominal_Completa: 0,
+  Modulo_Oxigeno: 0,
+  Gastos_Artroscopia_Compleja: 0,
+};
+
+export const extraerValoresConvenio = (convenioData) => {
+  if (!convenioData || !convenioData.valores_generales) {
+    return {
+      ...VALORES_POR_DEFECTO,
+      honorarios_medicos: [],
+      _rawData: {},
+      _convenioName: "No seleccionado",
+    };
+  }
+
+  const vg = convenioData.valores_generales;
+  const buscarValor = (claves, defaultValue = 0) => {
+    for (const clave of claves) {
+      if (vg[clave] != null && vg[clave] !== "") return parseNumber(vg[clave]);
+    }
+    return defaultValue;
+  };
+
+  const extras = {};
+  for (const [k, v] of Object.entries(vg || {})) {
+    if (typeof v === "number" || typeof v === "string") extras[k] = parseNumber(v);
+  }
+
+  return {
+    gastoRx: buscarValor(["Gasto_Rx", "Gastos_Rx", "Gasto Rx", "gasto_rx"], 1648),
+    galenoRx: buscarValor(["Galeno_Rx_Practica", "Galeno_Rx_y_Practica", "Galeno_Rx", "galeno_rx"], 1411),
+    gastoOperatorio: buscarValor(["Gasto_Operatorio", "Gasto Operatorio", "gasto_operatorio", "GASTOS_OPERATORIOS"], 3281),
+    galenoQuir: buscarValor(["Galeno_Quir", "Galeno Quir", "Galeno_Quirurgico", "galeno_quir", "GALENO_QX"], 1435.5),
+    pension: buscarValor(["PENSION", "Pension", "Dia_Pension", "Día_Pensión", "pension"], 2838),
+    otrosGastos: buscarValor(["Otros_Gastos", "Otros gastos", "Otros_Gastos_Medicos", "otros_gastos"], 0),
+    consulta: buscarValor(["Consulta", "consulta", "CONSULTA"], 34650),
+    valorUB: buscarValor(
+      ["Laboratorios_NBU_T", "Laboratorios_NBU", "Unidad_Bioquimica", "Unidad Bioquimica", "UB", "unidad_bioquimica"],
+      1224.11
+    ),
+    unidadBioquimica: buscarValor(["Laboratorios_NBU_T", "Laboratorios_NBU", "Unidad_Bioquimica", "Unidad Bioquimica", "UB"], 1224.11),
+    Curaciones_R: buscarValor(["Curaciones_R", "CURACIONES_R", "Curaciones", "curaciones"], 0),
+    Dia_Pension_Internacion_Piso: buscarValor(
+      ["DIA_DE_PENSION-INTERNACION_PISO", "Dia_de_Pension-Internacion_Piso", "Dia_Pension_Internacion_Piso"],
+      0
+    ),
+    Dia_UTI: buscarValor(["DIA_UTI_(_G+H)", "Dia_UTI", "DIA_UTI"], 0),
+    Ecografia_Abdominal_Completa: buscarValor(["Ecografia_abdominal_completa", "Ecografia_Abdominal_Completa"], 0),
+    Modulo_Oxigeno: buscarValor(["MODULO_OXIGENO", "Modulo_Oxigeno"], 0),
+    Gastos_Artroscopia_Compleja: buscarValor(
+      ["GASTOS_ARTROSCOPIA_COMPLEJA_COMPLEJIDAD_8", "Gastos_Artroscopia_Compleja"],
+      0
+    ),
+
+    honorarios_medicos: convenioData.honorarios_medicos || [],
+    _rawData: vg,
+    _convenioName: convenioData.nombre || convenioData.key || "No seleccionado",
+
+    ...extras,
+  };
+};
+
+// Convenio vigente = el más nuevo: el de mayor número al principio de la clave
+// ("5-_SEPTIEMBRE_2026_..." gana a "4-_ART_MARZO_2026_..."); si ninguno tiene
+// número, el último cargado.
+export const convenioMasNuevo = (convenios) => {
+  const keys = Object.keys(convenios || {});
+  if (!keys.length) return "";
+  let mejor = "";
+  let mejorNum = -Infinity;
+  for (const k of keys) {
+    const m = /^\s*(\d+)/.exec(k);
+    if (!m) continue;
+    const n = Number(m[1]);
+    if (n >= mejorNum) {
+      mejorNum = n;
+      mejor = k;
+    }
+  }
+  return mejor || keys[keys.length - 1];
+};
+
+// ============================================================================
+//  PRÁCTICA COMO EN FACTURACIÓN (pestaña Prácticas)
+//  opciones.artroscopia: 'simple' | 'ligamento' | 'hombro' (código 120902)
+//  opciones.ecg: 'profesional' | 'clinica' (código 17.01.01)
+// ============================================================================
+
+const esEcografiaCap18 = (practica) => {
+  if (practica?.meta?.kind === "especial") return false;
+  return String(practica?.capitulo ?? "") === "18";
+};
+
+const valorDe = (v, ...claves) => {
+  for (const k of claves) {
+    const n = Number(v?.[k]);
+    if (n) return n;
+  }
+  return 0;
+};
+
+export const calcularPracticaFacturacion = (practica, valoresConvenio, opciones = {}) => {
+  const v = valoresConvenio;
+  if (!v) return { honorarioMedico: 0, gastoSanatorial: 0, soloHonorario: false, soloGasto: false };
+  const soloHon = (valor) => ({ honorarioMedico: valor, gastoSanatorial: 0, soloHonorario: true, soloGasto: false });
+  const soloGto = (valor) => ({ honorarioMedico: 0, gastoSanatorial: valor, soloHonorario: false, soloGasto: true });
+  const qgal = Number(practica.q_gal ?? practica.qgal) || 0;
+  const gto = Number(practica.gto) || 0;
+
+  if (practica.codigo === "FKT") return soloHon(valorDe(v, "FKT"));
+  if (practica.codigo === "FKT_+_MGT") return soloHon(valorDe(v, "FKT_+_MGT"));
+
+  if (practica.codigo === "17.01.01") {
+    const valorBase = valorDe(v, "ECG_Y_EX_EN_CV");
+    return (opciones.ecg || "profesional") === "profesional" ? soloHon(valorBase) : soloGto(valorBase);
+  }
+
+  if (["43.01.01", "43.10.01", "43.11.01"].includes(practica.codigo)) {
+    return soloGto(valorDe(v, "DIA_DE_PENSION-INTERNACION_PISO", "Dia_Pension_Internacion_Piso"));
+  }
+  if (practica.codigo === "400101") return soloGto(valorDe(v, "DIA_UTI_(_G+H)", "Dia_UTI"));
+  if (practica.codigo === "431107") return soloGto(valorDe(v, "MODULO_OXIGENO", "Modulo_Oxigeno"));
+  if (practica.codigo === "MOD8") {
+    return soloGto(valorDe(v, "GASTOS_ARTROSCOPIA_COMPLEJA_COMPLEJIDAD_8", "Gastos_Artroscopia_Compleja"));
+  }
+
+  if (practica.codigo === "120902") {
+    const tipo = opciones.artroscopia || "simple";
+    const gastoKey =
+      tipo === "simple"
+        ? "Artroscopia_Simple_Gastos_Sanatoriales"
+        : tipo === "ligamento"
+          ? "Lig_Cruzado_Gastos_Sanatoriales"
+          : "Artroscopia_Hombro";
+    return { ...soloGto(valorDe(v, gastoKey)), soloGasto: true };
+  }
+
+  if (String(practica.capitulo) === "12") {
+    return {
+      honorarioMedico: valorDe(v, "Galeno_Quir") * qgal,
+      gastoSanatorial: valorDe(v, "Gasto_Operatorio") * gto,
+      soloHonorario: false,
+      soloGasto: false,
+    };
+  }
+
+  if (
+    String(practica.capitulo) === "34" ||
+    (practica.capituloNombre && String(practica.capituloNombre).toLowerCase().includes("radiolog"))
+  ) {
+    const galenoRx = valorDe(v, "Galeno_Rx_Practica");
+    const gastoRx = valorDe(v, "Gasto_Rx");
+    return {
+      honorarioMedico: galenoRx * qgal + (gastoRx * gto) / 2,
+      gastoSanatorial: (gastoRx * gto) / 2,
+      soloHonorario: false,
+      soloGasto: false,
+    };
+  }
+
+  if (esEcografiaCap18(practica)) {
+    return {
+      honorarioMedico: valorDe(v, "Galeno_Rx_Practica") * qgal,
+      gastoSanatorial: valorDe(v, "Gasto_Rx") * gto,
+      soloHonorario: false,
+      soloGasto: false,
+    };
+  }
+
+  if (practica.meta?.kind === "especial") return soloHon(valorDe(v, practica.meta.baseKey));
+
+  return calcularPractica(practica, v);
+};
+
+// ============================================================================
 //  ALIASES
 // ============================================================================
 

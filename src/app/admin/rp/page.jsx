@@ -10,8 +10,6 @@ import { useDebounce } from '@/hooks/useDebounce';
 import Fuse from 'fuse.js';
 import {
     money,
-    calcularPractica,
-    obtenerHonorariosAoter,
 } from '../Facturacion/utils/calculos';
 
 import styles from './page.module.css';
@@ -19,6 +17,8 @@ import {
     fmtDate,
     sanitizeForFirebase,
     extraerValoresConvenio,
+    convenioMasNuevo,
+    calcularPracticaRP,
     tipoCostoPorOrigen,
     getSubCodigoInfo,
     buildPrintHtml,
@@ -834,25 +834,9 @@ export default function RPPage() {
                 const conv = convSnap.exists() ? convSnap.val() : {};
                 setConvenios(conv);
 
-                const keys = Object.keys(conv);
-                let elegir = '';
-                if (keys.length > 0) {
-                    let stored = null;
-                    try { stored = localStorage.getItem('convenioActivo'); } catch {}
-
-                    if (stored && conv[stored]) {
-                        elegir = stored;
-                    } else {
-                        const sorted = [...keys].sort((a, b) => {
-                            const aT = Number(conv[a]?.createdAt ?? conv[a]?.creado ?? conv[a]?.fecha ?? conv[a]?.updatedAt ?? 0);
-                            const bT = Number(conv[b]?.createdAt ?? conv[b]?.creado ?? conv[b]?.fecha ?? conv[b]?.updatedAt ?? 0);
-                            return bT - aT;
-                        });
-                        elegir = sorted[0];
-                    }
-                }
-                setConvenioSel(elegir);
-                try { if (elegir) localStorage.setItem('convenioActivo', elegir); } catch {}
+                // Siempre el convenio más nuevo (el último cargado). Se puede cambiar
+                // para un RP puntual, pero al volver a abrir arranca otra vez en el vigente.
+                setConvenioSel(convenioMasNuevo(conv));
 
                 if (rpSnap.exists()) {
                     const h = rpSnap.val();
@@ -1080,87 +1064,11 @@ export default function RPPage() {
     }, []);
 
     // ============ Cálculo combinado ============
-    const calcularCostoConDesglose = useCallback((item, insumos = []) => {
-        const codeNorm = normCodeStr(item.codigo);
-        const totalInsumos = (insumos || []).reduce(
-            (a, x) => a + (Number(x.precioFacturacion) || 0) * parseCantidad(x.cantidad),
-            0
-        );
-
-        if (!codeNorm || item.origen === 'libre') {
-            return {
-                honorarioMedico: 0,
-                gastoSanatorial: totalInsumos,
-                total: totalInsumos,
-                formula: '',
-            };
-        }
-
-        const nnItem =
-            item.origen === 'nacional'
-                ? item
-                : nacional.find((p) => normCodeStr(p.codigo) === codeNorm);
-
-        const aoterMatches = aoter.filter((p) => normCodeStr(p.codigo) === codeNorm);
-        const aoterItem =
-            item.origen === 'aoter'
-                ? item
-                : aoterMatches.sort((a, b) => (b.complejidad || 0) - (a.complejidad || 0))[0];
-
-        let nnCalc = null;
-        if (nnItem) nnCalc = calcularPractica(nnItem, valoresConvenio);
-
-        let aoterHonor = 0;
-        let aoterFormula = '';
-        if (aoterItem) {
-            const { cirujano } = obtenerHonorariosAoter(aoterItem.complejidad, valoresConvenio);
-            aoterHonor = Number(cirujano) || 0;
-            aoterFormula = `AOTER Comp.${aoterItem.complejidad}`;
-        }
-
-        let base;
-        if (aoterItem && nnItem) {
-            const gasto = Number(nnCalc?.gastoSanatorial) || 0;
-            base = {
-                honorarioMedico: aoterHonor,
-                gastoSanatorial: gasto,
-                total: aoterHonor + gasto,
-                formula: `${aoterFormula} + gasto NN`,
-                desglose: { honorarioOrigen: 'aoter', gastoOrigen: 'nacional' },
-            };
-        } else if (nnItem) {
-            base = {
-                honorarioMedico: Number(nnCalc?.honorarioMedico) || 0,
-                gastoSanatorial: Number(nnCalc?.gastoSanatorial) || 0,
-                total: Number(nnCalc?.total) || 0,
-                formula: nnCalc?.formula || '',
-                desglose: { honorarioOrigen: 'nacional', gastoOrigen: 'nacional' },
-            };
-        } else if (aoterItem) {
-            base = {
-                honorarioMedico: aoterHonor,
-                gastoSanatorial: 0,
-                total: aoterHonor,
-                formula: aoterFormula,
-                desglose: { honorarioOrigen: 'aoter', gastoOrigen: null },
-            };
-        } else {
-            base = {
-                honorarioMedico: 0,
-                gastoSanatorial: 0,
-                total: 0,
-                formula: '',
-                desglose: { honorarioOrigen: null, gastoOrigen: null },
-            };
-        }
-
-        const gastoConInsumos = base.gastoSanatorial + totalInsumos;
-        return {
-            ...base,
-            gastoSanatorial: gastoConInsumos,
-            total: base.honorarioMedico + gastoConInsumos,
-        };
-    }, [nacional, aoter, valoresConvenio]);
+    // Mismo cálculo que Facturación (helpers.calcularPracticaRP)
+    const calcularCostoConDesglose = useCallback(
+        (item, insumos = []) => calcularPracticaRP(item, valoresConvenio, nacional, aoter, insumos),
+        [nacional, aoter, valoresConvenio]
+    );
 
     // ============ Prácticas / Labs ============
     const addPractica = useCallback((item) => {
@@ -1604,14 +1512,13 @@ export default function RPPage() {
                     <select
                         className={styles.select}
                         value={convenioSel}
-                        onChange={(e) => {
-                            const v = e.target.value;
-                            setConvenioSel(v);
-                            try { localStorage.setItem('convenioActivo', v); } catch {}
-                        }}
+                        onChange={(e) => setConvenioSel(e.target.value)}
                     >
                         {Object.keys(convenios).map((k) => (
-                            <option key={k} value={k}>{convenios[k]?.nombre || k}</option>
+                            <option key={k} value={k}>
+                                {(convenios[k]?.nombre || k).replace(/_/g, " ")}
+                                {k === convenioMasNuevo(convenios) ? " (vigente)" : ""}
+                            </option>
                         ))}
                     </select>
                 </label>
@@ -1895,7 +1802,9 @@ export default function RPPage() {
                 )
             )}
 
-            {activeTab === 'stats' && <Estadisticas historial={historial} />}
+            {activeTab === 'stats' && (
+                <Estadisticas historial={historial} convenios={convenios} nacional={nacional} aoter={aoter} />
+            )}
 
             <SaveAtajoModal
                 open={saveAtajoOpen}

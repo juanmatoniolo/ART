@@ -12,7 +12,7 @@ import {
   isSubsiguiente,
   vincularSubsiguientes,
   highlight,
-  calcularPractica
+  calcularPracticaFacturacion
 } from '../utils/calculos';
 import styles from './practicas.module.css';
 
@@ -122,103 +122,11 @@ export default function PracticasModule({ practicasAgregadas, agregarPractica, o
   // ============================================================
   //  CÁLCULO
   // ============================================================
-  const getCalculo = useCallback((practica) => {
-    if (!valoresConvenio) return { honorarioMedico: 0, gastoSanatorial: 0, soloHonorario: false, soloGasto: false };
-
-    // FKT y FKT+MGT
-    if (practica.codigo === 'FKT') {
-      const valor = Number(valoresConvenio['FKT']) || 0;
-      return { honorarioMedico: valor, gastoSanatorial: 0, soloHonorario: true, soloGasto: false };
-    }
-    if (practica.codigo === 'FKT_+_MGT') {
-      const valor = Number(valoresConvenio['FKT_+_MGT']) || 0;
-      return { honorarioMedico: valor, gastoSanatorial: 0, soloHonorario: true, soloGasto: false };
-    }
-
-    // ECG
-    if (practica.codigo === '17.01.01') {
-      const valorBase = Number(valoresConvenio['ECG_Y_EX_EN_CV']) || 0;
-      const tipo = ecgSelections[practica.__key] || 'profesional';
-      if (tipo === 'profesional') {
-        return { honorarioMedico: valorBase, gastoSanatorial: 0, soloHonorario: true, soloGasto: false };
-      } else {
-        return { honorarioMedico: 0, gastoSanatorial: valorBase, soloHonorario: false, soloGasto: true };
-      }
-    }
-
-    // --- NUEVOS MÓDULOS (siempre gasto clínica) ---
-    if (practica.codigo === '43.01.01' || practica.codigo === '43.10.01' || practica.codigo === '43.11.01') {
-      const valor = Number(valoresConvenio['DIA_DE_PENSION-INTERNACION_PISO'] || valoresConvenio['Dia_Pension_Internacion_Piso']) || 0;
-      return { honorarioMedico: 0, gastoSanatorial: valor, soloHonorario: false, soloGasto: true };
-    }
-
-    if (practica.codigo === '400101') {
-      const valor = Number(valoresConvenio['DIA_UTI_(_G+H)'] || valoresConvenio['Dia_UTI']) || 0;
-      return { honorarioMedico: 0, gastoSanatorial: valor, soloHonorario: false, soloGasto: true };
-    }
-
-    if (practica.codigo === '431107') {
-      const valor = Number(valoresConvenio['MODULO_OXIGENO'] || valoresConvenio['Modulo_Oxigeno']) || 0;
-      return { honorarioMedico: 0, gastoSanatorial: valor, soloHonorario: false, soloGasto: true };
-    }
-
-    if (practica.codigo === 'MOD8') {
-      const valor = Number(valoresConvenio['GASTOS_ARTROSCOPIA_COMPLEJA_COMPLEJIDAD_8'] || valoresConvenio['Gastos_Artroscopia_Compleja']) || 0;
-      return { honorarioMedico: 0, gastoSanatorial: valor, soloHonorario: false, soloGasto: true };
-    }
-
-    // Artroscopia (código 120902) con tres opciones
-    if (practica.codigo === '120902') {
-      const tipo = artroscopiaSelections[practica.__key] || 'simple';
-      let gastoKey;
-      if (tipo === 'simple') gastoKey = 'Artroscopia_Simple_Gastos_Sanatoriales';
-      else if (tipo === 'ligamento') gastoKey = 'Lig_Cruzado_Gastos_Sanatoriales';
-      else gastoKey = 'Artroscopia_Hombro';
-      const gasto = Number(valoresConvenio[gastoKey]) || 0;
-      return { honorarioMedico: 0, gastoSanatorial: gasto, soloHonorario: false, soloGasto: true };
-    }
-
-    // Capítulo 12 (cirugías generales)
-    if (String(practica.capitulo) === '12') {
-      const gastoOperatorio = Number(valoresConvenio['Gasto_Operatorio']) || 0;
-      const galenoQuir = Number(valoresConvenio['Galeno_Quir']) || 0;
-      const honorario = galenoQuir * (practica.q_gal || 0);
-      const gasto = gastoOperatorio * (practica.gto || 0);
-      return { honorarioMedico: honorario, gastoSanatorial: gasto, soloHonorario: false, soloGasto: false };
-    }
-
-    // Radiografías
-    if (practica.capitulo === '34' || (practica.capituloNombre && practica.capituloNombre.toLowerCase().includes('radiolog'))) {
-      const galenoRx = Number(valoresConvenio['Galeno_Rx_Practica']) || 0;
-      const gastoRx = Number(valoresConvenio['Gasto_Rx']) || 0;
-      const honorario = (galenoRx * (practica.q_gal || 0)) + ((gastoRx * (practica.gto || 0)) / 2);
-      const gasto = ((gastoRx * (practica.gto || 0)) / 2);
-      return { honorarioMedico: honorario, gastoSanatorial: gasto, soloHonorario: false, soloGasto: false };
-    }
-
-    // ✅ ECOGRAFÍAS: separamos Honorario (Galeno) y Gasto (Gasto_Rx)
-    if (isEcografia(practica)) {
-      const galenoRx = Number(valoresConvenio['Galeno_Rx_Practica']) || 0;
-      const gastoRx = Number(valoresConvenio['Gasto_Rx']) || 0;
-      const honorarioMedico = galenoRx * (practica.q_gal || 0);
-      const gastoSanatorial = gastoRx * (practica.gto || 0);
-      return {
-        honorarioMedico,
-        gastoSanatorial,
-        soloHonorario: false,  // para que se muestre el gasto en la tabla
-        soloGasto: false
-      };
-    }
-
-    // Prácticas con meta especial (ej: eco partes blandas, eco abdominal)
-    if (practica.meta?.kind === 'especial') {
-      const valorBase = Number(valoresConvenio[practica.meta.baseKey]) || 0;
-      return { honorarioMedico: valorBase, gastoSanatorial: 0, soloHonorario: true, soloGasto: false };
-    }
-
-    // Resto: usar calcularPractica de utils
-    return calcularPractica(practica, valoresConvenio);
-  }, [valoresConvenio, artroscopiaSelections, ecgSelections]);
+  // Mismo cálculo que usa RP (utils/calculos.js)
+  const getCalculo = useCallback((practica) => calcularPracticaFacturacion(practica, valoresConvenio, {
+    artroscopia: artroscopiaSelections[practica.__key],
+    ecg: ecgSelections[practica.__key],
+  }), [valoresConvenio, artroscopiaSelections, ecgSelections]);
 
   // ============================================================
   //  AGREGAR PRÁCTICA

@@ -640,6 +640,16 @@
 /* ================================================================
    KPI GRID
    ================================================================ */
+.convenioNota {
+    margin: 0;
+    padding: 10px 14px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--c-border);
+    background: var(--c-bg-soft);
+    color: var(--c-text-soft);
+    font-size: 13px;
+}
+.convenioNota strong { color: var(--c-text); }
 .kpiGrid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
@@ -1021,24 +1031,22 @@
     color: var(--c-text);
     margin: 0 0 4px;
 }
-.tableScrollX {
+/* Contenedor de cada tabla: mide su propio ancho (container query) para
+   apilar las filas cuando no entran, sin barra de desplazamiento horizontal. */
+.tablaWrap {
     width: 100%;
-    overflow-x: auto;
+    container-type: inline-size;
+    container-name: tabla;
     border-radius: var(--radius-sm);
     border: 1px solid var(--c-border);
     background: var(--c-bg);
-}
-.tableScrollX::-webkit-scrollbar { height: 8px; }
-.tableScrollX::-webkit-scrollbar-thumb {
-    background: var(--c-border-strong);
-    border-radius: 4px;
 }
 .dataTable {
     width: 100%;
     border-collapse: collapse;
     font-size: 13px;
+    display: table;
 }
-.dataTableAuto { min-width: 720px; }
 .dataTableFixed { table-layout: fixed; }
 .dataTable thead {
     background: var(--c-bg-soft);
@@ -1059,14 +1067,42 @@
     white-space: nowrap;
     user-select: none;
 }
-.thSortable {
+/* Encabezado ordenable: el botón ocupa toda la celda */
+.dataTable th:has(> .thBtn) { padding: 0; }
+.thBtn {
+    all: unset;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    min-height: 36px;
+    padding: 11px 12px;
     cursor: pointer;
+    font: inherit;
+    color: inherit;
+    text-transform: inherit;
+    letter-spacing: inherit;
     transition: background var(--t-fast), color var(--t-fast);
 }
-.thSortable:hover {
-    background: var(--c-bg-hover);
-    color: var(--c-primary-dark);
+.numCol .thBtn { justify-content: flex-end; }
+.thBtn:hover { background: var(--c-bg-hover); color: var(--c-primary-dark); }
+.thBtn:focus-visible { outline: 2px solid var(--c-primary); outline-offset: -2px; }
+.sortIcon::after { content: "↕"; opacity: 0.35; font-size: 11px; }
+.dataTable th[aria-sort="ascending"] .sortIcon::after { content: "▲"; opacity: 1; }
+.dataTable th[aria-sort="descending"] .sortIcon::after { content: "▼"; opacity: 1; }
+.dataTable th[aria-sort] { color: var(--c-primary-dark); }
+
+.srOnly {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
 }
+.celdaTitulo { font-weight: 600; }
+.cero { color: var(--c-text-faint) !important; font-weight: 400; }
 .dataTable td {
     padding: 10px 12px;
     border-bottom: 1px solid var(--c-border);
@@ -1100,6 +1136,8 @@
 }
 .expandCol { text-align: right; width: 110px; }
 .expandBtn {
+    font: inherit;
+    cursor: pointer;
     display: inline-flex;
     align-items: center;
     gap: 4px;
@@ -1117,6 +1155,7 @@
     color: #fff;
     border-color: var(--c-primary);
 }
+.detalleCelda { padding: 14px 20px; }
 .dataTable tfoot td {
     padding: 12px;
     font-weight: 800;
@@ -1389,7 +1428,7 @@
     .kpiValue { font-size: 18px; }
     .miniChartRow { grid-template-columns: 90px 1fr 80px; font-size: 11.5px; }
     .dateInputsRow { grid-template-columns: 1fr; }
-    .tabs { flex-wrap: nowrap; overflow-x: auto; }
+    .tabs { flex-wrap: wrap; }
     .tab { padding: 8px 12px; font-size: 12.5px; }
     .modalCard,
     .modalCardWide { max-width: 100%; }
@@ -1427,4 +1466,61 @@
     .tableBlock,
     .chartCard,
     .insightsBox { box-shadow: none; border-color: #ccc; }
+}
+/* ================================================================
+   TABLAS APILADAS: si la tabla mide 640px o menos, cada fila es una
+   tarjeta (la primera columna arriba como título y el resto como
+   "ETIQUETA  valor"). El encabezado se oculta y la etiqueta sale de
+   data-label.
+   ================================================================ */
+@container tabla (max-width: 640px) {
+    .dataTable thead { display: none; }
+    .dataTable,
+    .dataTable tbody,
+    .dataTable tfoot { display: block; width: 100%; }
+    .dataTable tr {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        padding: 10px 12px;
+        border-bottom: 1px solid var(--c-border);
+    }
+    .dataTable tbody tr:nth-child(even) td,
+    .dataTable tbody tr:hover td { background: transparent; }
+    .dataTable tbody tr:nth-child(even) { background: var(--c-bg-soft); }
+    .dataTable td,
+    .dataTable tfoot td {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 12px;
+        padding: 3px 0;
+        border: 0;
+        text-align: right;
+        max-width: none;
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+    .dataTable td[data-label]::before {
+        content: attr(data-label);
+        flex: none;
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.4px;
+        color: var(--c-text-mute);
+        text-align: left;
+    }
+    .dataTable td.celdaTitulo {
+        display: block;
+        text-align: left;
+        font-size: 14px;
+        padding-bottom: 6px;
+    }
+    .dataTable td.celdaTitulo::before { content: none; }
+    .dataTable td.expandCol { justify-content: flex-end; width: auto; padding-top: 8px; }
+    .dataTable tr.monthDetailRow { padding: 0; }
+    .dataTable tr.monthDetailRow td,
+    .dataTable .detalleCelda { display: block; padding: 10px 8px !important; }
+    .dataTable tfoot tr { border-bottom: 0; }
+    .dataTable tfoot td { background: transparent; }
 }

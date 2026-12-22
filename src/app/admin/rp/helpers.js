@@ -1,6 +1,13 @@
 import { notify } from "@/lib/notify";
 // app/admin/rp/helpers.js
 import { getFirmaCargada } from "@/lib/firmas";
+import {
+	extraerValoresConvenio,
+	convenioMasNuevo,
+	calcularPracticaFacturacion,
+	obtenerHonorariosAoter,
+	parseNumber,
+} from "@/app/admin/Facturacion/utils/calculos";
 
 // =====================================================================
 //  FECHAS / STRINGS / SANITIZACIÓN
@@ -51,24 +58,75 @@ export function sanitizeForFirebase(value) {
 	return value;
 }
 
-export function extraerValoresConvenio(c) {
-	if (!c?.valores_generales) return { honorarios_medicos: [] };
-	const out = { honorarios_medicos: c.honorarios_medicos || [] };
-	for (const [k, v] of Object.entries(c.valores_generales)) {
-		out[k] = typeof v === "number" ? v : parseNumberLocal(v);
-	}
-	return out;
-}
+// Valores del convenio y cálculo de cada práctica: los mismos de Facturación
+// (utils/calculos.js), así RP y la factura dan los mismos montos.
+export { extraerValoresConvenio, convenioMasNuevo };
 
-function parseNumberLocal(val) {
-	if (val == null || val === "") return 0;
-	const s = String(val).trim().replace(/\s+/g, "");
-	const cleaned = s
-		.replace(/\./g, "")
-		.replace(",", ".")
-		.replace(/[^\d.-]/g, "");
-	const n = Number(cleaned);
-	return Number.isFinite(n) ? n : 0;
+const normCodigo = (c) => String(c ?? "").replace(/\D/g, "");
+
+// Honorario y gasto de una práctica del RP.
+// - Nomenclador nacional: igual que la pestaña Prácticas de Facturación.
+// - Si el código también está en AOTER: honorario del cirujano por complejidad
+//   (AOTER) y gasto del nacional.
+// - Escrito a mano ("libre"): sin valor; solo suman los insumos.
+export function calcularPracticaRP(item, valoresConvenio, nacional = [], aoter = [], insumos = item?.insumos) {
+	const totalInsumos = (insumos || []).reduce(
+		(a, x) => a + (Number(x.precioFacturacion) || 0) * (x.cantidad == null || x.cantidad === "" ? 1 : parseNumber(x.cantidad)),
+		0
+	);
+	const codeNorm = normCodigo(item?.codigo);
+	const conInsumos = (base) => ({
+		...base,
+		gastoSanatorial: base.gastoSanatorial + totalInsumos,
+		total: base.honorarioMedico + base.gastoSanatorial + totalInsumos,
+		insumos: totalInsumos,
+	});
+	const vacio = { honorarioMedico: 0, gastoSanatorial: 0, formula: "", desglose: { honorarioOrigen: null, gastoOrigen: null } };
+	if (!codeNorm || item.origen === "libre") return conInsumos(vacio);
+
+	const nnItem =
+		nacional.find((p) => normCodigo(p.codigo) === codeNorm) ||
+		(item.origen === "nacional" ? item : null);
+	const aoterItem =
+		item.origen === "aoter"
+			? item
+			: aoter
+					.filter((p) => normCodigo(p.codigo) === codeNorm)
+					.sort((a, b) => (b.complejidad || 0) - (a.complejidad || 0))[0];
+
+	const nn = nnItem ? calcularPracticaFacturacion(nnItem, valoresConvenio) : null;
+	const aoterHon = aoterItem
+		? Number(obtenerHonorariosAoter(aoterItem.complejidad, valoresConvenio).cirujano) || 0
+		: 0;
+	const aoterFormula = aoterItem ? `AOTER Comp.${aoterItem.complejidad}` : "";
+
+	if (aoterItem && nn) {
+		return conInsumos({
+			honorarioMedico: aoterHon,
+			gastoSanatorial: Number(nn.gastoSanatorial) || 0,
+			formula: `${aoterFormula} + gasto NN`,
+			desglose: { honorarioOrigen: "aoter", gastoOrigen: "nacional" },
+		});
+	}
+	if (nn) {
+		return conInsumos({
+			honorarioMedico: Number(nn.honorarioMedico) || 0,
+			gastoSanatorial: Number(nn.gastoSanatorial) || 0,
+			formula: nn.formula || "",
+			qgal: nn.meta?.qgal ?? (Number(nnItem.q_gal ?? nnItem.qgal) || 0),
+			gto: nn.meta?.gto ?? (Number(nnItem.gto) || 0),
+			desglose: { honorarioOrigen: "nacional", gastoOrigen: "nacional" },
+		});
+	}
+	if (aoterItem) {
+		return conInsumos({
+			honorarioMedico: aoterHon,
+			gastoSanatorial: 0,
+			formula: aoterFormula,
+			desglose: { honorarioOrigen: "aoter", gastoOrigen: null },
+		});
+	}
+	return conInsumos(vacio);
 }
 
 export const tipoCostoPorOrigen = (origen, hayAoter) => {

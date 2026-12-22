@@ -4,9 +4,9 @@ import { notify } from "@/lib/notify";
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import styles from './Estadisticas.module.css';
-import { fmtDate, extraerValoresConvenio } from './helpers';
+import { fmtDate, extraerValoresConvenio, convenioMasNuevo, calcularPracticaRP } from './helpers';
 import { buildStatsPrintHtml } from './statsPrint';
-import { calcularPractica, obtenerHonorariosAoter, parseNumber } from '@/app/admin/Facturacion/utils/calculos';
+import { parseNumber } from '@/app/admin/Facturacion/utils/calculos';
 
 // =====================================================================
 //  HELPERS
@@ -73,62 +73,26 @@ const codKey = (p) =>
         : String(p.codigo);
 const codLabel = (p) => p.codigo || (p.origen === 'libre' ? 'Libre' : '—');
 
-// Helper central para calcular una práctica EXACTAMENTE como en utils/calculos.js
+// Valores del convenio, calculados una vez por convenio.
+const valoresCache = new WeakMap();
+const valoresDe = (conv) => {
+    if (!conv) return extraerValoresConvenio(null);
+    if (!valoresCache.has(conv)) valoresCache.set(conv, extraerValoresConvenio(conv));
+    return valoresCache.get(conv);
+};
+
+// Cada práctica se calcula igual que en Facturación (helpers.calcularPracticaRP),
+// con el convenio con que se hizo el RP; si no tiene, con el más nuevo.
 const calcPractice = (p, convenios, nacional = [], aoter = [], rConvenio) => {
     if (p.origen === 'libre') return { hon: 0, gto: 0, total: 0, qgal: 0, gtoBase: 0 };
-    const convKey = rConvenio || Object.keys(convenios || {})[0];
-    const conv = convenios?.[convKey];
-    const valoresConvenio = extraerValoresConvenio(conv);
-    
-    const codeNorm = normCodeStr(p.codigo);
-    const nnItem = p.origen === 'nacional' ? p : nacional.find(x => normCodeStr(x.codigo) === codeNorm);
-    const aoterMatches = aoter.filter(x => normCodeStr(x.codigo) === codeNorm);
-    const aoterItem = p.origen === 'aoter' ? p : aoterMatches.sort((a,b) => (b.complejidad||0) - (a.complejidad||0))[0];
-
-    let nnCalc = null;
-    if (nnItem) {
-        const realNnItem = nacional.find(x => normCodeStr(x.codigo) === codeNorm) || nnItem;
-        nnCalc = calcularPractica(realNnItem, valoresConvenio);
-        
-        // Regla RX: Dividir gasto en 2 y sumar mitad a honorario
-        const isRx = realNnItem.capitulo === '34' || realNnItem.capitulo === 34 || nnCalc.meta?.gastoKey === 'Gasto_Rx';
-        if (isRx) {
-            const mitad = nnCalc.gastoSanatorial / 2;
-            nnCalc.honorarioMedico += mitad;
-            nnCalc.gastoSanatorial = mitad;
-            nnCalc.total = nnCalc.honorarioMedico + nnCalc.gastoSanatorial;
-        }
-    }
-
-    let aoterHonor = 0;
-    if (aoterItem) {
-        const { cirujano } = obtenerHonorariosAoter(aoterItem.complejidad, valoresConvenio);
-        aoterHonor = Number(cirujano) || 0;
-    }
-
-    let pHon = 0, pGto = 0;
-    if (aoterItem && nnItem) {
-        pHon = aoterHonor;
-        pGto = Number(nnCalc?.gastoSanatorial) || 0;
-    } else if (nnItem) {
-        pHon = Number(nnCalc?.honorarioMedico) || 0;
-        pGto = Number(nnCalc?.gastoSanatorial) || 0;
-    } else if (aoterItem) {
-        pHon = aoterHonor;
-    }
-
-    const totalInsumos = (p.insumos || []).reduce(
-        (a, x) => a + (Number(x.precioFacturacion) || 0) * parseNumber(x.cantidad || 1),
-        0
-    );
-    pGto += totalInsumos;
-
-    return { 
-        hon: pHon, 
-        gto: pGto, 
-        total: pHon + pGto, 
-        qgal: nnCalc?.meta?.qgal || p.qgal || p.q_gal || 0, 
-        gtoBase: nnCalc?.meta?.gto || p.gto || 0 
+    const convKey = rConvenio && convenios?.[rConvenio] ? rConvenio : convenioMasNuevo(convenios);
+    const c = calcularPracticaRP(p, valoresDe(convenios?.[convKey]), nacional, aoter);
+    return {
+        hon: c.honorarioMedico,
+        gto: c.gastoSanatorial,
+        total: c.total,
+        qgal: c.qgal || p.qgal || p.q_gal || 0,
+        gtoBase: c.gto || p.gto || 0,
     };
 };
 
@@ -340,7 +304,9 @@ function RangeInputs({ title, minVal, maxVal, onMin, onMax }) {
 // =====================================================================
 //  TABLA GENÉRICA
 // =====================================================================
-function DataTable({ columns, rows, rowKey, footer, defaultSort, renderDetail, pageSize = 100, empty = 'Sin datos.', search }) {
+const COLLATOR = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
+
+function DataTable({ columns, rows, rowKey, footer, defaultSort, renderDetail, pageSize = 100, empty = 'Sin datos.', search, caption }) {
     const [sort, setSort] = useState(defaultSort || null);
     const [open, setOpen] = useState(null);
     const [visible, setVisible] = useState(pageSize);
@@ -367,7 +333,7 @@ function DataTable({ columns, rows, rowKey, footer, defaultSort, renderDetail, p
         return [...filtered].sort((a, b) => {
             const x = get(a);
             const y = get(b);
-            if (typeof x === 'string' || typeof y === 'string') return String(x ?? '').localeCompare(String(y ?? ''), 'es') * dir;
+            if (typeof x === 'string' || typeof y === 'string') return COLLATOR.compare(String(x ?? ''), String(y ?? '')) * dir;
             return ((x || 0) - (y || 0)) * dir;
         });
     }, [filtered, sort, columns]);
@@ -375,22 +341,37 @@ function DataTable({ columns, rows, rowKey, footer, defaultSort, renderDetail, p
     const onSort = (key) =>
         setSort((prev) => (prev?.key === key ? { key, dir: prev.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'desc' }));
 
+    // Un monto en 0 se ve apagado para que resalten los que tienen valor.
+    const esCero = (c, row) => {
+        if (!c.num) return false;
+        const v = c.sortValue ? c.sortValue(row) : row[c.key];
+        return typeof v === 'number' && v === 0;
+    };
+
     if (!rows.length) return <p className={styles.emptyMsg}>{empty}</p>;
 
     const shown = sorted.slice(0, visible);
 
     return (
-        <div className={styles.tableScrollX}>
-            <table className={`${styles.dataTable} ${styles.dataTableAuto}`}>
+        <div className={styles.tablaWrap}>
+            <table className={styles.dataTable} data-no-stack>
+                {caption && <caption className={styles.srOnly}>{caption}</caption>}
                 <thead>
                     <tr>
                         {columns.map((c) => (
-                            <th key={c.key} className={`${c.num ? styles.numCol : ''} ${styles.thSortable}`} onClick={() => onSort(c.key)}>
-                                {c.label}
-                                {sort?.key === c.key ? (sort.dir === 'asc' ? ' ▲' : ' ▼') : ''}
+                            <th
+                                key={c.key}
+                                scope="col"
+                                className={c.num ? styles.numCol : ''}
+                                aria-sort={sort?.key === c.key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}
+                            >
+                                <button type="button" className={styles.thBtn} onClick={() => onSort(c.key)} aria-description="Ordenar">
+                                    {c.label}
+                                    <span className={styles.sortIcon} aria-hidden="true" />
+                                </button>
                             </th>
                         ))}
-                        {renderDetail && <th />}
+                        {renderDetail && <th scope="col"><span className={styles.srOnly}>Detalle</span></th>}
                     </tr>
                 </thead>
                 <tbody>
@@ -403,20 +384,36 @@ function DataTable({ columns, rows, rowKey, footer, defaultSort, renderDetail, p
                                     className={`${renderDetail ? styles.monthRow : ''} ${isOpen ? styles.monthRowOpen : ''}`}
                                     onClick={renderDetail ? () => setOpen(isOpen ? null : id) : undefined}
                                 >
-                                    {columns.map((c) => (
-                                        <td key={c.key} className={`${c.num ? styles.numCol : ''} ${c.wrap ? styles.cellWrap : ''}`}>
+                                    {columns.map((c, ci) => (
+                                        <td
+                                            key={c.key}
+                                            data-label={c.label}
+                                            className={[
+                                                c.num ? styles.numCol : '',
+                                                c.wrap ? styles.cellWrap : '',
+                                                ci === 0 ? styles.celdaTitulo : '',
+                                                esCero(c, row) ? styles.cero : '',
+                                            ].join(' ')}
+                                        >
                                             {c.render ? c.render(row, i) : row[c.key]}
                                         </td>
                                     ))}
                                     {renderDetail && (
                                         <td className={styles.expandCol}>
-                                            <span className={styles.expandBtn}>{isOpen ? '▲ Ocultar' : '▼ Detalle'}</span>
+                                            <button
+                                                type="button"
+                                                className={styles.expandBtn}
+                                                aria-expanded={isOpen}
+                                                onClick={(e) => { e.stopPropagation(); setOpen(isOpen ? null : id); }}
+                                            >
+                                                {isOpen ? '▲ Ocultar' : '▼ Detalle'}
+                                            </button>
                                         </td>
                                     )}
                                 </tr>
                                 {renderDetail && isOpen && (
                                     <tr className={styles.monthDetailRow}>
-                                        <td colSpan={columns.length + 1}>{renderDetail(row)}</td>
+                                        <td colSpan={columns.length + 1} className={styles.detalleCelda}>{renderDetail(row)}</td>
                                     </tr>
                                 )}
                             </Fragment>
@@ -427,7 +424,13 @@ function DataTable({ columns, rows, rowKey, footer, defaultSort, renderDetail, p
                     <tfoot>
                         <tr>
                             {footer.map((c, i) => (
-                                <td key={i} className={columns[i]?.num ? styles.numCol : ''}>{c}</td>
+                                <td
+                                    key={i}
+                                    data-label={columns[i]?.label}
+                                    className={`${columns[i]?.num ? styles.numCol : ''} ${i === 0 ? styles.celdaTitulo : ''}`}
+                                >
+                                    {c}
+                                </td>
                             ))}
                             {renderDetail && <td />}
                         </tr>
@@ -793,6 +796,19 @@ export default function Estadisticas({ historial, convenios = {}, nacional = [],
     }, [historial, convenios, nacional, aoter]);
 
     const rows = useMemo(() => applyFilter(f), [applyFilter, f]);
+
+    // Con qué convenio se calculó cada RP (el suyo; si no tiene, el vigente).
+    const vigente = useMemo(() => convenioMasNuevo(convenios), [convenios]);
+    const conveniosUsados = useMemo(() => {
+        const m = new Map();
+        rows.forEach((v) => {
+            const k = v.r.convenio && convenios[v.r.convenio] ? v.r.convenio : vigente;
+            m.set(k, (m.get(k) || 0) + 1);
+        });
+        return [...m.entries()].sort((a, b) => b[1] - a[1]);
+    }, [rows, convenios, vigente]);
+    const nombreConvenio = (k) => String(convenios[k]?.nombre || k || 'sin convenio').replace(/_/g, ' ');
+    const cargandoValores = !Object.keys(convenios).length || !nacional.length;
 
     // ---------- Filtrado período anterior (comparación) ----------
     const prevRows = useMemo(() => {
@@ -1201,6 +1217,26 @@ export default function Estadisticas({ historial, convenios = {}, nacional = [],
                     </>
                 )}
             </div>
+
+            {/* ================= CONVENIO ================= */}
+            <p className={styles.convenioNota} role="status">
+                {cargandoValores ? (
+                    <>Cargando convenios y nomencladores para calcular los montos…</>
+                ) : (
+                    <>
+                        Montos calculados como en Facturación, con el convenio de cada RP
+                        {conveniosUsados.length > 0 && (
+                            <>: {conveniosUsados.map(([k, n], i) => (
+                                <Fragment key={k}>
+                                    {i > 0 && ' · '}
+                                    <strong>{nombreConvenio(k)}</strong> ({n} RP{n === 1 ? '' : 's'})
+                                </Fragment>
+                            ))}</>
+                        )}
+                        . Vigente: <strong>{nombreConvenio(vigente)}</strong>.
+                    </>
+                )}
+            </p>
 
             {/* ================= KPIs ================= */}
             <div className={styles.kpiGrid}>
