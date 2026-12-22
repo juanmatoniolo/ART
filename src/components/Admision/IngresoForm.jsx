@@ -6,7 +6,7 @@
 // Paso 2: datos del ingreso. Guarda el PACIENTE en el nodo de su cobertura (completa sin borrar)
 //         y crea el INGRESO.
 // No abre el formulario de ART ni genera su PDF: eso se hace desde Siniestros.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSession } from "@/context/SessionContext";
 import { notify } from "@/lib/notify";
 import { singleFlight } from "@/lib/singleFlight";
@@ -17,6 +17,7 @@ import {
 } from "@/lib/ingresoUnico";
 import { buscarGeneral, fichaPorDni, camposDesdeFicha } from "@/lib/buscadorGeneral";
 import { dniCanon } from "@/lib/dni";
+import { datosPacientePorDni } from "@/lib/pami/datosPorDni";
 import PacienteCampos from "./PacienteCampos";
 import s from "./admision.module.css";
 
@@ -104,6 +105,10 @@ export default function IngresoForm({ cama = null, camasOcupadas = [], onGuardad
   const [germenes, setGermenes] = useState(false); // aislamiento (marca de la cama)
   const [hc, setHc] = useState(null); // { numero } | { siguiente }
   const [errores, setErrores] = useState({});
+  // Carga manual: el DNI escrito ya está en el sistema -> se ofrece cargar todos sus datos.
+  const [encontrado, setEncontrado] = useState(null); // { dni, nombre, hcs, datos, cuantos }
+  const consulta = useRef(0); // descarta respuestas viejas del buscador
+  const montado = useRef(false);
 
   // Al abrir: últimos pacientes del buscador general
   useEffect(() => {
@@ -119,16 +124,28 @@ export default function IngresoForm({ cama = null, camasOcupadas = [], onGuardad
   const tipoHC = f.tipoIngreso === "UTI" ? "UTI" : "PISO";
 
   const cargarLista = async (fte, texto) => {
+    const n = ++consulta.current;
     setBuscando(true);
     try {
-      setResultados(fte === "GENERAL" ? await buscarGeneral(texto) : await buscarEnCobertura(fte, texto));
+      const r = fte === "GENERAL" ? await buscarGeneral(texto) : await buscarEnCobertura(fte, texto);
+      if (n !== consulta.current) return; // llegó otra búsqueda después
+      setResultados(r);
       setTextoBuscado(texto.trim());
     } catch (e) {
-      notify.error("No se pudo buscar: " + (e.message || e));
+      if (n === consulta.current) notify.error("No se pudo buscar: " + (e.message || e));
     } finally {
-      setBuscando(false);
+      if (n === consulta.current) setBuscando(false);
     }
   };
+
+  // Busca solo mientras se escribe (300 ms después de la última tecla); Enter busca al instante.
+  useEffect(() => {
+    if (!montado.current) { montado.current = true; return undefined; }
+    if (fuente === "MANUAL" || q.trim().length === 1) return undefined;
+    const t = setTimeout(() => cargarLista(fuente, q), 300);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q]);
 
   const reiniciar = () => {
     setElegido(null);
@@ -139,6 +156,7 @@ export default function IngresoForm({ cama = null, camasOcupadas = [], onGuardad
     setHc(null);
     setErrores({});
     setGermenes(false);
+    setEncontrado(null);
   };
 
   const elegirFuente = (id) => {
@@ -152,7 +170,7 @@ export default function IngresoForm({ cama = null, camasOcupadas = [], onGuardad
   };
 
   const buscar = () => {
-    if (q.trim().length === 1) return notify.warning("Escribí al menos 2 letras del apellido o 3 números del DNI.");
+    if (q.trim().length === 1) return;
     return cargarLista(fuente, q);
   };
 
@@ -209,26 +227,65 @@ export default function IngresoForm({ cama = null, camasOcupadas = [], onGuardad
     }
   };
 
-  // Al escribir el DNI: trae lo que haya (padrón general e historias clínicas) y avisa si ya está cargado
-  const alSalirDelDni = async () => {
-    if (!tieneDni(f)) return;
+  // Al escribir el DNI: busca si ese paciente ya está en el sistema (padrón, HC, coberturas,
+  // internaciones y cirugías) y ofrece cargar todos sus datos. No pisa lo ya escrito.
+  const revisarDni = async (doc) => {
+    const dni = dniCanon(doc);
+    if (dni.length < 7) { setEncontrado(null); return; }
     try {
-      const [ficha, dup] = await Promise.all([fichaPorDni(f.documento), buscarPorDni(f.documento)]);
+      const [ficha, dup, otros] = await Promise.all([
+        fichaPorDni(dni).catch(() => null),
+        buscarPorDni(dni).catch(() => []),
+        datosPacientePorDni(dni).catch(() => ({ datos: {} })),
+      ]);
+      if (dniCanon(fRef.current.documento) !== dni) return; // cambió el DNI mientras buscaba
       setDuplicados(dup.length ? dup : null);
-      if (ficha) {
-        const datos = camposDesdeFicha(ficha, tipoHC);
-        delete datos.documento;
-        delete datos.tipoDoc;
-        setF((p) => completarVacios(p, datos));
-        const hcs = hcTexto(ficha);
-        setAviso(`Encontrado: ${`${ficha.apellido} ${ficha.nombre}`.trim()}${hcs ? ` · ${hcs}` : ""}. Se completaron los datos vacíos; revisalos.`);
-      } else setAviso("");
-      if (f.cobertura === "ART") cargarSiniestros(f.documento);
-      previaHC(f.documento, tipoHC);
+      const o = otros.datos || {};
+      const conValor = (obj) => Object.fromEntries(Object.entries(obj).filter(([, v]) => String(v ?? "").trim()));
+      // Lo de la ficha general (padrón + HC) manda; las coberturas, internaciones y cirugías completan lo que falta
+      const datos = {
+        ...conValor({
+          nacimiento: o.fechaNacimiento, sexo: o.sexo, telefono: o.telefono, calle: o.domicilio,
+          localidad: o.localidad, provincia: o.provincia, afiliado: o.afiliado,
+          famNombre: o.famNombre, famParentezco: o.famParentezco, famTelefono: o.famTelefono,
+        }),
+        ...(ficha ? conValor(camposDesdeFicha(ficha, tipoHC)) : {}),
+      };
+      delete datos.documento;
+      delete datos.tipoDoc;
+      const nombre = ficha ? `${ficha.apellido} ${ficha.nombre}`.trim() : dup[0]?.nombre || "";
+      const cuantos = Object.keys(datos).length;
+      setEncontrado(nombre || cuantos ? { dni, nombre, hcs: ficha ? hcTexto(ficha) : "", datos, cuantos } : null);
+      if (fRef.current.cobertura === "ART") cargarSiniestros(dni);
+      previaHC(dni, tipoHC);
     } catch {
       /* sin acceso: se sigue con la carga manual */
     }
   };
+  const alSalirDelDni = () => revisarDni(f.documento);
+
+  const cargarEncontrado = () => {
+    if (!encontrado) return;
+    const antes = f;
+    const nuevo = completarVacios(antes, encontrado.datos);
+    const n = Object.keys(encontrado.datos).filter((k) => nuevo[k] !== antes[k]).length;
+    setF(nuevo);
+    setAviso(n
+      ? `Se cargaron ${n} dato${n === 1 ? "" : "s"} de ${encontrado.nombre || "este paciente"}. Lo que ya habías escrito no se cambió; revisalo.`
+      : "Los datos que tiene el sistema ya estaban escritos.");
+    setEncontrado(null);
+  };
+
+  // Mientras se escribe el DNI en la carga manual (500 ms después de la última tecla)
+  const fRef = useRef(f);
+  useEffect(() => { fRef.current = f; });
+  const dniEscrito = enFormulario && !elegido ? dniCanon(f.documento) : "";
+  useEffect(() => {
+    if (dniEscrito.length < 7) return undefined;
+    const t = setTimeout(() => revisarDni(dniEscrito), 500);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dniEscrito]);
 
   const alCambiarCobertura = (id) => {
     if (id === "ART" && tieneDni(f)) cargarSiniestros(f.documento);
@@ -319,7 +376,7 @@ export default function IngresoForm({ cama = null, camasOcupadas = [], onGuardad
             <form className={s.row} onSubmit={(e) => { e.preventDefault(); buscar(); }}>
               <input className={s.input} style={{ flex: "1 1 220px" }} autoFocus value={q} onChange={(e) => setQ(e.target.value)}
                 placeholder={fuente === "GENERAL" ? "Apellido y nombre, DNI o N° de HC" : `Apellido, nombre o DNI en ${FUENTES.find((x) => x.id === fuente).label}`} />
-              <button type="submit" className={s.btn} disabled={buscando}>{buscando ? "Buscando..." : "Buscar"}</button>
+              {buscando && <span className={s.muted}>Buscando...</span>}
             </form>
             {fuente === "GENERAL" && <div className={s.muted}>Busca en todos los pacientes y en las historias clínicas de piso y UTI. La cobertura se elige en el ingreso.</div>}
             {buscando && !resultados && <div className={s.muted}>Cargando pacientes...</div>}
@@ -365,6 +422,19 @@ export default function IngresoForm({ cama = null, camasOcupadas = [], onGuardad
             )}
             <PacienteCampos f={f} setF={setF} errores={errores} coberturaOriginal={elegido?.origen?.cobertura || ""}
               siniestros={siniestros} onDocumentoBlur={alSalirDelDni} onCobertura={alCambiarCobertura} onSugerencia={usarSugerencia}>
+              {encontrado && !elegido && (
+                <div className={s.notice}>
+                  <b>Este paciente ya está cargado:</b> {encontrado.nombre || "sin nombre"} · DNI {encontrado.dni}
+                  {encontrado.hcs ? ` · ${encontrado.hcs}` : ""}.{" "}
+                  {encontrado.cuantos ? `El sistema tiene ${encontrado.cuantos} dato${encontrado.cuantos === 1 ? "" : "s"} suyos.` : ""}
+                  <div className={s.row} style={{ marginTop: 8 }}>
+                    {encontrado.cuantos > 0 && (
+                      <button type="button" className={`${s.btn} ${s.btnActive}`} onClick={cargarEncontrado}>Cargar todos sus datos</button>
+                    )}
+                    <button type="button" className={`${s.btn} ${s.btnSm}`} onClick={() => setEncontrado(null)}>Ahora no</button>
+                  </div>
+                </div>
+              )}
               {aviso && <div className={s.notice}>{aviso}</div>}
               {duplicados && !elegido?.origen && (
                 <div className={s.results}>

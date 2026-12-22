@@ -64,7 +64,7 @@ const HABITACIONES = (editaCroquis) => ({
   pasos: [
     "Tocá una cama para ver el paciente, cambiar el estado o dejar una nota.",
     "Debajo de los colores: buscá un paciente por nombre, DNI o HC, elegí Todas, Piso o UTI, y filtrá por cobertura (PAMI, Obra social, ART, Particular). Con una búsqueda o una cobertura elegida se ven solo esas camas; \"Ver todas las camas\" vuelve al croquis completo.",
-    "Cama libre -> \"Ingresar paciente\": buscá en el buscador general (por nombre, DNI o N° de HC) o por cobertura, o cargalo a mano. Al cargar a mano, el nombre muestra los pacientes ya cargados con su DNI y HC.",
+    "Cama libre -> \"Ingresar paciente\": buscá en el buscador general (por nombre, DNI o N° de HC) o por cobertura, o cargalo a mano. Busca solo mientras escribís (no hace falta tocar Buscar). Al cargar a mano, si el DNI ya está en el sistema aparece \"Este paciente ya está cargado\" con el botón \"Cargar todos sus datos\" (no cambia lo que ya escribiste), y el nombre muestra los pacientes ya cargados con su DNI y HC.",
     "La HC se asigna sola: si el paciente ya tiene, se usa esa; si no, se crea una nueva al guardar.",
     "Completá el recuadro \"Datos del paciente (los pide la CX)\": sexo, nacimiento, teléfono, domicilio y familiar.",
     "Cama ocupada -> \"Editar datos / cobertura\" para completar datos o corregir la cobertura (por ejemplo ART que era OS).",
