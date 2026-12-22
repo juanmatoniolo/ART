@@ -1917,3 +1917,13 @@
     border-radius: 999px;
     background: var(--c-text-faint);
 }
+
+/* RX: honorario a Retamoso, gasto al médico que pidió */
+.notaRx {
+    display: block;
+    margin-top: 2px;
+    font-size: 11.5px;
+    font-weight: 500;
+    color: var(--c-text-mute);
+    white-space: normal;
+}

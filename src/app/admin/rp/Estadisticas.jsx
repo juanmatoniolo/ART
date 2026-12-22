@@ -7,7 +7,7 @@ import { Banknote, BarChart3, Calendar, Check, ClipboardList, Copy, FileText, Fi
 import styles from './Estadisticas.module.css';
 import { fmtDate, extraerValoresConvenio, convenioMasNuevo, calcularPracticaRP } from './helpers';
 import { buildStatsPrintHtml } from './statsPrint';
-import { parseNumber } from '@/app/admin/Facturacion/utils/calculos';
+import { parseNumber, isRadiografia } from '@/app/admin/Facturacion/utils/calculos';
 
 // =====================================================================
 //  HELPERS
@@ -97,15 +97,11 @@ const calcPractice = (p, convenios, nacional = [], aoter = [], rConvenio) => {
     };
 };
 
-const getMontos = (r, convenios, nacional, aoter) => {
-    let hon = 0, gto = 0;
-    (r.practicas || []).forEach(p => {
-        const calc = calcPractice(p, convenios, nacional, aoter, r.convenio);
-        hon += calc.hon;
-        gto += calc.gto;
-    });
-    return { hon, gto, total: hon + gto };
-};
+// RX: el honorario es del médico que la informa (igual que en Facturación,
+// RX_DOCTOR de FacturaContainer); el gasto queda en el médico que pidió la RP.
+const RX_DOCTOR = 'Retamoso';
+const RX_KEY = 'rx:retamoso';
+const esRx = (p) => p?.origen !== 'libre' && isRadiografia(p);
 
 const computeView = (r, codeSet, soloFiltradas, convenios, nacional, aoter) => {
     const practicasAll = Array.isArray(r.practicas) ? r.practicas : [];
@@ -113,19 +109,19 @@ const computeView = (r, codeSet, soloFiltradas, convenios, nacional, aoter) => {
     const restrict = soloFiltradas && codeSet.size > 0;
     const practicas = restrict ? practicasAll.filter((p) => codeSet.has(codKey(p))) : practicasAll;
     const labs = restrict ? labsAll.filter((l) => codeSet.has(codKey(l))) : labsAll;
-    
-    if (restrict) {
-        let hon = 0, gto = 0;
-        practicas.forEach(p => {
-            const calc = calcPractice(p, convenios, nacional, aoter, r.convenio);
-            hon += calc.hon;
-            gto += calc.gto;
-        });
-        return { r, practicas, labs, hon, gto, total: hon + gto };
-    }
 
-    const m = getMontos(r, convenios, nacional, aoter);
-    return { r, practicas, labs, hon: m.hon, gto: m.gto, total: m.total };
+    let hon = 0, gto = 0, rxHon = 0;
+    const rxPracticas = [];
+    practicas.forEach((p) => {
+        const calc = calcPractice(p, convenios, nacional, aoter, r.convenio);
+        hon += calc.hon;
+        gto += calc.gto;
+        if (esRx(p)) {
+            rxHon += calc.hon;
+            rxPracticas.push(p);
+        }
+    });
+    return { r, practicas, labs, hon, gto, total: hon + gto, rxHon, rxPracticas };
 };
 
 const groupBy = (rows, keyFn, nameFn) => {
@@ -899,7 +895,23 @@ export default function Estadisticas({ historial, convenios = {}, nacional = [],
     }, [rows]);
 
     const meses = useMemo(() => groupBy(rows, (v) => (v.r.fecha || '').slice(0, 7) || 'sin-fecha', (v) => formatMonthLabel((v.r.fecha || '').slice(0, 7))), [rows]);
-    const medicos = useMemo(() => groupBy(rows, (v) => medKey(v.r), (v) => medName(v.r)), [rows]);
+    // Por médico: el honorario de cada RX va a RX_DOCTOR; el que pidió la RP se queda con el gasto.
+    const medicos = useMemo(() => {
+        const vistas = rows.map((v) => (v.rxHon > 0 ? { ...v, hon: v.hon - v.rxHon, total: v.total - v.rxHon, rxAparte: v.rxHon } : v));
+        const grupos = groupBy(vistas, (v) => medKey(v.r), (v) => medName(v.r));
+        const conRx = rows.filter((v) => v.rxPracticas.length > 0);
+        if (!conRx.length) return grupos;
+        const g = { key: RX_KEY, nombre: `${RX_DOCTOR.toUpperCase()} (RX)`, esRx: true, cantidad: 0, hon: 0, gto: 0, total: 0, rps: [], pedidoPor: new Set() };
+        conRx.forEach((v) => {
+            g.cantidad += 1;
+            g.hon += v.rxHon;
+            g.total += v.rxHon;
+            g.pedidoPor.add(medKey(v.r));
+            g.rps.push({ ...v, practicas: v.rxPracticas, labs: [], hon: v.rxHon, gto: 0, total: v.rxHon, esRx: true });
+        });
+        g.pedidoPor = g.pedidoPor.size;
+        return [...grupos, g];
+    }, [rows]);
     const pacientes = useMemo(
         () => groupBy(rows, (v) => pacKey(v.r), (v) => pacName(v.r)).map((g) => ({ ...g, dni: g.rps[0]?.r.paciente?.dni || '' })),
         [rows]
@@ -966,29 +978,44 @@ export default function Estadisticas({ historial, convenios = {}, nacional = [],
     const rpColumns = [
         { key: 'fecha', label: 'Fecha', sortValue: (v) => v.r.fecha || '', render: (v) => fmtDate(v.r.fecha) },
         { key: 'paciente', label: 'Paciente', wrap: true, sortValue: (v) => pacName(v.r), render: (v) => (<span title={v.r.paciente?.dni || ''}>{pacName(v.r)}{v.r.esLab ? ' 🧪' : ''}</span>) },
-        { key: 'medico', label: 'Médico', wrap: true, sortValue: (v) => medName(v.r), render: (v) => medName(v.r) },
+        { key: 'medico', label: 'Médico', wrap: true, sortValue: (v) => medName(v.r), render: (v) => (v.esRx ? <span>Pidió: {medName(v.r)}</span> : medName(v.r)) },
         { key: 'np', label: 'Práct.', num: true, sortValue: (v) => v.practicas.length, render: (v) => v.practicas.length },
         { key: 'nl', label: '🧪', num: true, sortValue: (v) => v.labs.length, render: (v) => v.labs.length },
-        { key: 'hon', label: 'Honorarios', num: true, sortValue: (v) => v.hon, render: (v) => peso(v.hon) },
-        { key: 'gto', label: 'Gastos', num: true, sortValue: (v) => v.gto, render: (v) => peso(v.gto) },
+        { key: 'hon', label: 'Honorarios', num: true, sortValue: (v) => v.hon, render: (v) => (
+            <>
+                {peso(v.hon)}
+                {v.rxAparte > 0 && <div className={styles.notaRx}>RX a {RX_DOCTOR}: {peso(v.rxAparte)}</div>}
+            </>
+        ) },
+        { key: 'gto', label: 'Gastos', num: true, sortValue: (v) => v.gto, render: (v) => (v.esRx ? <span className={styles.notaRx}>Queda en quien pidió</span> : peso(v.gto)) },
         { key: 'total', label: 'Total', num: true, sortValue: (v) => v.total, render: (v) => <b>{peso(v.total)}</b> },
         { key: 'impreso', label: '🖨️', num: true, sortValue: (v) => (v.r.impreso ? 1 : 0), render: (v) => (v.r.impreso ? '✅' : '⬜') },
     ];
 
-    const buildPracticaColumns = (rConvenio) => [
+    // modo 'rx': vista de RX_DOCTOR (solo el honorario de la RX); 'pidio': vista del médico
+    // que pidió la RP (el honorario de la RX no es suyo).
+    const montosPractica = (p, rConvenio, modo) => {
+        const calc = calcPractice(p, convenios, nacional, aoter, rConvenio);
+        if (modo === 'rx') return { ...calc, gto: null, total: calc.hon };
+        if (modo === 'pidio' && esRx(p)) return { ...calc, honRx: calc.hon, hon: 0, total: calc.gto };
+        return calc;
+    };
+    const buildPracticaColumns = (rConvenio, modo) => [
         { key: 'codigo', label: 'Código', render: (p) => <span className={styles.codeCell}>{codLabel(p)}</span> },
         { key: 'descripcion', label: 'Descripción', wrap: true, render: (p) => p.descripcion },
         { key: 'hon', label: 'Honorarios', num: true, render: (p) => {
-            const calc = calcPractice(p, convenios, nacional, aoter, rConvenio);
+            const calc = montosPractica(p, rConvenio, modo);
             return (
                 <div>
                     {peso(calc.hon)}
+                    {calc.honRx > 0 && <div className={styles.notaRx}>RX a {RX_DOCTOR}: {peso(calc.honRx)}</div>}
                     {calc.qgal > 0 && <div style={{ fontSize: '0.8em', opacity: 0.7 }}>Gal: {calc.qgal}</div>}
                 </div>
             );
         }},
         { key: 'gto', label: 'Gastos', num: true, render: (p) => {
-            const calc = calcPractice(p, convenios, nacional, aoter, rConvenio);
+            const calc = montosPractica(p, rConvenio, modo);
+            if (calc.gto == null) return <span className={styles.notaRx}>Queda en quien pidió</span>;
             return (
                 <div>
                     {peso(calc.gto)}
@@ -997,10 +1024,7 @@ export default function Estadisticas({ historial, convenios = {}, nacional = [],
                 </div>
             );
         }},
-        { key: 'total', label: 'Total', num: true, render: (p) => {
-            const calc = calcPractice(p, convenios, nacional, aoter, rConvenio);
-            return <b>{peso(calc.total)}</b>;
-        }},
+        { key: 'total', label: 'Total', num: true, render: (p) => <b>{peso(montosPractica(p, rConvenio, modo).total)}</b> },
     ];
 
     const rpFooter = [
@@ -1020,7 +1044,12 @@ export default function Estadisticas({ historial, convenios = {}, nacional = [],
     ];
 
     const groupCols = (label, extra) => [
-        { key: 'nombre', label, wrap: true, sortValue: (g) => g.nombre, render: (g) => <b>{g.nombre}</b> },
+        { key: 'nombre', label, wrap: true, sortValue: (g) => g.nombre, render: (g) => (
+            <>
+                <b>{g.nombre}</b>
+                {g.esRx && <div className={styles.notaRx}>Honorarios de RX pedidas por {g.pedidoPor} médico{g.pedidoPor === 1 ? '' : 's'}; el gasto queda en quien pidió</div>}
+            </>
+        ) },
         ...(extra ? [extra] : []),
         { key: 'cantidad', label: 'RPs', num: true, render: (g) => g.cantidad },
         ...moneyCols(totales.total),
@@ -1317,7 +1346,7 @@ export default function Estadisticas({ historial, convenios = {}, nacional = [],
                 </div>
                 <div className={styles.chartCard}>
                     <h4 className={styles.chartTitle}><Stethoscope size={16} aria-hidden="true" /> Médicos con más facturación <span className={styles.chartSub}>Top 5</span></h4>
-                    <Ranking titulo="Médicos con más facturación" items={medicos} subFn={(m) => `${m.cantidad} RP · ${fmtPct(m.total, totales.total)} del total`} />
+                    <Ranking titulo="Médicos con más facturación" items={medicos} subFn={(m) => (m.esRx ? `Honorarios de RX en ${m.cantidad} RP de ${m.pedidoPor} médico${m.pedidoPor === 1 ? '' : 's'}` : `${m.cantidad} RP · ${fmtPct(m.total, totales.total)} del total`)} />
                 </div>
                 <div className={styles.chartCard}>
                     <h4 className={styles.chartTitle}><ClipboardList size={16} aria-hidden="true" /> Prácticas más pedidas <span className={styles.chartSub}>Top 5</span></h4>
@@ -1416,7 +1445,7 @@ export default function Estadisticas({ historial, convenios = {}, nacional = [],
                                 pageSize={50}
                                 renderDetail={(v) => (
                                     <DataTable
-                                        columns={buildPracticaColumns(v.r.convenio)}
+                                        columns={buildPracticaColumns(v.r.convenio, v.esRx ? 'rx' : v.rxAparte ? 'pidio' : null)}
                                         rows={v.practicas}
                                         rowKey={(p) => p.id || `${p.codigo}-${Math.random()}`}
                                         defaultSort={{ key: 'codigo', dir: 'asc' }}
