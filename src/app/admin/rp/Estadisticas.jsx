@@ -901,15 +901,22 @@ export default function Estadisticas({ historial, convenios = {}, nacional = [],
         const grupos = groupBy(vistas, (v) => medKey(v.r), (v) => medName(v.r));
         const conRx = rows.filter((v) => v.rxPracticas.length > 0);
         if (!conRx.length) return grupos;
-        const g = { key: RX_KEY, nombre: `${RX_DOCTOR.toUpperCase()} (RX)`, esRx: true, cantidad: 0, hon: 0, gto: 0, total: 0, rps: [], pedidoPor: new Set() };
+        const g = { key: RX_KEY, nombre: `DR. ${RX_DOCTOR.toUpperCase()} (RX)`, esRx: true, cantidad: 0, hon: 0, gto: 0, total: 0, rps: [] };
+        const porMedico = new Map();
         conRx.forEach((v) => {
             g.cantidad += 1;
             g.hon += v.rxHon;
             g.total += v.rxHon;
-            g.pedidoPor.add(medKey(v.r));
+            const k = medKey(v.r);
+            if (!porMedico.has(k)) porMedico.set(k, { key: k, nombre: medName(v.r), cantidad: 0, hon: 0 });
+            const m = porMedico.get(k);
+            m.cantidad += 1;
+            m.hon += v.rxHon;
             g.rps.push({ ...v, practicas: v.rxPracticas, labs: [], hon: v.rxHon, gto: 0, total: v.rxHon, esRx: true });
         });
-        g.pedidoPor = g.pedidoPor.size;
+        // De quién vienen sus honorarios: "Honorarios $X · RX pedidas por Dr. Y"
+        g.porMedico = [...porMedico.values()].sort((a, b) => b.hon - a.hon);
+        g.pedidoPor = g.porMedico.length;
         return [...grupos, g];
     }, [rows]);
     const pacientes = useMemo(
@@ -1047,7 +1054,19 @@ export default function Estadisticas({ historial, convenios = {}, nacional = [],
         { key: 'nombre', label, wrap: true, sortValue: (g) => g.nombre, render: (g) => (
             <>
                 <b>{g.nombre}</b>
-                {g.esRx && <div className={styles.notaRx}>Honorarios de RX pedidas por {g.pedidoPor} médico{g.pedidoPor === 1 ? '' : 's'}; el gasto queda en quien pidió</div>}
+                {g.esRx && (
+                    <>
+                        <div className={styles.notaRx}>Honorarios de RX; el gasto queda en el médico que pidió la RP</div>
+                        <ul className={styles.rxPorMedico}>
+                            {g.porMedico.map((m) => (
+                                <li key={m.key}>
+                                    <span>Honorarios <b>{peso(m.hon)}</b></span>
+                                    <span>RX pedidas por Dr/a. {m.nombre} ({m.cantidad} RP)</span>
+                                </li>
+                            ))}
+                        </ul>
+                    </>
+                )}
             </>
         ) },
         ...(extra ? [extra] : []),
@@ -1104,7 +1123,21 @@ export default function Estadisticas({ historial, convenios = {}, nacional = [],
         const gFoot = (t) => [t, String(totales.rps), peso(totales.hon), peso(totales.gto), peso(totales.total), '100%'];
 
         if (printOpts.meses) sections.push({ title: 'Totales por mes', columns: gCols('Mes'), rows: [...meses].sort((a, b) => b.key.localeCompare(a.key)).map(gRow), footer: gFoot('Total') });
-        if (printOpts.medicos) sections.push({ title: 'Por médico', columns: gCols('Médico'), rows: [...medicos].sort((a, b) => b.total - a.total).map(gRow), footer: gFoot('Total'), highlight: true });
+        if (printOpts.medicos) {
+            const filasMed = [];
+            [...medicos].sort((a, b) => b.total - a.total).forEach((g) => {
+                filasMed.push(gRow(g));
+                // Debajo del Dr. RX: honorarios de cada médico que pidió la RX
+                (g.porMedico || []).forEach((m) => filasMed.push([
+                    `↳ Honorarios ${peso(m.hon)} · RX pedidas por Dr/a. ${m.nombre}`, String(m.cantidad), peso(m.hon), '', '', '',
+                ]));
+            });
+            sections.push({
+                title: 'Por médico',
+                subtitle: medicos.some((g) => g.esRx) ? `En las RX el honorario es del Dr. ${RX_DOCTOR} (debajo, qué médico pidió cada RX) y el gasto queda en el médico que pidió la RP.` : undefined,
+                columns: gCols('Médico'), rows: filasMed, footer: gFoot('Total'), highlight: true,
+            });
+        }
         if (printOpts.pacientes) sections.push({
             title: 'Por paciente', columns: gCols('Paciente'),
             rows: [...pacientes].sort((a, b) => b.total - a.total).map((g) => { const r = gRow(g); r[0] = g.dni ? `${g.nombre} (${g.dni})` : g.nombre; return r; }),
@@ -1346,7 +1379,7 @@ export default function Estadisticas({ historial, convenios = {}, nacional = [],
                 </div>
                 <div className={styles.chartCard}>
                     <h4 className={styles.chartTitle}><Stethoscope size={16} aria-hidden="true" /> Médicos con más facturación <span className={styles.chartSub}>Top 5</span></h4>
-                    <Ranking titulo="Médicos con más facturación" items={medicos} subFn={(m) => (m.esRx ? `Honorarios de RX en ${m.cantidad} RP de ${m.pedidoPor} médico${m.pedidoPor === 1 ? '' : 's'}` : `${m.cantidad} RP · ${fmtPct(m.total, totales.total)} del total`)} />
+                    <Ranking titulo="Médicos con más facturación" items={medicos} subFn={(m) => (m.esRx ? `RX pedidas por ${m.porMedico.map((x) => `${x.nombre} ${peso(x.hon)}`).join(' · ')}` : `${m.cantidad} RP · ${fmtPct(m.total, totales.total)} del total`)} />
                 </div>
                 <div className={styles.chartCard}>
                     <h4 className={styles.chartTitle}><ClipboardList size={16} aria-hidden="true" /> Prácticas más pedidas <span className={styles.chartSub}>Top 5</span></h4>
