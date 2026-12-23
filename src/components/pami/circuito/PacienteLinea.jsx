@@ -10,10 +10,10 @@ import { notify } from "@/lib/notify";
 import { useLiveNode } from "@/lib/dbCache";
 import { edadTexto } from "@/lib/fechas";
 import { puedeGenerarEventos } from "@/lib/pami/pacientes";
-import { circuitoCerrado, motivoCierre, textoCierre, diasOP, diasTexto, lineaDeTiempo, opsPendientes } from "@/lib/pami/circuito";
+import { circuitoCerrado, motivoCierre, textoCierre, lineaDeTiempo, situacionOPs } from "@/lib/pami/circuito";
 import Copiar from "./Copiar";
 import Evento from "./Evento";
-import { ActivarDialogo } from "./Dialogos";
+import { ActivarDialogo, PreactivarDialogo } from "./Dialogos";
 import { Ventana } from "./Dialogo";
 import { OncoplanCaja, OncoplanHabilitarDialogo, OncoplanPedirDialogo } from "./Oncoplan";
 import { esDialogoMaterial, MaterialCaja, MaterialDialogos } from "./Material";
@@ -45,20 +45,17 @@ export default function PacienteLinea({ dni, href, usuario, onCerrar }) {
   const abrir = (d) => {
     if (d?.tipo === "oncoPedir" || d?.tipo === "oncoHabilitar") return setOnco(d.tipo);
     if (esDialogoMaterial(d)) return setMaterial(d);
-    if (d?.tipo === "activar") return setActivar(d.op);
+    if (d?.tipo === "activar" || d?.tipo === "preactivar") return setActivar(d);
     router.push(d?.tipo === "op" && !d.op ? `${href}?accion=op` : href);
   };
 
   const nombre = [p.apellido, p.nombre].filter(Boolean).join(" ") || `DNI ${dni}`;
   const cerrado = circuitoCerrado(p);
-  const pendientes = opsPendientes(p);
   const puedeCargar = puedeGenerarEventos(p);
-  const espera = pendientes.length ? diasOP(pendientes[0]) : 0;
+  const ops = situacionOPs(p);
   const situacion = cerrado
     ? `${textoCierre(p)}. Está en el Banco de datos`
-    : pendientes.length
-      ? `Esperando activación de ${pendientes.length} OP${espera > 0 ? `${pendientes.length > 1 ? ", la más vieja" : ""} hace ${diasTexto(espera)}` : ""}`
-      : Object.keys(p.ops || {}).length ? "Sin OP pendientes" : "Todavía no tiene OP";
+    : ops.texto || (Object.keys(p.ops || {}).length ? "Sin OP pendientes" : "Todavía no tiene OP");
 
   return (
     <Ventana titulo={nombre} ancho onCerrar={onCerrar}
@@ -69,7 +66,7 @@ export default function PacienteLinea({ dni, href, usuario, onCerrar }) {
           <span className={`${s.etiqueta} ${cerrado ? s.neutro : s.ok}`}>{cerrado ? `Banco de datos · ${motivoCierre(p)}` : "Activo"}</span>
         </div>
       }>
-      <p className={pendientes.length && !cerrado ? s.situacionEspera : s.situacion}>{situacion}</p>
+      <p className={ops.espera && !cerrado ? s.situacionEspera : s.situacion}>{situacion}</p>
       <div className={s.datos}>
         <Copiar etiqueta="Afiliado" valor={p.afiliado} copia={String(p.afiliado || "").split("/")[0]} />
         <Copiar etiqueta="DNI" valor={dni} />
@@ -97,7 +94,8 @@ export default function PacienteLinea({ dni, href, usuario, onCerrar }) {
       {onco === "oncoPedir" && <OncoplanPedirDialogo p={p} dni={dni} usuario={usuario} onCerrar={() => setOnco(null)} />}
       {onco === "oncoHabilitar" && <OncoplanHabilitarDialogo p={p} dni={dni} usuario={usuario} onCerrar={() => setOnco(null)} />}
       <MaterialDialogos dialogo={material} dni={dni} p={p} usuario={usuario} onCerrar={() => setMaterial(null)} />
-      {activar && <ActivarDialogo dni={dni} op={activar} usuario={usuario} onCerrar={() => setActivar(null)} />}
+      {activar?.tipo === "activar" && <ActivarDialogo dni={dni} op={activar.op} usuario={usuario} onCerrar={() => setActivar(null)} />}
+      {activar?.tipo === "preactivar" && <PreactivarDialogo dni={dni} op={activar.op} usuario={usuario} onCerrar={() => setActivar(null)} />}
     </Ventana>
   );
 }

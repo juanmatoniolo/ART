@@ -11,7 +11,7 @@ import { cambiarEstadoOP, editarOP } from "@/lib/pami/op";
 import { guardarInternacionPami } from "@/lib/pami/internaciones";
 import { cambiarFechaCirugiaPami } from "@/lib/pami/cirugias";
 import { agregarNota, cerrarCircuito, MOTIVOS_CIERRE } from "@/lib/pami/ficha";
-import { codigosOP, diasOP, diasTexto, estadoOP, ESTADO_OP_VISIBLE, fechaActivacion, fechaOP, hoyISO, opsDe, textoOP } from "@/lib/pami/circuito";
+import { codigosOP, diasEntre, diasOP, diasTexto, estadoOP, ESTADO_OP_VISIBLE, fechaActivacion, fechaOP, fechaPreactivacion, hoyISO, opsDe, PLAZO_PREACTIVACION, textoOP, venceOP } from "@/lib/pami/circuito";
 import { imprimirIngreso } from "@/lib/pami/imprimir";
 import Dialogo, { Campo } from "./Dialogo";
 import s from "./circuito.module.css";
@@ -36,24 +36,59 @@ export function useGuardar(clave, onCerrar) {
   return [ocupado, correr];
 }
 
+/** Si se escribió otro N° de OP en la ventana, lo guarda antes de cambiar el estado. */
+async function corregirNro(dni, op, nro, usuario) {
+  if (nro.trim() === (op.nroOP || "")) return;
+  await editarOP(dni, op, { nroOP: nro, descripcion: op.descripcion, diagnostico: op.diagnostico, medicoSolicitante: op.medicoSolicitante, fechaSolicitud: op.fechaSolicitud, codigosSolicitados: codigosOP(op) }, { usuario });
+}
+
+/** Preactivar ("Adjuntar FOJA" en PAMI): el médico puede operar dentro de los 30 días. También corrige la fecha. */
+export function PreactivarDialogo({ dni, op, usuario, onCerrar }) {
+  const corrige = estadoOP(op) === "preactivada";
+  const [fecha, setFecha] = useState(fechaPreactivacion(op) || hoyISO());
+  const [nro, setNro] = useState(op.nroOP || "");
+  const [ocupado, correr] = useGuardar("pami-preactivar", onCerrar);
+  const vence = venceOP({ ...op, estado: "preactivado", fechaAutorizacion: null, fechaPreactivacion: fecha });
+  const guardar = () => {
+    if (!fecha || fecha > hoyISO()) return notify.warning("Revisá la fecha de preactivación.");
+    if (fechaOP(op) && fecha < fechaOP(op)) return notify.warning(`No puede ser anterior al día de la OP (${fechaTexto(fechaOP(op))}).`);
+    return correr(async () => {
+      await corregirNro(dni, op, nro, usuario);
+      await cambiarEstadoOP(dni, op.id, "preactivado", { usuario, fecha, nota: corrige ? "Fecha de preactivación corregida" : `Preactivada (adjuntar foja): operar hasta el ${fechaTexto(vence)}` });
+    }, corrige ? "Fecha de preactivación cambiada." : `OP preactivada. Avisale al médico: puede operar hasta el ${fechaTexto(vence)}.`);
+  };
+  return (
+    <Dialogo titulo={corrige ? "Cambiar fecha de preactivación" : "Preactivar OP (adjuntar foja)"} onCerrar={onCerrar} onSubmit={guardar} acciones={<Guardar ocupado={ocupado}>{corrige ? "Guardar" : "Preactivar"}</Guardar>}>
+      <p className={s.texto}>{textoOP(op)}. Generada el {fechaTexto(fechaOP(op))}.</p>
+      {!corrige && <p className={`${s.texto} ${s.separado}`}>Usalo cuando en PAMI (Listado de órdenes &gt; Detalles) figura &quot;Adjuntar FOJA&quot;: está autorizada y el médico puede operar dentro de los {PLAZO_PREACTIVACION} días. Después de la cirugía se sube la foja y recién ahí se activa del todo.</p>}
+      <div className={s.grilla}>
+        <Campo label="N° de OP"><input className={s.input} data-foco value={nro} onChange={(e) => setNro(e.target.value)} autoComplete="off" /></Campo>
+        <Campo label="Día en que figuró Adjuntar FOJA" grupo><FechaInput mostrarEdad={false} inputClassName={s.input} value={fecha} onChange={setFecha} aria-label="Día de la preactivación" /></Campo>
+      </div>
+      {vence && <p className={`${s.cartel} ${s.info}`}>Plazo para operar: hasta el <b>{fechaTexto(vence)}</b>{diasEntre(hoyISO(), vence) >= 0 ? "" : " (ya venció)"}. Anotalo en el frente de la HC.</p>}
+    </Dialogo>
+  );
+}
+
 export function ActivarDialogo({ dni, op, usuario, onCerrar }) {
   const corrige = estadoOP(op) === "activada";
+  const pre = fechaPreactivacion(op);
   const [fecha, setFecha] = useState(fechaActivacion(op) || hoyISO());
   const [nro, setNro] = useState(op.nroOP || "");
   const [ocupado, correr] = useGuardar("pami-activar", onCerrar);
   const guardar = () => {
     if (!fecha || fecha > hoyISO()) return notify.warning("Revisá la fecha de activación.");
     if (fechaOP(op) && fecha < fechaOP(op)) return notify.warning(`No puede ser anterior al día de la OP (${fechaTexto(fechaOP(op))}).`);
+    if (pre && fecha < pre) return notify.warning(`No puede ser anterior a la preactivación (${fechaTexto(pre)}).`);
     return correr(async () => {
-      if (nro.trim() !== (op.nroOP || "")) {
-        await editarOP(dni, op, { nroOP: nro, descripcion: op.descripcion, diagnostico: op.diagnostico, medicoSolicitante: op.medicoSolicitante, fechaSolicitud: op.fechaSolicitud, codigosSolicitados: codigosOP(op) }, { usuario });
-      }
-      await cambiarEstadoOP(dni, op.id, "aceptado", { usuario, fecha, nota: corrige ? "Fecha de activación corregida" : "Marcada activada" });
+      await corregirNro(dni, op, nro, usuario);
+      await cambiarEstadoOP(dni, op.id, "aceptado", { usuario, fecha, nota: corrige ? "Fecha de activación corregida" : pre ? "Activada con la foja subida" : "Marcada activada" });
     }, corrige ? "Fecha de activación cambiada." : "OP activada.");
   };
   return (
     <Dialogo titulo={corrige ? "Cambiar fecha de activación" : "Marcar OP activada"} onCerrar={onCerrar} onSubmit={guardar} acciones={<Guardar ocupado={ocupado}>{corrige ? "Guardar" : "Marcar activada"}</Guardar>}>
-      <p className={s.texto}>{textoOP(op)}. Generada el {fechaTexto(fechaOP(op))}{diasOP(op) > 0 && ` (hace ${diasTexto(diasOP(op))})`}.</p>
+      <p className={s.texto}>{textoOP(op)}. Generada el {fechaTexto(fechaOP(op))}{!pre && diasOP(op) > 0 && ` (hace ${diasTexto(diasOP(op))})`}{pre && `; preactivada el ${fechaTexto(pre)}`}.</p>
+      {pre && !corrige && <p className={`${s.texto} ${s.separado}`}>Se activa del todo cuando el paciente ya se operó, la foja está subida en Documentación y en PAMI figura &quot;Generada&quot; (Consulta de OP &gt; tilde &gt; activar). Después se cierra el circuito para facturar.</p>}
       <div className={s.grilla}>
         <Campo label="N° de OP"><input className={s.input} data-foco value={nro} onChange={(e) => setNro(e.target.value)} autoComplete="off" /></Campo>
         <Campo label="Día en que se activó" grupo><FechaInput mostrarEdad={false} inputClassName={s.input} value={fecha} onChange={setFecha} aria-label="Día en que se activó" /></Campo>

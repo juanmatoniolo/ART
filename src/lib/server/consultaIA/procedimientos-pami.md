@@ -36,7 +36,7 @@ PAMI se gestiona desde su web de prestadores (**Efectores web PAMI**). Ahí se h
 | Registrar la internación para el cierre | Prestaciones > Prestación de internación > Alta |
 
 ### En el sistema de la clínica
-Todo el seguimiento se lleva en la ficha PAMI del paciente (línea de tiempo): cargar la OP ("+ OP") y marcarla activada ("Marcar activada"), el material ("+ Material QX", autorización y llegadas), la cirugía y la internación, el mail de cierre y la devolución de material. La web de PAMI y el sistema de la clínica no están conectados: lo que se hace en una se registra a mano en la otra.
+Todo el seguimiento se lleva en la ficha PAMI del paciente (línea de tiempo): cargar la OP ("+ OP"); cuando PAMI muestra "Adjuntar FOJA", tocar "Preactivar" (queda el plazo de 30 días para operar y su vencimiento); después de operar y subir la foja, "Activar (foja subida)"; y con la OP activada, "Cerrar circuito" (la "P", pasar) para facturar. En el inicio de PAMI los filtros "OP solicitadas", "Preactivadas" y "Activadas, sin cerrar" muestran cada etapa. También se registran el material ("+ Material QX", autorización y llegadas), la cirugía y la internación, el mail de cierre y la devolución de material. La web de PAMI y el sistema de la clínica no están conectados: lo que se hace en una se registra a mano en la otra.
 
 ## 1. Pedido de prótesis de urgencia (traumatología)
 
@@ -146,4 +146,4 @@ La documentación que falte se carga en **Documentación**. Lo mismo cuando el p
 - Tocar el tilde y **activar la OP**.
 - Luego poner la **"A"** en la HC y se puede proceder al cierre del circuito (**"P"** = pasar).
 
-En el sistema de la clínica, la OP se marca con "Marcar activada" en la ficha PAMI del paciente.
+En el sistema de la clínica: "Adjuntar FOJA" = botón "Preactivar" (calcula el vencimiento a 30 días); "Generada" con la foja subida = "Activar (foja subida)"; después "Cerrar circuito (pasar)" en el filtro "Activadas, sin cerrar".

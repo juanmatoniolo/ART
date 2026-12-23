@@ -1,6 +1,7 @@
 // Circuito de un paciente PAMI (pedido 2026-12-17). Solo cálculos: no lee ni escribe la base.
 //
-//   Paciente cargado -> OP generada (pendiente de activación) -> OP activada (autorizada) -> circuito cerrado
+//   Paciente cargado -> OP solicitada -> OP preactivada ("Adjuntar FOJA": se puede operar, plazo de 30 días)
+//   -> se opera y se sube la foja -> OP activada -> circuito cerrado ("P", pasar) -> facturar
 //
 // La cirugía o la internación se pueden cargar antes que la OP (urgencia) y vincularse después.
 // Las pantallas usan tres estados de OP; en la base siguen los ids de siempre (ESTADOS_OP).
@@ -25,19 +26,26 @@ export const diasTexto = (n) => (n === null || n < 0 ? "" : n === 0 ? "hoy" : n 
 /* ───────────── OP ───────────── */
 
 export const ESTADO_OP_VISIBLE = {
-  pendiente: { label: "Pendiente de activación", tono: "espera" },
+  pendiente: { label: "Solicitada, sin autorizar", tono: "espera" },
+  preactivada: { label: "Preactivada (adjuntar foja)", tono: "info" },
   activada: { label: "Activada", tono: "ok" },
   rechazada: { label: "Rechazada", tono: "mal" },
 };
 
+/** Días que da PAMI para operar desde la preactivación ("Adjuntar FOJA"). */
+export const PLAZO_PREACTIVACION = 30;
+
 /**
- * "pendiente" | "activada" | "rechazada".
+ * "pendiente" | "preactivada" | "activada" | "rechazada".
+ * Preactivada (estado "preactivado", desde 2026-12-23): PAMI la autorizó con "Adjuntar FOJA"; el médico
+ * puede operar dentro de los 30 días y, con la foja subida, se activa del todo.
  * "pasado" es un caso viejo: antes el sistema lo ponía solo al cargar la cirugía o la internación,
  * sin que nadie registrara la autorización. Esas OP siguen pendientes hasta que se marquen activadas.
  */
 export function estadoOP(op = {}) {
   if (op.estado === "rechazado") return "rechazada";
   if (op.estado === "aceptado" || op.estado === "culminado" || op.fechaAutorizacion) return "activada";
+  if (op.estado === "preactivado") return "preactivada";
   if (op.estado === "pasado") {
     const h = Object.values(op.historial || {});
     if (h.some((x) => x?.estado === "aceptado")) return "activada";
@@ -59,17 +67,50 @@ export function fechaActivacion(op) {
   return normalizarFecha(op.fechaAutorizacion) || normalizarFecha(Number(cambio?.fecha)) || "";
 }
 
-/** Días desde que se generó la OP hasta que se activó (o hasta hoy si sigue pendiente). */
+/** Día de la preactivación (queda guardado aunque después se active). */
+export function fechaPreactivacion(op) {
+  if (!["preactivada", "activada"].includes(estadoOP(op))) return "";
+  return normalizarFecha(op.fechaPreactivacion) || "";
+}
+
+/** Último día para operar: preactivación + 30 días. */
+export function venceOP(op) {
+  const f = fechaPreactivacion(op);
+  if (!f) return "";
+  const [a, m, d] = f.split("-").map(Number);
+  return new Date(Date.UTC(a, m - 1, d + PLAZO_PREACTIVACION)).toISOString().slice(0, 10);
+}
+
+/** Días que quedan para operar (negativo si venció). Solo para preactivadas. */
+export const diasParaVencer = (op, hoy = hoyISO()) => (estadoOP(op) === "preactivada" ? diasEntre(hoy, venceOP(op)) : null);
+
+/** "Vence el 22/01/2027 · faltan 12 días", "Vence hoy", "Venció el ... (hace 3 días)". */
+export function textoVencimiento(op, hoy = hoyISO()) {
+  const v = venceOP(op);
+  const n = diasParaVencer(op, hoy);
+  if (!v || n === null) return "";
+  if (n > 0) return `Vence el ${fechaTexto(v)} · ${n === 1 ? "falta 1 día" : `faltan ${n} días`}`;
+  if (n === 0) return "Vence hoy";
+  return `Venció el ${fechaTexto(v)} (hace ${diasTexto(-n)})`;
+}
+
+/** Días desde que se generó la OP hasta que se activó (o se preactivó, o hasta hoy si sigue pendiente). */
 export function diasOP(op, hoy = hoyISO()) {
   const e = estadoOP(op);
   if (e === "pendiente") return diasEntre(fechaOP(op), hoy);
+  if (e === "preactivada") return diasEntre(fechaOP(op), fechaPreactivacion(op));
   return e === "activada" ? diasEntre(fechaOP(op), fechaActivacion(op)) : null;
 }
 
 export const opsDe = (p) => lista(p?.ops);
 /** Reclamos enviados a PAMI por una OP (PAMI/pacientes/{dni}/ops/{id}/reclamos/{push}: { at, por, a }), el último al final. */
 export const reclamosOP = (op) => lista(op?.reclamos).sort((a, b) => (a.at || 0) - (b.at || 0));
+/** OP solicitadas que PAMI todavía no autorizó (las que se reclaman y van al Excel). */
 export const opsPendientes = (p) => opsDe(p).filter((o) => estadoOP(o) === "pendiente").sort((a, b) => fechaOP(a).localeCompare(fechaOP(b)));
+/** OP preactivadas, la que vence primero arriba. */
+export const opsPreactivadas = (p) => opsDe(p).filter((o) => estadoOP(o) === "preactivada").sort((a, b) => venceOP(a).localeCompare(venceOP(b)));
+/** OP activadas, la activada hace más tiempo arriba. */
+export const opsActivadas = (p) => opsDe(p).filter((o) => estadoOP(o) === "activada").sort((a, b) => fechaActivacion(a).localeCompare(fechaActivacion(b)));
 
 /* ───────────── Material quirúrgico (aparte de la OP) ───────────── */
 
@@ -123,8 +164,25 @@ export function textoCierre(p) {
   return p.estado === "cerrado" ? `Circuito terminado${f}` : `Cerrado por ${m.toLowerCase()}${f}`;
 }
 
-/** OP que espera activación y la OP más vieja primero; los circuitos cerrados no cuentan. */
+/** Tiene una OP solicitada sin autorizar; los circuitos cerrados no cuentan. */
 export const esperaActivacion = (p) => !circuitoCerrado(p) && opsPendientes(p).length > 0;
+/** Tiene una OP preactivada (se opera y se sube la foja para activarla). */
+export const esperaFoja = (p) => !circuitoCerrado(p) && opsPreactivadas(p).length > 0;
+/** Tiene una OP activada y el circuito sigue abierto: falta pasarla (cerrar el circuito) para facturar. */
+export const paraCerrar = (p) => !circuitoCerrado(p) && opsActivadas(p).length > 0;
+
+/** Frase de la situación de las OP para la ficha y el modal. */
+export function situacionOPs(p) {
+  const pend = opsPendientes(p), pre = opsPreactivadas(p), act = opsActivadas(p);
+  const partes = [];
+  if (pend.length) {
+    const espera = diasOP(pend[0]);
+    partes.push(`${pend.length === 1 ? "1 OP solicitada" : `${pend.length} OP solicitadas`} sin autorizar${espera > 0 ? `${pend.length > 1 ? ", la más vieja" : ""} hace ${diasTexto(espera)}` : ""}`);
+  }
+  if (pre.length) partes.push(`${pre.length === 1 ? "1 OP preactivada" : `${pre.length} OP preactivadas`}: ${textoVencimiento(pre[0]).toLowerCase()}`);
+  if (!partes.length && act.length) partes.push(`${act.length === 1 ? "OP activada" : `${act.length} OP activadas`}. Si ya terminó, cerrá el circuito para facturar`);
+  return { texto: partes.join(" · "), espera: pend.length + pre.length > 0 };
+}
 
 /* ───────────── Línea de tiempo ───────────── */
 
@@ -167,6 +225,8 @@ export function lineaDeTiempo(p, dni, ingresos = {}) {
     const e = estadoOP(op);
     poner({ key: `op:${op.id}`, tipo: "op", fecha: fechaOP(op), orden: op.createdAt, titulo: op.nroOP ? `OP ${op.nroOP}` : "OP sin número", texto: textoOP(op), estado: e, materiales: materialDe(op), raw: op });
     const fa = fechaActivacion(op);
+    const fp = normalizarFecha(op.fechaPreactivacion);
+    if (fp && ["preactivada", "activada"].includes(e)) poner({ key: `preact:${op.id}`, tipo: "preactivacion", fecha: fp, orden: Number.MAX_SAFE_INTEGER - 500, titulo: `OP ${op.nroOP || "sin número"} preactivada (adjuntar foja)`, nroCopia: op.nroOP, texto: e === "preactivada" ? textoVencimiento(op) : `Plazo para operar hasta el ${fechaTexto(venceOP(op))}`, estado: e, raw: op });
     for (const r of reclamosOP(op)) poner({ key: `rec:${op.id}:${r.id}`, tipo: "reclamo", fecha: normalizarFecha(r.at), orden: r.at, titulo: `Reclamo de la OP ${op.nroOP || "sin número"}`, nroCopia: op.nroOP, texto: r.a ? `Enviado a ${r.a}` : "", detalle: r.por, raw: r });
     if (fa) poner({ key: `act:${op.id}`, tipo: "activacion", fecha: fa, orden: Number.MAX_SAFE_INTEGER, titulo: `OP ${op.nroOP || "sin número"} activada`, nroCopia: op.nroOP, texto: diasOP(op) > 0 ? `Tardó ${diasTexto(diasOP(op))}` : "", raw: op });
   }

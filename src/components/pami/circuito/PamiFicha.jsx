@@ -12,14 +12,14 @@ import { edadTexto, fechaTexto } from "@/lib/fechas";
 import { asegurarPacientePami, dniKey, eliminarPacientePami } from "@/lib/pami";
 import { puedeGenerarEventos } from "@/lib/pami/pacientes";
 import { reabrirCircuito } from "@/lib/pami/ficha";
-import { circuitoCerrado, motivoCierre, textoCierre, diasOP, diasTexto, lineaDeTiempo, materialesEnEspera, opsPendientes } from "@/lib/pami/circuito";
+import { circuitoCerrado, motivoCierre, textoCierre, lineaDeTiempo, materialesEnEspera, opsPendientes, opsPreactivadas, situacionOPs } from "@/lib/pami/circuito";
 import { useHcPorDni } from "@/components/HcBuscador/useHcPorDni";
 import Copiar from "./Copiar";
 import Dialogo from "./Dialogo";
 import Evento from "./Evento";
 import OpDialogo from "./OpDialogo";
 import CamposPaciente, { aFormulario, aRegistro } from "./CamposPaciente";
-import { ActivarDialogo, CerrarDialogo, InternacionDialogo, NotaDialogo } from "./Dialogos";
+import { ActivarDialogo, CerrarDialogo, PreactivarDialogo, InternacionDialogo, NotaDialogo } from "./Dialogos";
 import { OncoplanCaja, OncoplanHabilitarDialogo, OncoplanPedirDialogo } from "./Oncoplan";
 import { MaterialCaja, MaterialDialogos } from "./Material";
 import WhatsApp from "./WhatsApp";
@@ -116,12 +116,10 @@ export default function PamiFicha({ basePath, dni: crudo, accion = "" }) {
   const vinculables = eventos.filter((e) => (e.tipo === "cirugia" || e.tipo === "internacion") && !e.op);
   const cerrarDialogo = () => setDialogo(null);
   const delMenu = (fn) => (e) => { e.currentTarget.closest("details").open = false; fn(); };
-  const espera = pendientes.length ? diasOP(pendientes[0]) : 0;
+  const ops = situacionOPs(p);
   const situacion = cerrado
     ? `${textoCierre(p)}. Está en el Banco de datos`
-    : pendientes.length
-      ? `Esperando activación de ${pendientes.length} OP${espera > 0 ? `${pendientes.length > 1 ? ", la más vieja" : ""} hace ${diasTexto(espera)}` : ""}`
-      : Object.keys(p.ops || {}).length ? "Sin OP pendientes. Si ya terminó, cerrá el circuito" : "Todavía no tiene OP";
+    : ops.texto || (Object.keys(p.ops || {}).length ? "Sin OP pendientes. Si ya terminó, cerrá el circuito" : "Todavía no tiene OP");
 
   const corregirHC = () => correr(() => asegurarPacientePami({ dni, historiaClinica: hc.piso, historiaClinicaPiso: hc.piso, historiaClinicaUti: hc.uti }, { usuario }), "HC corregida en la ficha.");
   const reabrir = () => confirm("¿Reabrir el circuito? El paciente sale del Banco de datos y vuelve a Activos.") && correr(() => reabrirCircuito(dni, {}, usuario), "Circuito reabierto.");
@@ -138,7 +136,7 @@ export default function PamiFicha({ basePath, dni: crudo, accion = "" }) {
           {p.oncoplan && <span className={`${s.etiqueta} ${s.onco}`}>ONCOPLAN{p.oncoplanEstado === "habilitado" ? "" : " sin habilitar"}</span>}
           <span className={`${s.etiqueta} ${cerrado ? s.neutro : s.ok}`}>{cerrado ? `Banco de datos · ${motivoCierre(p)}` : "Activo"}</span>
         </div>
-        <p className={pendientes.length && !cerrado ? s.situacionEspera : s.situacion}>{situacion}</p>
+        <p className={ops.espera && !cerrado ? s.situacionEspera : s.situacion}>{situacion}</p>
         <div className={s.datos}>
           <Copiar etiqueta="Afiliado" valor={p.afiliado} copia={String(p.afiliado || "").split("/")[0]} />
           <Copiar etiqueta="DNI" valor={dni} />
@@ -202,11 +200,12 @@ export default function PamiFicha({ basePath, dni: crudo, accion = "" }) {
       {dialogo?.tipo === "op" && (dialogo.op || puedeCargar) && <OpDialogo dni={dni} paciente={p} op={dialogo.op} vinculo={dialogo.vinculo} vinculables={vinculables} usuario={usuario} onCerrar={cerrarDialogo} />}
       <MaterialDialogos dialogo={dialogo} dni={dni} p={p} usuario={usuario} onCerrar={cerrarDialogo} />
       {dialogo?.tipo === "activar" && <ActivarDialogo dni={dni} op={dialogo.op} usuario={usuario} onCerrar={cerrarDialogo} />}
+      {dialogo?.tipo === "preactivar" && <PreactivarDialogo dni={dni} op={dialogo.op} usuario={usuario} onCerrar={cerrarDialogo} />}
       {dialogo?.tipo === "internacion" && puedeCargar && <InternacionDialogo dni={dni} paciente={p} hc={hc} hcs={{ PISO: hcPiso, UTI: hcUti }} abierta={abierta} usuario={usuario} onCerrar={cerrarDialogo} />}
       {dialogo?.tipo === "oncoPedir" && <OncoplanPedirDialogo p={p} dni={dni} usuario={usuario} onCerrar={cerrarDialogo} />}
       {dialogo?.tipo === "oncoHabilitar" && <OncoplanHabilitarDialogo p={p} dni={dni} usuario={usuario} onCerrar={cerrarDialogo} />}
       {dialogo?.tipo === "nota" && <NotaDialogo dni={dni} usuario={usuario} onCerrar={cerrarDialogo} />}
-      {dialogo?.tipo === "cerrar" && <CerrarDialogo dni={dni} pendientes={pendientes.length} materiales={materialesEnEspera(p).length} internado={!!abierta} usuario={usuario} onCerrar={cerrarDialogo} />}
+      {dialogo?.tipo === "cerrar" && <CerrarDialogo dni={dni} pendientes={pendientes.length + opsPreactivadas(p).length} materiales={materialesEnEspera(p).length} internado={!!abierta} usuario={usuario} onCerrar={cerrarDialogo} />}
       {dialogo?.tipo === "editar" && <EditarDialogo dni={dni} p={p} piso={hcPiso.hcLookup} uti={hcUti.hcLookup} hc={base} usuario={usuario} onCerrar={cerrarDialogo} />}
     </div>
   );

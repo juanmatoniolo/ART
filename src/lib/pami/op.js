@@ -10,6 +10,8 @@ const PATH = "PAMI/pacientes";
 export const ESTADOS_OP = [
 	{ id: "solicitado", label: "Pendiente (falta N°)", color: "#f59e0b" },
 	{ id: "cargado", label: "Pendiente de activación", color: "#f59e0b" },
+	// "Adjuntar FOJA" en PAMI: se puede operar (30 días) y se activa con la foja subida (2026-12-23)
+	{ id: "preactivado", label: "Preactivada", color: "#2563eb" },
 	{ id: "aceptado", label: "Activada", color: "#2f6f4e" },
 	{ id: "rechazado", label: "Rechazada", color: "#c0392b" },
 	{ id: "pasado", label: "Pasado", color: "#2563eb" },
@@ -91,8 +93,13 @@ export async function cambiarEstadoOP(
 	if (nuevoEstado === "aceptado") {
 		patch.fechaAutorizacion =
 			normalizarFecha(fecha) || op.fechaAutorizacion || normalizarFecha(new Date());
+	} else if (nuevoEstado === "preactivado") {
+		patch.fechaPreactivacion =
+			normalizarFecha(fecha) || op.fechaPreactivacion || normalizarFecha(new Date());
+		patch.fechaAutorizacion = null; // si venía de activada, vuelve a esperar la foja
 	} else if (["cargado", "solicitado", "rechazado"].includes(nuevoEstado)) {
 		patch.fechaAutorizacion = null; // se deshizo la activación
+		patch.fechaPreactivacion = null;
 	}
 	await update(refOp, patch);
 	sincronizarPacienteCoberturaSilencioso("PAMI", pacienteKey);

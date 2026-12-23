@@ -8,7 +8,7 @@ import { fechaTexto } from "@/lib/fechas";
 import { cambiarEstadoOP } from "@/lib/pami/op";
 import { cerrarInternacionPami } from "@/lib/pami/internaciones";
 import { cancelarCirugiaPami, cerrarCirugiaPami } from "@/lib/pami/cirugias";
-import { codigosOP, diasOP, diasTexto, materialDevolvible, estadoMaterial, estadoOP, ESTADO_MATERIAL, ESTADO_OP_VISIBLE } from "@/lib/pami/circuito";
+import { codigosOP, diasOP, diasParaVencer, diasTexto, fechaPreactivacion, textoVencimiento, materialDevolvible, estadoMaterial, estadoOP, ESTADO_MATERIAL, ESTADO_OP_VISIBLE } from "@/lib/pami/circuito";
 import { borrarLlegada, borrarMaterial, deshacerDevolucion, materialAPendiente, rechazarMaterial } from "@/lib/pami/material";
 import { imprimirIngreso } from "@/lib/pami/imprimir";
 import { formatCurrency } from "@/app/farmacia/utils/farmacia";
@@ -17,7 +17,7 @@ import { FechaCirugiaDialogo } from "./Dialogos";
 import { BotonesMaterial, BotonMailCierre } from "./Material";
 import s from "./circuito.module.css";
 
-const ICONO = { op: "📄", activacion: "✅", reclamo: "📧", mailCierre: "📧", devolucion: "↩️", material: "🔩", matAutorizado: "✅", llegada: "📦", cirugia: "🔪", internacion: "🏥", nota: "📝", presupuesto: "🛒", circuito: "🔒", oncoplan: "🎗️", alta: "👤" };
+const ICONO = { op: "📄", preactivacion: "⏳", activacion: "✅", reclamo: "📧", mailCierre: "📧", devolucion: "↩️", material: "🔩", matAutorizado: "✅", llegada: "📦", cirugia: "🔪", internacion: "🏥", nota: "📝", presupuesto: "🛒", circuito: "🔒", oncoplan: "🎗️", alta: "👤" };
 const ESTADO_ATENCION = { programada: ["Programada", "info"], realizada: ["Realizada", "ok"], cancelada: ["Cancelada", "mal"], activa: ["Internado", "info"], cerrada: ["Con egreso", "neutro"] };
 const NODO = { op: "ops", cirugia: "cirugias", internacion: "internaciones", nota: "notas", material: "materiales" };
 
@@ -34,6 +34,9 @@ export default function Evento({ ev, dni, usuario, ingreso, puedeCargar, abrir, 
   const [cambiaFecha, setCambiaFecha] = useState(false);
   const op = ev.tipo === "op" ? ev.raw : null;
   const opActivacion = ev.tipo === "activacion" ? ev.raw : null;
+  const opPreactivacion = ev.tipo === "preactivacion" && ev.estado === "preactivada" ? ev.raw : null;
+  const preactivada = !!op && ev.estado === "preactivada";
+  const vencida = preactivada && diasParaVencer(op) < 0;
   const material = ev.tipo === "material" ? ev.raw : null;
   const visible = material ? ESTADO_MATERIAL[ev.estado] : op && ESTADO_OP_VISIBLE[ev.estado];
   const etiqueta = visible ? [visible.label, visible.tono] : ESTADO_ATENCION[ev.estado];
@@ -55,7 +58,9 @@ export default function Evento({ ev, dni, usuario, ingreso, puedeCargar, abrir, 
   const egreso = () => confirm("¿Registrar el egreso con fecha de hoy?") && correr(() => cerrarInternacionPami(dni, ev.raw.id, { usuario }), "Egreso registrado.");
   const rechazar = () => confirm("¿Marcar la OP como rechazada por PAMI?") && correr(() => cambiarEstadoOP(dni, op.id, "rechazado", { usuario }), "OP rechazada.");
   const volverPendiente = (o = op) => confirm(`¿Volver la OP ${o.nroOP || "sin número"} a pendiente de activación? Se borra la fecha de activación.`)
-    && correr(() => cambiarEstadoOP(dni, o.id, o.nroOP ? "cargado" : "solicitado", { usuario, nota: "Vuelve a pendiente (activada por error)" }), "La OP volvió a pendiente.");
+    && correr(() => cambiarEstadoOP(dni, o.id, o.nroOP ? "cargado" : "solicitado", { usuario, nota: `Vuelve a pendiente (${estadoOP(o) === "preactivada" ? "preactivada" : "activada"} por error)` }), "La OP volvió a pendiente.");
+  const volverPreactivada = (o) => confirm(`¿Volver la OP ${o.nroOP || "sin número"} a preactivada? Se borra la fecha de activación y vuelve a esperar la foja.`)
+    && correr(() => cambiarEstadoOP(dni, o.id, "preactivado", { usuario, nota: "Vuelve a preactivada (activada por error)" }), "La OP volvió a preactivada.");
   const rechazarMat = () => confirm("¿Marcar el pedido de material como rechazado por PAMI?") && correr(() => rechazarMaterial(dni, material, { usuario }), "Material rechazado.");
   const matPendiente = () => confirm("¿Volver el pedido de material a sin autorizar?") && correr(() => materialAPendiente(dni, material, { usuario }), "El material quedó sin autorizar.");
   const quitarLlegada = () => confirm("¿Borrar esta llegada de material? Usalo solo si se cargó por error.") && correr(() => borrarLlegada(dni, ev.materialId, ev.raw.id, { usuario }), "Llegada borrada.");
@@ -75,13 +80,13 @@ export default function Evento({ ev, dni, usuario, ingreso, puedeCargar, abrir, 
   const sePuedeBorrar = propio || (ev.deAdmision && atencion);
 
   return (
-    <li className={`${s.evento} ${s[`ev_${ev.tipo}`] || ""} ${pendiente || ev.estado === "pendiente" ? s.ev_espera : ""}`}>
+    <li className={`${s.evento} ${s[`ev_${ev.tipo}`] || ""} ${pendiente || vencida || ev.estado === "pendiente" ? s.ev_espera : ""}`}>
       <time className={s.evFecha} dateTime={ev.fecha || undefined}>{fechaTexto(ev.fecha) || "Sin fecha"}</time>
       <span className={s.evIcono} aria-hidden>{ICONO[ev.tipo]}</span>
       <div className={s.evCuerpo}>
         <div className={s.evCabeza}>
           <h3>{op?.nroOP ? <Copiar etiqueta="OP" valor={op.nroOP} /> : material?.nroSolicitud ? <Copiar etiqueta="Material QX" valor={material.nroSolicitud} /> : conNumero(ev.titulo, ev.nroCopia)}</h3>
-          {etiqueta && <span className={`${s.etiqueta} ${s[etiqueta[1]]}`}>{etiqueta[0]}{dias > 0 && ` · hace ${diasTexto(dias)}`}</span>}
+          {etiqueta && <span className={`${s.etiqueta} ${s[etiqueta[1]]}`}>{etiqueta[0]}{dias > 0 && ` · hace ${diasTexto(dias)}`}{preactivada && ` · ${textoVencimiento(op).toLowerCase()}`}</span>}
           {ev.deAdmision && <span className={s.tenue}>cargado en Internaciones</span>}
           {sePuedeBorrar && <button type="button" className={`${s.btn} ${s.btnPeligro} ${s.evBorrar}`} onClick={borrar} title="Borrar este registro cargado por error">Eliminar</button>}
         </div>
@@ -112,10 +117,19 @@ export default function Evento({ ev, dni, usuario, ingreso, puedeCargar, abrir, 
 
             <button type="button" className={s.btn} onClick={() => abrir({ tipo: "activar", op: opActivacion })}>Cambiar fecha</button>
 
+            {fechaPreactivacion(opActivacion) && <button type="button" className={s.btn} onClick={() => volverPreactivada(opActivacion)}>Volver a preactivada</button>}
+
             <button type="button" className={s.btn} onClick={() => volverPendiente(opActivacion)}>Volver a pendiente</button>
 
           </div>
 
+        )}
+
+        {opPreactivacion && (
+          <div className={s.evAcciones}>
+            <button type="button" className={`${s.btn} ${s.btnOk}`} onClick={() => abrir({ tipo: "activar", op: opPreactivacion })}>Activar (foja subida)</button>
+            <button type="button" className={s.btn} onClick={() => abrir({ tipo: "preactivar", op: opPreactivacion })}>Cambiar fecha</button>
+          </div>
         )}
 
         {ev.tipo === "llegada" && (
@@ -135,7 +149,10 @@ export default function Evento({ ev, dni, usuario, ingreso, puedeCargar, abrir, 
           <div className={s.evAcciones}>
             {material && <BotonesMaterial m={material} abrir={abrir} />}
             {material && <button type="button" className={s.btn} onClick={() => abrir({ tipo: "material", material })}>{material.nroSolicitud ? "Corregir" : "Cargar N° / corregir"}</button>}
-            {pendiente && <button type="button" className={`${s.btn} ${s.btnOk}`} onClick={() => abrir({ tipo: "activar", op })}>Marcar activada</button>}
+            {pendiente && <button type="button" className={`${s.btn} ${s.btnOk}`} onClick={() => abrir({ tipo: "preactivar", op })} title='En PAMI figura "Adjuntar FOJA": el médico puede operar dentro de los 30 días'>Preactivar (adjuntar foja)</button>}
+            {pendiente && <button type="button" className={s.btn} onClick={() => abrir({ tipo: "activar", op })}>Marcar activada</button>}
+            {preactivada && <button type="button" className={`${s.btn} ${s.btnOk}`} onClick={() => abrir({ tipo: "activar", op })}>Activar (foja subida)</button>}
+            {preactivada && <button type="button" className={s.btn} onClick={() => volverPendiente()}>Volver a pendiente</button>}
             {op && ev.estado === "activada" && <button type="button" className={s.btn} onClick={() => volverPendiente()}>Volver a pendiente</button>}
             {op && <button type="button" className={s.btn} onClick={() => abrir({ tipo: "op", op })}>{op.nroOP ? "Corregir" : "Cargar N°"}</button>}
             {propio && ev.estado === "programada" && <button type="button" className={s.btn} onClick={realizada}>Marcar realizada</button>}
