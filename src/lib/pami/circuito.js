@@ -157,18 +157,18 @@ export function lineaDeTiempo(p, dni, ingresos = {}) {
   for (const m of materiales) {
     const nro = m.nroSolicitud ? `N° ${m.nroSolicitud}` : "sin número";
     poner({ key: `mat:${m.id}`, tipo: "material", fecha: fechaMaterial(m), orden: m.createdAt, titulo: `Solicitud de material QX ${nro}`, texto: m.descripcion, detalle: m.medicoSolicitante ? `Solicitó: ${m.medicoSolicitante}` : "", estado: estadoMaterial(m), op: opPor.get(m.opId) || null, raw: m });
-    if (m.fechaAutorizacion) poner({ key: `matAut:${m.id}`, tipo: "matAutorizado", fecha: normalizarFecha(m.fechaAutorizacion), orden: Number.MAX_SAFE_INTEGER - 2000, titulo: `Material QX ${nro} autorizado`, raw: m });
-    Object.entries(m.mailsCierre || {}).forEach(([id, e]) => poner({ key: `mcie:${m.id}:${id}`, tipo: "mailCierre", fecha: normalizarFecha(e.at), orden: e.at, titulo: `Mail de cierre de circuito · material QX ${nro}`, texto: e.a ? `Enviado a ${e.a}` : "", detalle: e.por, raw: { ...e, id } }));
-    Object.entries(m.devoluciones || {}).forEach(([id, d]) => poner({ key: `mdev:${m.id}:${id}`, tipo: "devolucion", fecha: normalizarFecha(d.at), orden: d.at, titulo: `Devolución de material QX ${nro}${d.cxCancelada ? " (cirugía cancelada)" : ""}`, texto: [d.insumos?.length ? `Insumos: ${d.insumos.join("; ")}` : "", d.a ? `Pedido de retiro a ${d.a}` : ""].filter(Boolean).join(" · "), detalle: d.por, raw: { ...d, id } }));
-    llegadasMaterial(m).forEach((l, i) => poner({ key: `lle:${m.id}:${l.id}`, tipo: "llegada", fecha: normalizarFecha(l.fecha), orden: Number.MAX_SAFE_INTEGER - 1000 + i, titulo: l.completo ? `Llegó todo el material QX ${nro}` : `Llegó una parte del material QX ${nro}`, texto: l.que, detalle: l.por ? `Cargó: ${l.por}` : "", materialId: m.id, material: m, raw: l }));
+    if (m.fechaAutorizacion) poner({ key: `matAut:${m.id}`, tipo: "matAutorizado", fecha: normalizarFecha(m.fechaAutorizacion), orden: Number.MAX_SAFE_INTEGER - 2000, titulo: `Material QX ${nro} autorizado`, nroCopia: m.nroSolicitud, raw: m });
+    Object.entries(m.mailsCierre || {}).forEach(([id, e]) => poner({ key: `mcie:${m.id}:${id}`, tipo: "mailCierre", fecha: normalizarFecha(e.at), orden: e.at, titulo: `Mail de cierre de circuito · material QX ${nro}`, nroCopia: m.nroSolicitud, texto: e.a ? `Enviado a ${e.a}` : "", detalle: e.por, raw: { ...e, id } }));
+    Object.entries(m.devoluciones || {}).forEach(([id, d]) => poner({ key: `mdev:${m.id}:${id}`, tipo: "devolucion", fecha: normalizarFecha(d.at), orden: d.at, titulo: `Devolución de material QX ${nro}${d.cxCancelada ? " (cirugía cancelada)" : ""}`, nroCopia: m.nroSolicitud, texto: [d.insumos?.length ? `Insumos: ${d.insumos.join("; ")}` : "", d.a ? `Pedido de retiro a ${d.a}` : ""].filter(Boolean).join(" · "), detalle: d.por, raw: { ...d, id } }));
+    llegadasMaterial(m).forEach((l, i) => poner({ key: `lle:${m.id}:${l.id}`, tipo: "llegada", fecha: normalizarFecha(l.fecha), orden: Number.MAX_SAFE_INTEGER - 1000 + i, titulo: l.completo ? `Llegó todo el material QX ${nro}` : `Llegó una parte del material QX ${nro}`, nroCopia: m.nroSolicitud, texto: l.que, detalle: l.por ? `Cargó: ${l.por}` : "", materialId: m.id, material: m, raw: l }));
   }
 
   for (const op of opPor.values()) {
     const e = estadoOP(op);
     poner({ key: `op:${op.id}`, tipo: "op", fecha: fechaOP(op), orden: op.createdAt, titulo: op.nroOP ? `OP ${op.nroOP}` : "OP sin número", texto: textoOP(op), estado: e, materiales: materialDe(op), raw: op });
     const fa = fechaActivacion(op);
-    for (const r of reclamosOP(op)) poner({ key: `rec:${op.id}:${r.id}`, tipo: "reclamo", fecha: normalizarFecha(r.at), orden: r.at, titulo: `Reclamo de la OP ${op.nroOP || "sin número"}`, texto: r.a ? `Enviado a ${r.a}` : "", detalle: r.por, raw: r });
-    if (fa) poner({ key: `act:${op.id}`, tipo: "activacion", fecha: fa, orden: Number.MAX_SAFE_INTEGER, titulo: `OP ${op.nroOP || "sin número"} activada`, texto: diasOP(op) > 0 ? `Tardó ${diasTexto(diasOP(op))}` : "", raw: op });
+    for (const r of reclamosOP(op)) poner({ key: `rec:${op.id}:${r.id}`, tipo: "reclamo", fecha: normalizarFecha(r.at), orden: r.at, titulo: `Reclamo de la OP ${op.nroOP || "sin número"}`, nroCopia: op.nroOP, texto: r.a ? `Enviado a ${r.a}` : "", detalle: r.por, raw: r });
+    if (fa) poner({ key: `act:${op.id}`, tipo: "activacion", fecha: fa, orden: Number.MAX_SAFE_INTEGER, titulo: `OP ${op.nroOP || "sin número"} activada`, nroCopia: op.nroOP, texto: diasOP(op) > 0 ? `Tardó ${diasTexto(diasOP(op))}` : "", raw: op });
   }
   for (const c of lista(p?.cirugias)) {
     poner({ key: `cx:${c.id}`, tipo: "cirugia", fecha: normalizarFecha(c.fechaCirugia) || normalizarFecha(c.createdAt), orden: c.createdAt, titulo: "Cirugía",

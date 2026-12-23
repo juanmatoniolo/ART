@@ -21,6 +21,15 @@ const ICONO = { op: "📄", activacion: "✅", reclamo: "📧", mailCierre: "�
 const ESTADO_ATENCION = { programada: ["Programada", "info"], realizada: ["Realizada", "ok"], cancelada: ["Cancelada", "mal"], activa: ["Internado", "info"], cerrada: ["Con egreso", "neutro"] };
 const NODO = { op: "ops", cirugia: "cirugias", internacion: "internaciones", nota: "notas", material: "materiales" };
 
+// Título con el número (de solicitud de material o de OP) como botón de copiar, igual que en la OP
+function conNumero(titulo, numero) {
+  const n = String(numero ?? "").trim();
+  const i = n ? titulo.indexOf(n) : -1;
+  if (i < 0) return titulo;
+  const antes = titulo.slice(0, i).replace(/N°\s*$/, "");
+  return <>{antes}<Copiar etiqueta="N°" valor={n} />{titulo.slice(i + n.length)}</>;
+}
+
 export default function Evento({ ev, dni, usuario, ingreso, puedeCargar, abrir, correr }) {
   const [cambiaFecha, setCambiaFecha] = useState(false);
   const op = ev.tipo === "op" ? ev.raw : null;
@@ -71,7 +80,7 @@ export default function Evento({ ev, dni, usuario, ingreso, puedeCargar, abrir, 
       <span className={s.evIcono} aria-hidden>{ICONO[ev.tipo]}</span>
       <div className={s.evCuerpo}>
         <div className={s.evCabeza}>
-          <h3>{op?.nroOP ? <Copiar etiqueta="OP" valor={op.nroOP} /> : material?.nroSolicitud ? <Copiar etiqueta="Material QX" valor={material.nroSolicitud} /> : ev.titulo}</h3>
+          <h3>{op?.nroOP ? <Copiar etiqueta="OP" valor={op.nroOP} /> : material?.nroSolicitud ? <Copiar etiqueta="Material QX" valor={material.nroSolicitud} /> : conNumero(ev.titulo, ev.nroCopia)}</h3>
           {etiqueta && <span className={`${s.etiqueta} ${s[etiqueta[1]]}`}>{etiqueta[0]}{dias > 0 && ` · hace ${diasTexto(dias)}`}</span>}
           {ev.deAdmision && <span className={s.tenue}>cargado en Internaciones</span>}
           {sePuedeBorrar && <button type="button" className={`${s.btn} ${s.btnPeligro} ${s.evBorrar}`} onClick={borrar} title="Borrar este registro cargado por error">Eliminar</button>}
@@ -87,9 +96,9 @@ export default function Evento({ ev, dni, usuario, ingreso, puedeCargar, abrir, 
         {ev.detalle && <p className={s.tenue}>{ev.detalle}</p>}
         {ev.egreso && <p className={s.tenue}>Egreso: {fechaTexto(ev.egreso)}</p>}
         {ev.total > 0 && <p className={s.tenue}>{formatCurrency(ev.total)}</p>}
-        {op?.nroSolicitudMaterial && <p className={s.tenue}>Solicitud de material N° {op.nroSolicitudMaterial}</p>}
-        {ev.materiales?.map((m) => <p key={m.id} className={s.tenue}>Material QX {m.nroSolicitud ? `N° ${m.nroSolicitud}` : "sin número"}: {ESTADO_MATERIAL[estadoMaterial(m)].label.toLowerCase()}</p>)}
-        {(atencion || material) && ev.op && <p className={s.tenue}>OP {ev.op.nroOP || "sin número"}: {ESTADO_OP_VISIBLE[estadoOP(ev.op)].label.toLowerCase()}</p>}
+        {op?.nroSolicitudMaterial && <p className={s.tenue}>Solicitud de material <Copiar etiqueta="N°" valor={op.nroSolicitudMaterial} /></p>}
+        {ev.materiales?.map((m) => <p key={m.id} className={s.tenue}>Material QX {m.nroSolicitud ? <Copiar etiqueta="N°" valor={m.nroSolicitud} /> : "sin número"}: {ESTADO_MATERIAL[estadoMaterial(m)].label.toLowerCase()}</p>)}
+        {(atencion || material) && ev.op && <p className={s.tenue}>OP {ev.op.nroOP ? <Copiar etiqueta="N°" valor={ev.op.nroOP} /> : "sin número"}: {ESTADO_OP_VISIBLE[estadoOP(ev.op)].label.toLowerCase()}</p>}
         {atencion && !ev.op && (
           <div className={s.sinOp}>
             Sin OP
