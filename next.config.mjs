@@ -15,8 +15,8 @@ const nextConfig = {
     "/api/cx": ["./src/templates/INT-UIT-FOJA.pdf", "./src/templates/DORSO-CX.pdf"],
     "/api/fojaqx/pdf": ["./src/templates/FOJAQX.pdf"],
     // Nomencladores y CIE-10 que lee Consulta IA (lib/server/consultaIA/nomencladores.js)
-    // y los procedimientos del sector PAMI (lib/server/consultaIA/procedimientos-pami.md)
-    "/api/consulta-ia": ["./public/archivos/*.json", "./src/lib/server/consultaIA/procedimientos-pami.md"],
+    // y los procedimientos del sector PAMI (lib/server/consultaIA/procedimientos-pami.md) y las normas de facturación (normas-facturacion.md)
+    "/api/consulta-ia": ["./public/archivos/*.json", "./src/lib/server/consultaIA/procedimientos-pami.md", "./src/lib/server/consultaIA/normas-facturacion.md"],
   },
   webpack(config) {
     config.resolve.alias = { ...(config.resolve.alias || {}), "firebase/database$": DB_AUDITADA };
