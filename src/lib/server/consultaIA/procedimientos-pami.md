@@ -4,6 +4,40 @@ Procedimiento interno del sector PAMI de la clínica, escrito por el equipo. Sir
 
 El sector hace el cierre de circuito de traumatología, cirugía y oncología. Las internaciones que se cargan son las de pacientes que tuvieron una cirugía o son oncológicos; el resto lo hace otra persona.
 
+## 0. Resumen: cómo se trabaja con PAMI y dónde se carga cada cosa
+
+PAMI se gestiona desde su web de prestadores (**Efectores web PAMI**). Ahí se hacen tres cosas, siempre por paciente (se busca por DNI):
+- **Órdenes de prestación (OP):** se piden los códigos de lo que se va a hacer: el código de la cirugía o práctica, los **días de pensión de internación (piso o UTI)** y, en pacientes oncológicos, los **códigos especiales de oncología** (sección ONCOPLAN del Nomenclador PAMI, solo para pacientes con ONCOPLAN). Todos los códigos salen del **Nomenclador PAMI**, con el diagnóstico CIE-10.
+- **Insumos:** pedido de material quirúrgico (mallas, suturas, endograpadoras) y de traumatología (prótesis). Cada pedido tiene su **número de solicitud**, distinto del número de OP: PAMI puede autorizar uno y el otro no.
+- **Prestaciones:** el registro de la internación ya hecha (ingreso, egreso, cirugía), que forma parte del cierre del circuito.
+
+### El circuito, en orden
+1. **Juntar y escanear la documentación** del paciente (resumen de HC, pedido de la cirugía, estudios, ECG y laboratorio, pedido de material si hay). Detalle en los puntos 1 y 3.
+2. **Pedir la OP**: Generar solicitud de OP (motivo "Módulo quirúrgico nivel II" o "Programa oncología", diagnóstico + código de la práctica, resumen de HC). Punto 4.
+3. **Pedir el material**, si la cirugía lo lleva: Insumos > Cargar solicitud. Anotar el número de solicitud y la fecha, y avisar al médico. Puntos 1 y 3.
+4. **Controlar la autorización**: Listado de órdenes de prestadores, buscar por DNI y leer "Detalles". Lo que falte se sube en Documentación. "Adjuntar FOJA" significa que **ya está autorizada**: se avisa al médico que puede operar (plazo máximo de 30 días) y la foja se sube recién después de la cirugía. Punto 4.
+5. **Activar la OP** cuando figura "Generada": Consulta de OP > tilde > activar. Se pone la "A" en la HC. Punto 4.
+6. **Si el material no llega o el paciente no se opera**: reprogramar (ícono de la torre) o cancelar (X) en Insumos, y pedir por mail el retiro del material no usado. Punto 1.
+7. **Cierre del circuito** después de la cirugía:
+   - Material: Insumos > Listado > número de solicitud. Certificado de implantables (logo del PDF), camioncito (Aceptar y Guardar), marcar Realizado y subir foja con stickers + anestesia + certificado. Mallas y suturas: mail de cierre a pami@suizoargentina.com. Punto 2.
+   - Internación: Prestaciones > Prestación de internación > Alta (ingreso, egreso, cirugía, datos del afiliado, modalidad "Afiliado propio") y exportar. Punto 2.
+   - En la HC, la "P" (pasar) indica que se procede al cierre del circuito.
+
+### Mapa rápido de la web
+| Qué se quiere hacer | Dónde |
+|---|---|
+| Pedir una OP (códigos de cirugía, pensión piso/UTI, oncología) | Generar solicitud de OP |
+| Ver si una OP está autorizada o qué falta | Listado de órdenes de prestadores (por DNI) > Detalles |
+| Subir documentación que falta o la de después de operar | Documentación |
+| Activar una OP aprobada | Consulta de OP > tilde |
+| Pedir material quirúrgico o prótesis | Insumos > Cargar solicitud |
+| Reprogramar o cancelar la cirugía del pedido de material | Insumos (ícono de la torre / X) |
+| Certificado de implantables y "Realizado" del material | Insumos > Listado (por número de solicitud) |
+| Registrar la internación para el cierre | Prestaciones > Prestación de internación > Alta |
+
+### En el sistema de la clínica
+Todo el seguimiento se lleva en la ficha PAMI del paciente (línea de tiempo): cargar la OP ("+ OP") y marcarla activada ("Marcar activada"), el material ("+ Material QX", autorización y llegadas), la cirugía y la internación, el mail de cierre y la devolución de material. La web de PAMI y el sistema de la clínica no están conectados: lo que se hace en una se registra a mano en la otra.
+
 ## 1. Pedido de prótesis de urgencia (traumatología)
 
 Se escanea, en este orden:
@@ -101,7 +135,7 @@ Se escanea:
 ### Chequeo de autorización
 Entrar a **"Listado de órdenes de prestadores"** y buscar por DNI. En "Detalles":
 - **"PENDIENTE DE CARGA DE DOCUMENTACION"**: fijarse qué falta para que se autorice.
-- **"Adjuntar FOJA"**: avisar al médico que puede realizar la cirugía, en un plazo no mayor a **30 días**. Anotar la fecha de autorización y el vencimiento en el frente de la HC.
+- **"Adjuntar FOJA"** (está autorizada; la foja se adjunta después de operar): avisar al médico que puede realizar la cirugía, en un plazo no mayor a **30 días**. Anotar la fecha de autorización y el vencimiento en el frente de la HC.
 - Cualquier otra cosa: puede que haya que subir otra documentación.
 
 La documentación que falte se carga en **Documentación**. Lo mismo cuando el paciente ya se operó: se carga desde ahí.
