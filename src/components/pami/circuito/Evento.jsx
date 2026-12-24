@@ -30,7 +30,7 @@ function conNumero(titulo, numero) {
   return <>{antes}<Copiar etiqueta="N°" valor={n} />{titulo.slice(i + n.length)}</>;
 }
 
-export default function Evento({ ev, dni, usuario, ingreso, puedeCargar, abrir, correr }) {
+export default function Evento({ ev, dni, usuario, ingreso, puedeCargar, cerrado = false, abrir, correr }) {
   const [cambiaFecha, setCambiaFecha] = useState(false);
   const op = ev.tipo === "op" ? ev.raw : null;
   const opActivacion = ev.tipo === "activacion" ? ev.raw : null;
@@ -115,6 +115,7 @@ export default function Evento({ ev, dni, usuario, ingreso, puedeCargar, abrir, 
 
           <div className={s.evAcciones}>
 
+            {!cerrado && <button type="button" className={`${s.btn} ${s.btnOk}`} onClick={() => abrir({ tipo: "cerrar" })}>Cerrar circuito (el paciente se fue)</button>}
             <button type="button" className={s.btn} onClick={() => abrir({ tipo: "activar", op: opActivacion })}>Cambiar fecha</button>
 
             {fechaPreactivacion(opActivacion) && <button type="button" className={s.btn} onClick={() => volverPreactivada(opActivacion)}>Volver a preactivada</button>}

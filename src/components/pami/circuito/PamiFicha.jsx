@@ -193,7 +193,7 @@ export default function PamiFicha({ basePath, dni: crudo, accion = "" }) {
       <section aria-labelledby="linea">
         <h2 id="linea" className={s.subtitulo}>Línea de tiempo</h2>
         <ol className={s.linea}>
-          {eventos.map((ev) => <Evento key={ev.key} ev={ev} dni={dni} usuario={usuario} ingreso={ingresos?.[ev.ingresosId]} puedeCargar={puedeCargar} abrir={setDialogo} correr={correr} />)}
+          {eventos.map((ev) => <Evento key={ev.key} ev={ev} dni={dni} usuario={usuario} ingreso={ingresos?.[ev.ingresosId]} puedeCargar={puedeCargar} cerrado={cerrado} abrir={setDialogo} correr={correr} />)}
         </ol>
       </section>
 

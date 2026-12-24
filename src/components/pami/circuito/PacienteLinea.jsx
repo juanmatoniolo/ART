@@ -7,13 +7,14 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { notify } from "@/lib/notify";
+import { reabrirCircuito } from "@/lib/pami/ficha";
 import { useLiveNode } from "@/lib/dbCache";
 import { edadTexto } from "@/lib/fechas";
 import { puedeGenerarEventos } from "@/lib/pami/pacientes";
-import { circuitoCerrado, motivoCierre, textoCierre, lineaDeTiempo, situacionOPs } from "@/lib/pami/circuito";
+import { circuitoCerrado, motivoCierre, textoCierre, lineaDeTiempo, materialesEnEspera, opsPendientes, opsPreactivadas, situacionOPs } from "@/lib/pami/circuito";
 import Copiar from "./Copiar";
 import Evento from "./Evento";
-import { ActivarDialogo, PreactivarDialogo } from "./Dialogos";
+import { ActivarDialogo, CerrarDialogo, PreactivarDialogo } from "./Dialogos";
 import { Ventana } from "./Dialogo";
 import { OncoplanCaja, OncoplanHabilitarDialogo, OncoplanPedirDialogo } from "./Oncoplan";
 import { esDialogoMaterial, MaterialCaja, MaterialDialogos } from "./Material";
@@ -27,6 +28,7 @@ export default function PacienteLinea({ dni, href, usuario, onCerrar }) {
   const [activar, setActivar] = useState(null);
   const [onco, setOnco] = useState(null);
   const [material, setMaterial] = useState(null);
+  const [cerrar, setCerrar] = useState(false);
   const p = data?.[dni];
   const eventos = useMemo(() => (p ? lineaDeTiempo(p, dni, ingresos || {}) : []), [p, dni, ingresos]);
 
@@ -46,6 +48,7 @@ export default function PacienteLinea({ dni, href, usuario, onCerrar }) {
     if (d?.tipo === "oncoPedir" || d?.tipo === "oncoHabilitar") return setOnco(d.tipo);
     if (esDialogoMaterial(d)) return setMaterial(d);
     if (d?.tipo === "activar" || d?.tipo === "preactivar") return setActivar(d);
+    if (d?.tipo === "cerrar") return setCerrar(true);
     router.push(d?.tipo === "op" && !d.op ? `${href}?accion=op` : href);
   };
 
@@ -53,6 +56,7 @@ export default function PacienteLinea({ dni, href, usuario, onCerrar }) {
   const cerrado = circuitoCerrado(p);
   const puedeCargar = puedeGenerarEventos(p);
   const ops = situacionOPs(p);
+  const reabrir = () => confirm("¿Reabrir el circuito? El paciente sale del Banco de datos y vuelve a Activos.") && correr(() => reabrirCircuito(dni, {}, usuario), "Circuito reabierto.");
   const situacion = cerrado
     ? `${textoCierre(p)}. Está en el Banco de datos`
     : ops.texto || (Object.keys(p.ops || {}).length ? "Sin OP pendientes" : "Todavía no tiene OP");
@@ -81,13 +85,17 @@ export default function PacienteLinea({ dni, href, usuario, onCerrar }) {
         {puedeCargar && <Link href={`${href}?accion=op`} className={s.btn}>+ OP</Link>}
         {puedeCargar && <button type="button" className={s.btn} onClick={() => setMaterial({ tipo: "material" })}>+ Material QX</button>}
         <Link href={`${href}?accion=nota`} className={s.btn}>+ Nota</Link>
+        <span className={s.hueco} />
+        {cerrado
+          ? <button type="button" className={`${s.btn} ${s.btnOk}`} onClick={reabrir}>Reabrir circuito</button>
+          : <button type="button" className={s.btn} onClick={() => setCerrar(true)}>Cerrar circuito</button>}
       </div>
 
       <h2 className={s.subtitulo}>Línea de tiempo</h2>
       {!ingresosListos && <p className={s.tenue}>Buscando también las internaciones cargadas en Admisión…</p>}
       {eventos.length === 0 ? <p className={s.vacio}>Sin movimientos todavía.</p> : (
         <ol className={s.linea}>
-          {eventos.map((ev) => <Evento key={ev.key} ev={ev} dni={dni} usuario={usuario} ingreso={ingresos?.[ev.ingresosId]} puedeCargar={puedeCargar} abrir={abrir} correr={correr} />)}
+          {eventos.map((ev) => <Evento key={ev.key} ev={ev} dni={dni} usuario={usuario} ingreso={ingresos?.[ev.ingresosId]} puedeCargar={puedeCargar} cerrado={cerrado} abrir={abrir} correr={correr} />)}
         </ol>
       )}
 
@@ -95,6 +103,7 @@ export default function PacienteLinea({ dni, href, usuario, onCerrar }) {
       {onco === "oncoHabilitar" && <OncoplanHabilitarDialogo p={p} dni={dni} usuario={usuario} onCerrar={() => setOnco(null)} />}
       <MaterialDialogos dialogo={material} dni={dni} p={p} usuario={usuario} onCerrar={() => setMaterial(null)} />
       {activar?.tipo === "activar" && <ActivarDialogo dni={dni} op={activar.op} usuario={usuario} onCerrar={() => setActivar(null)} />}
+      {cerrar && <CerrarDialogo dni={dni} pendientes={opsPendientes(p).length + opsPreactivadas(p).length} materiales={materialesEnEspera(p).length} internado={eventos.some((e) => e.tipo === "internacion" && e.estado === "activa")} usuario={usuario} onCerrar={() => setCerrar(false)} />}
       {activar?.tipo === "preactivar" && <PreactivarDialogo dni={dni} op={activar.op} usuario={usuario} onCerrar={() => setActivar(null)} />}
     </Ventana>
   );
