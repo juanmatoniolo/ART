@@ -270,3 +270,8 @@ span.btnWaSin { cursor: default; }
   .seguiAcciones .btn { flex: 1 1 100%; }
 }
 .linkBtn { padding: 0; border: 0; background: none; color: var(--azul); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+/* Franja al costado: verde si el circuito está activo, roja si está cerrado (2026-12-24) */
+.filaActiva { border-left: 4px solid var(--verde); }
+.filaCerrada { border-left: 4px solid var(--rojo); }
+/* Activos / Cerrados / Total quedan separados de los filtros de seguimiento */
+.filtros .filtroFin { margin-right: .9rem; }

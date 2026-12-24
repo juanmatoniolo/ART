@@ -14,6 +14,8 @@ import BorradoresList from "./BorradoresList";
 import PresupuestosCompactos, { PAGE_STYLE_COMPACTO } from "./PresupuestoCompacto";
 import PresupuestoImprimible from "./PresupuestoImprimible";
 import { useReactToPrint } from "react-to-print";
+import { CerrarDialogo } from "@/components/pami/circuito/Dialogos";
+import { circuitoCerrado, materialesEnEspera, opsPendientes, opsPreactivadas } from "@/lib/pami/circuito";
 import styles from "./presupuesto.module.css";
 
 const PACIENTE_VACIO = { dni: "", afiliado: "", nombreCompleto: "", hcPiso: "", hcUti: "", sexo: "", fechaNacimiento: "", telefono: "", domicilio: "", localidad: "", provincia: "", famNombre: "", famParentezco: "", famTelefono: "" };
@@ -273,7 +275,9 @@ export default function PresupuestoTab({ items, pacientesDb = [], initialPacient
         return key;
     };
 
-    const guardarTodo = async (forceNew = false) => {
+    // "Guardar y cerrar circuito": a veces el paciente se va sin OP de por medio (pedido 2026-12-24)
+    const [cierre, setCierre] = useState(null); // { dni, p }
+    const guardarTodo = async (forceNew = false, { cerrar = false } = {}) => {
         try {
             setSaving(true);
             const key = await guardarPaciente();
@@ -289,6 +293,11 @@ export default function PresupuestoTab({ items, pacientesDb = [], initialPacient
             setDraftActivo({ ...draftActivo, id: res.id, items: carritoAGuardar, codigos: codigosAGuardar, total, oncoplan });
             mostrarFlash(forceNew ? "¡Nuevo presupuesto guardado!" : (idAGuardar ? "¡Borrador actualizado!" : "¡Presupuesto guardado!"));
             localStorage.removeItem(LOCAL_STORAGE_KEY); setPaso(1);
+            if (cerrar) {
+                const p = await obtenerPacientePami(key);
+                if (circuitoCerrado(p)) notify.info("El presupuesto se guardó. El circuito de este paciente ya estaba cerrado.");
+                else setCierre({ dni: key, p: p || {} });
+            }
         } catch (e) { notify(e.message); } finally { setSaving(false); }
     };
 
@@ -530,6 +539,7 @@ export default function PresupuestoTab({ items, pacientesDb = [], initialPacient
                     ) : (
                         <button type="button" className={`${styles.btn} ${styles.btnPrimary}`} onClick={() => guardarTodo(false)} disabled={saving || total === 0}>{saving ? "Guardando..." : "Guardar presupuesto"}</button>
                     )}
+                    <button type="button" className={styles.btn} onClick={() => guardarTodo(false, { cerrar: true })} disabled={saving || total === 0} title="Guarda el presupuesto y cierra el circuito del paciente (egreso, derivación u óbito), aunque no tenga OP">{saving ? "Guardando..." : "Guardar y cerrar circuito"}</button>
                 </div>
             </div>
 
@@ -581,6 +591,12 @@ export default function PresupuestoTab({ items, pacientesDb = [], initialPacient
                 {paso === 4 && renderPaso4()}
             </div>
 
+            {cierre && (
+                <CerrarDialogo dni={cierre.dni} motivoInicial="alta" usuario={usuarioActual()}
+                    pendientes={opsPendientes(cierre.p).length + opsPreactivadas(cierre.p).length} materiales={materialesEnEspera(cierre.p).length}
+                    internado={Object.values(cierre.p.internaciones || {}).some((i) => i.estado === "activa")}
+                    onCerrar={() => setCierre(null)} />
+            )}
             <div className={styles.borrarTodo}>
                 <button type="button" className={`${styles.btn} ${styles.btnSm} ${styles.btnQuitar}`} onClick={limpiarTodo}>Borrar todo y empezar de cero</button>
             </div>
