@@ -1042,6 +1042,22 @@ export default function RPPage() {
         }
     }, [historial]);
 
+    // Marca varias de una vez (pregunta al imprimir varias seleccionadas)
+    const marcarImpresas = useCallback(async (ids, source) => {
+        if (!ids?.length) return;
+        const idSet = new Set(ids);
+        const poner = (prev) => prev.map((r) => (idSet.has(r.id) ? { ...r, impreso: true } : r));
+        if (source === 'cart') { setCarrito(poner); return; }
+        setHistorial(poner);
+        try {
+            await Promise.all(ids.map((id) => set(ref(db, `rp/${id}/impreso`), true)));
+            notify.success(`${ids.length} RP marcadas como impresas.`);
+        } catch (e) {
+            console.error(e);
+            notify('❌ No se pudieron marcar todas como impresas');
+        }
+    }, []);
+
     // ============ Cálculo combinado ============
     // Mismo cálculo que Facturación (helpers.calcularPracticaRP)
     const calcularCostoConDesglose = useCallback(
@@ -1353,14 +1369,18 @@ export default function RPPage() {
         setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
     }, []);
 
-    // Imprimir no marca la RP como impresa: se marca a mano con el interruptor de la tarjeta.
-    const printList = useCallback((list) => {
+    // Imprimir una no la marca: se marca a mano con el interruptor de la tarjeta.
+    // Al imprimir varias, una barra pregunta si se marcan todas como impresas (no se sabe si la hoja salió).
+    const [porConfirmar, setPorConfirmar] = useState(null); // { ids, source }
+    const printList = useCallback((list, source = 'historial') => {
         if (!list?.length) return;
         const toPrint = selectedIds.size > 0
             ? list.filter((r) => selectedIds.has(r.id))
             : list;
         if (!toPrint.length) return;
         openOutputWindow(toPrint, 'print');
+        const ids = toPrint.filter((r) => !r.impreso).map((r) => r.id);
+        if (toPrint.length > 1 && ids.length) setPorConfirmar({ ids, source });
     }, [selectedIds, openOutputWindow]);
 
     const downloadList = useCallback((list) => {
@@ -1472,6 +1492,19 @@ export default function RPPage() {
 
     return (
         <div className={styles.page}>
+            {porConfirmar && (
+                <div className={styles.confirmarImpresion} role="status" aria-live="polite">
+                    <span>¿Salieron bien impresas? Marcá las {porConfirmar.ids.length} RP de una vez.</span>
+                    <div className={styles.confirmarImpresionBtns}>
+                        <button type="button" className={styles.btnPrimary} onClick={() => { marcarImpresas(porConfirmar.ids, porConfirmar.source); setPorConfirmar(null); }}>
+                            ✓ Marcar las {porConfirmar.ids.length} como impresas
+                        </button>
+                        <button type="button" className={styles.btnGhost} onClick={() => setPorConfirmar(null)}>
+                            No, dejarlas sin imprimir
+                        </button>
+                    </div>
+                </div>
+            )}
             <header className={styles.header}>
                 <div>
                     <h1 className={styles.title}>🩺 Recetas / RP</h1>

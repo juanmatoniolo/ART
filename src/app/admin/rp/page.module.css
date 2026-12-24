@@ -1246,3 +1246,25 @@
 /* Al expandir una tarjeta, las de al lado no se estiran */
 .cartGrid { align-items: start; }
 .cartGrid > .rpCard { height: auto; }
+
+/* Al imprimir varias: barra para marcarlas todas como impresas */
+.confirmarImpresion {
+    position: sticky;
+    top: 8px;
+    z-index: 50;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 16px;
+    margin-bottom: 12px;
+    padding: 12px 14px;
+    border: 1px solid rgba(34, 197, 94, 0.5);
+    border-left: 4px solid var(--cu-success);
+    border-radius: var(--cu-radius-sm, 8px);
+    background: var(--cu-slate-850, #111827);
+    color: var(--cu-slate-100);
+    font-weight: 600;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+}
+.confirmarImpresionBtns { display: flex; flex-wrap: wrap; gap: 8px; }
