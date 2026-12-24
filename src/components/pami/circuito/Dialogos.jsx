@@ -132,8 +132,8 @@ export function NotaDialogo({ dni, usuario, onCerrar }) {
   );
 }
 
-export function CerrarDialogo({ dni, pendientes, materiales = 0, internado, usuario, onCerrar }) {
-  const [estado, setEstado] = useState("");
+export function CerrarDialogo({ dni, pendientes, materiales = 0, internado, usuario, onCerrar, motivoInicial = "" }) {
+  const [estado, setEstado] = useState(motivoInicial);
   const [nota, setNota] = useState("");
   const [ocupado, correr] = useGuardar("pami-cerrar", onCerrar);
   return (

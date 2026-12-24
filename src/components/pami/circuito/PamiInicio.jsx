@@ -13,7 +13,7 @@ import { useLiveNode } from "@/lib/dbCache";
 import { useSession } from "@/context/SessionContext";
 import { matchesAllTerms } from "@/app/farmacia/utils/farmacia";
 import { fechaTexto } from "@/lib/fechas";
-import { circuitoCerrado, motivoCierre, MOTIVOS_CIERRE, diasOP, diasParaVencer, diasTexto, esperaActivacion, esperaFoja, esperaMaterial, estadoMaterial, fechaActivacion, fechaOP, fechaPreactivacion, materialesDe, materialesEnEspera, opsActivadas, opsDe, opsPendientes, opsPreactivadas, paraCerrar, reclamosOP, textoOP, textoVencimiento, venceOP } from "@/lib/pami/circuito";
+import { circuitoCerrado, codigosOP, motivoCierre, MOTIVOS_CIERRE, diasOP, esperaActivacion, esperaFoja, fechaActivacion, materialesDe, materialesEnEspera, opsActivadas, opsDe, opsPendientes, opsPreactivadas, paraCerrar, textoOP, venceOP } from "@/lib/pami/circuito";
 import { descargarPendientes } from "@/lib/pami/excelPendientes";
 import EstadisticasPanel from "@/components/pami/presupuesto/EstadisticasPanel";
 import ClavesPami from "@/components/pami/claves/ClavesPami";
@@ -23,7 +23,8 @@ import Copiar from "./Copiar";
 import { ActivarDialogo, CerrarDialogo, PreactivarDialogo } from "./Dialogos";
 import { Ventana } from "./Dialogo";
 import { estadoOnco, fechaPedidoOnco } from "@/lib/pami/oncoplan";
-import { BotonesMaterial, EtiquetaMaterial, MaterialDialogos, resumenMaterial } from "./Material";
+import { MaterialDialogos } from "./Material";
+import { MaterialTarjeta, materialAbierto, OpTarjeta } from "./Seguimiento";
 import WhatsApp from "./WhatsApp";
 import s from "./circuito.module.css";
 
@@ -45,7 +46,7 @@ const FILTROS = [
   ["pendientes", "OP solicitadas", esperaActivacion],
   ["preactivadas", "Preactivadas", esperaFoja],
   ["activadas", "Activadas, sin cerrar", paraCerrar],
-  ["material", "Material pendiente", esperaMaterial],
+  ["material", "Material QX", (p) => !circuitoCerrado(p) && materialesDe(p).some(materialAbierto)],
   ["onco", "ONCOPLAN", conOncoplan],
   ["cerrados", "Banco de datos", circuitoCerrado],
 ];
@@ -62,17 +63,27 @@ const SUBFILTROS = {
 const AYUDA_FILTRO = {
   pendientes: "OP pedidas que PAMI todavía no autorizó. Cuando en el Listado de órdenes figura \"Adjuntar FOJA\", tocá Preactivar.",
   preactivadas: "Autorizadas con \"Adjuntar FOJA\": el médico puede operar dentro de los 30 días. Con la foja subida y la OP \"Generada\", tocá Activar. Las que vencen primero, arriba.",
-  activadas: "OP activadas de pacientes con el circuito abierto: falta pasarlas (cerrar el circuito) para facturar.",
+  activadas: "OP activadas de pacientes con el circuito abierto: cuando el paciente se fue, cerrá el circuito (egreso) para facturar.",
+  material: "Pedidos de material quirúrgico en curso: solicitado, llegó y mail de cierre. Desaparecen de acá cuando llegó todo y se mandó el mail.",
 };
 
-function Fila({ p, href, onActivar, onVer, onMaterial, onCerrar, verActivadas }) {
+// Qué OP y qué pedidos de material se ven en cada solapa: solo lo de esa solapa (y la búsqueda mira solo eso)
+function itemsDe(p, modo) {
   const cerrado = circuitoCerrado(p);
-  const pendientes = opsPendientes(p);
-  const preactivadas = cerrado ? [] : opsPreactivadas(p);
-  const activadas = cerrado || !verActivadas ? [] : opsActivadas(p);
-  const ops = opsDe(p).length;
-  // El que ya llegó se sigue viendo mientras haya una OP sin activar (material en la clínica, cirugía sin autorizar)
-  const materiales = cerrado ? [] : materialesDe(p).filter((m) => estadoMaterial(m) !== "devuelto" && (estadoMaterial(m) !== "llegado" || pendientes.length > 0));
+  if (modo === "todos" || modo === "cerrados") return { ops: cerrado ? [] : enCurso(p), mats: cerrado ? [] : materialesDe(p).filter(materialAbierto), buscar: [opsDe(p), materialesDe(p)] };
+  if (cerrado) return { ops: [], mats: [], buscar: [[], []] };
+  const ops = { pendientes: opsPendientes(p), preactivadas: opsPreactivadas(p), activadas: opsActivadas(p), material: [] }[modo] ?? enCurso(p);
+  const mats = ["pendientes", "preactivadas", "activadas"].includes(modo) ? [] : materialesDe(p).filter(materialAbierto);
+  return { ops, mats, buscar: [ops, mats] };
+}
+const enCurso = (p) => [...opsActivadas(p), ...opsPreactivadas(p), ...opsPendientes(p)];
+const textoBase = (p) => `${p.dni} ${p.afiliado || ""} ${p.apellido || ""} ${p.nombre || ""}`;
+const textoItems = ([ops, mats]) => `${ops.map((o) => `${o.nroOP || ""} ${textoOP(o)} ${codigosOP(o).map((c) => `${c.codigo} ${c.descripcion}`).join(" ")} ${o.medicoSolicitante || ""}`).join(" ")} ${mats.map((m) => `${m.nroSolicitud || ""} ${m.descripcion || ""} ${m.medicoSolicitante || ""}`).join(" ")}`;
+
+function Fila({ p, href, modo, onActivar, onVer, onMaterial, onCerrar }) {
+  const cerrado = circuitoCerrado(p);
+  const { ops, mats } = itemsDe(p, modo);
+  const total = opsDe(p).length;
   const programadas = lista(p.cirugias).filter((c) => c.estado === "programada");
   const internado = lista(p.internaciones).find((i) => i.estado === "activa");
   return (
@@ -88,43 +99,17 @@ function Fila({ p, href, onActivar, onVer, onMaterial, onCerrar, verActivadas })
         <Copiar etiqueta="Afiliado" valor={p.afiliado} copia={String(p.afiliado || "").split("/")[0]} />
         <Copiar etiqueta="DNI" valor={p.dni} />
       </div>
-      {!cerrado && pendientes.map((op) => (
-        <div key={op.id} className={s.filaOp}>
-          <Copiar etiqueta="OP" valor={op.nroOP} vacio="sin número" />
-          <span className={s.filaTexto}>{textoOP(op)}</span>
-          <span className={`${s.etiqueta} ${s.espera}`}>Pedida el {fechaTexto(fechaOP(op))} · {diasTexto(diasOP(op))}</span>
-          {reclamosOP(op).length > 0 && <span className={`${s.etiqueta} ${s.info}`}>Reclamada el {fechaTexto(reclamosOP(op).at(-1).at)}</span>}
-          <button type="button" className={`${s.btn} ${s.btnOk}`} onClick={() => onActivar({ tipo: "preactivar", dni: p.dni, op })} title='En PAMI figura "Adjuntar FOJA"'>Preactivar</button>
-          <button type="button" className={s.btn} onClick={() => onActivar({ tipo: "activar", dni: p.dni, op })}>Marcar activada</button>
+      {(ops.length > 0 || mats.length > 0) && (
+        <div className={s.seguiLista}>
+          {ops.map((op) => <OpTarjeta key={op.id} op={op} dni={p.dni} cerrado={cerrado} onActivar={onActivar} onCerrar={() => onCerrar(p)} />)}
+          {mats.map((m) => <MaterialTarjeta key={m.id} m={m} abrir={(d) => onMaterial({ ...d, dni: p.dni })} />)}
         </div>
-      ))}
-      {preactivadas.map((op) => (
-        <div key={op.id} className={s.filaOp}>
-          <Copiar etiqueta="OP" valor={op.nroOP} vacio="sin número" />
-          <span className={s.filaTexto}>{textoOP(op)}<small>Preactivada el {fechaTexto(fechaPreactivacion(op))}: operar y subir la foja</small></span>
-          <span className={`${s.etiqueta} ${diasParaVencer(op) < 0 ? s.mal : diasParaVencer(op) <= 7 ? s.espera : s.info}`}>{textoVencimiento(op)}</span>
-          <button type="button" className={`${s.btn} ${s.btnOk}`} onClick={() => onActivar({ tipo: "activar", dni: p.dni, op })}>Activar (foja subida)</button>
-        </div>
-      ))}
-      {activadas.map((op) => (
-        <div key={op.id} className={s.filaOp}>
-          <Copiar etiqueta="OP" valor={op.nroOP} vacio="sin número" />
-          <span className={s.filaTexto}>{textoOP(op)}</span>
-          <span className={`${s.etiqueta} ${s.ok}`}>Activada el {fechaTexto(fechaActivacion(op))}</span>
-        </div>
-      ))}
-      {activadas.length > 0 && <button type="button" className={`${s.btn} ${s.btnPrimario}`} onClick={() => onCerrar(p)}>Cerrar circuito (pasar)</button>}
-      {materiales.map((m) => (
-        <div key={m.id} className={`${s.filaOp} ${s.filaMat}`}>
-          <Copiar etiqueta="Material QX" valor={m.nroSolicitud} vacio="sin número" />
-          <span className={s.filaTexto}>{m.descripcion}<small>{resumenMaterial(m)}</small></span>
-          <EtiquetaMaterial m={m} />
-          <BotonesMaterial m={m} abrir={(d) => onMaterial({ ...d, dni: p.dni })} />
-        </div>
-      ))}
-      {!cerrado && !pendientes.length && !preactivadas.length && !activadas.length && <p className={s.tenue}>{ops ? `${ops === 1 ? "Su OP está" : `Sus ${ops} OP están`} sin pendientes` : "Todavía no tiene OP"}</p>}
+      )}
+      {!cerrado && !ops.length && !mats.length && modo !== "onco" && (
+        <p className={s.tenue}>{total ? `${total === 1 ? "Su OP no está" : `Sus ${total} OP no están`} en curso (rechazadas o del circuito anterior)` : "Todavía no tiene OP"}</p>
+      )}
       <div className={s.filaAcciones}>
-        <Link href={href} className={`${s.btn} ${s.btnPrimario}`}>Abrir ficha</Link>
+        <Link href={href} className={s.btn}>Abrir ficha</Link>
         <button type="button" className={s.btn} onClick={() => onVer(p.dni)}>Línea de tiempo</button>
         {p.estado !== "fallecido" && <Link href={`${href}?accion=op`} className={s.btn}>+ OP</Link>}
         <WhatsApp p={p} familiar={false} />
@@ -141,6 +126,7 @@ export default function PamiInicio({ basePath }) {
   const [filtro, setFiltro] = useState("activos");
   const [sub, setSub] = useState(""); // subfiltro de Banco de datos u ONCOPLAN
   const [q, setQ] = useState("");
+  const [enTodos, setEnTodos] = useState(false); // buscar en todos los pacientes, fuera de la solapa
   const [activar, setActivar] = useState(null); // { tipo: "activar" | "preactivar", dni, op }
   const [cerrar, setCerrar] = useState(null); // paciente a cerrar el circuito
   const [material, setMaterial] = useState(null); // { tipo, material, dni }
@@ -153,25 +139,29 @@ export default function PamiInicio({ basePath }) {
   const ir = (ruta) => `${basePath}/pami/${ruta}`;
 
   const pacientes = useMemo(() => Object.entries(data || {}).map(([dni, p]) => ({ ...p, dni })), [data]);
-  // Texto de búsqueda de cada paciente, armado una sola vez por cambio de datos
-  const buscable = useMemo(() => new Map(pacientes.map((p) => [p.dni, `${p.dni} ${p.afiliado || ""} ${p.apellido || ""} ${p.nombre || ""} ${opsDe(p).map((o) => `${o.nroOP} ${textoOP(o)}`).join(" ")} ${materialesDe(p).map((m) => `${m.nroSolicitud} ${m.descripcion}`).join(" ")}`])), [pacientes]);
   const cuenta = useMemo(() => Object.fromEntries(FILTROS.map(([id, , fn]) => [id, pacientes.filter(fn).length])), [pacientes]);
   const buscando = qDiferida.trim().length > 0;
-  // Al buscar se mira en todos: si no, un paciente cerrado parecería no estar cargado
-  const visibles = useMemo(() => {
+  const modo = enTodos ? "todos" : filtro;
+  // La búsqueda mira solo lo de la solapa elegida (nombre, DNI, afiliado y las OP o el material que se ven en ella).
+  // "Buscar en todos" mira todos los pacientes, también los del Banco de datos.
+  const coincide = useMemo(() => {
     const t = qDiferida.trim();
-    if (t) {
-      const sinPuntos = /^[\d.\s/-]+$/.test(t) ? t.replace(/\./g, "") : t;
-      return pacientes.filter((p) => matchesAllTerms(buscable.get(p.dni), sinPuntos));
-    }
+    if (!t) return null;
+    const termino = /^[\d.\s/-]+$/.test(t) ? t.replace(/\./g, "") : t;
+    return (p, m) => matchesAllTerms(`${textoBase(p)} ${textoItems(itemsDe(p, m).buscar)}`, termino);
+  }, [qDiferida]);
+  const visibles = useMemo(() => {
     const prueba = SUBFILTROS[filtro]?.[1];
-    const r = pacientes.filter(FILTROS.find(([id]) => id === filtro)[2]).filter((p) => !prueba || !sub || prueba(p, sub));
-    if (filtro === "onco") return r.sort((a, b) => (estadoOnco(a) === "pendiente" ? 0 : 1) - (estadoOnco(b) === "pendiente" ? 0 : 1) || (fechaPedidoOnco(a) || "9999").localeCompare(fechaPedidoOnco(b) || "9999"));
-    if (filtro === "pendientes") return r.sort((a, b) => esperaMax(b) - esperaMax(a));
-    if (filtro === "preactivadas") return r.sort((a, b) => primeroQueVence(a).localeCompare(primeroQueVence(b)));
-    if (filtro === "activadas") return r.sort((a, b) => activadaHace(a).localeCompare(activadaHace(b)));
+    let r = enTodos ? pacientes : pacientes.filter(FILTROS.find(([id]) => id === filtro)[2]).filter((p) => !prueba || !sub || prueba(p, sub));
+    if (coincide) r = r.filter((p) => coincide(p, modo));
+    if (filtro === "onco" && !enTodos) return r.sort((a, b) => (estadoOnco(a) === "pendiente" ? 0 : 1) - (estadoOnco(b) === "pendiente" ? 0 : 1) || (fechaPedidoOnco(a) || "9999").localeCompare(fechaPedidoOnco(b) || "9999"));
+    if (modo === "pendientes") return r.sort((a, b) => esperaMax(b) - esperaMax(a));
+    if (modo === "preactivadas") return r.sort((a, b) => primeroQueVence(a).localeCompare(primeroQueVence(b)));
+    if (modo === "activadas") return r.sort((a, b) => activadaHace(a).localeCompare(activadaHace(b)));
     return r.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-  }, [pacientes, buscable, qDiferida, filtro, sub]);
+  }, [pacientes, coincide, filtro, sub, enTodos, modo]);
+  // Si en la solapa no hay nada, cuántos hay en todos los pacientes
+  const enOtras = useMemo(() => (coincide && !enTodos && !visibles.length ? pacientes.filter((p) => coincide(p, "todos")).length : 0), [coincide, enTodos, visibles, pacientes]);
   const subfiltro = SUBFILTROS[filtro];
   const cuentaSub = useMemo(() => {
     if (!subfiltro) return {};
@@ -209,6 +199,7 @@ export default function PamiInicio({ basePath }) {
     );
   }
 
+  const etiquetaFiltro = FILTROS.find(([id]) => id === filtro)[1];
   const elegirVista = (v) => (e) => { e.currentTarget.closest("details").open = false; setVista(v); };
   return (
     <div className={s.pantalla}>
@@ -230,14 +221,14 @@ export default function PamiInicio({ basePath }) {
         </details>
       </header>
 
-      <input type="search" className={`${s.input} ${s.buscador}`} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar por apellido, DNI, afiliado, N° de OP o de material" aria-label="Buscar paciente" />
+      <input type="search" className={`${s.input} ${s.buscador}`} value={q} onChange={(e) => { setQ(e.target.value); if (!e.target.value) setEnTodos(false); }} placeholder={enTodos ? "Buscar en todos los pacientes" : `Buscar en ${etiquetaFiltro}: apellido, DNI, afiliado, N° de OP o de material, qué se pidió`} aria-label={`Buscar en ${enTodos ? "todos los pacientes" : etiquetaFiltro}`} />
       <div className={s.filtros} role="group" aria-label="Filtrar pacientes">
-        {FILTROS.filter(([id]) => id !== "material" || cuenta[id] > 0).map(([id, label]) => (
-          <button key={id} type="button" aria-pressed={!buscando && filtro === id} onClick={() => { setQ(""); setFiltro(id); setSub(""); }}>{label} <b>{cuenta[id]}</b></button>
+        {FILTROS.map(([id, label]) => (
+          <button key={id} type="button" aria-pressed={!enTodos && filtro === id} onClick={() => { setEnTodos(false); setFiltro(id); setSub(""); }}>{label} <b>{cuenta[id]}</b></button>
         ))}
       </div>
-      {!buscando && AYUDA_FILTRO[filtro] && <p className={s.tenue}>{AYUDA_FILTRO[filtro]}</p>}
-      {!buscando && subfiltro && (
+      {!enTodos && AYUDA_FILTRO[filtro] && <p className={s.tenue}>{AYUDA_FILTRO[filtro]}</p>}
+      {!enTodos && subfiltro && (
         <>
           <p className={s.tenue}>{subfiltro[2]}</p>
           <div className={`${s.filtros} ${s.filtrosChicos}`} role="group" aria-label={filtro === "onco" ? "Estado del ONCOPLAN" : "Motivo de cierre"}>
@@ -250,14 +241,21 @@ export default function PamiInicio({ basePath }) {
 
       {error && <p className={`${s.cartel} ${s.mal}`}>No se pudieron leer los pacientes PAMI.</p>}
       {!loaded && !error && <p className={s.tenue}>Cargando pacientes…</p>}
-      {loaded && buscando && <p className={s.tenue} role="status">{visibles.length} {visibles.length === 1 ? "resultado" : "resultados"} entre todos los pacientes</p>}
-      {loaded && !visibles.length && <p className={s.vacio}>{buscando ? "No hay pacientes PAMI con esos datos." : filtro === "pendientes" ? "No hay OP solicitadas sin autorizar." : filtro === "preactivadas" ? "No hay OP preactivadas." : filtro === "activadas" ? "No hay OP activadas con el circuito abierto." : filtro === "material" ? "No hay material pendiente de llegar." : filtro === "cerrados" ? "Todavía no hay pacientes en el Banco de datos." : "No hay pacientes en esta lista."}</p>}
-      <ul className={s.filas}>{visibles.map((p) => <Fila key={p.dni} p={p} href={ir(`pacientes/${p.dni}`)} onActivar={setActivar} onVer={setVerDni} onMaterial={setMaterial} onCerrar={setCerrar} verActivadas={!buscando && filtro === "activadas"} />)}</ul>
+      {loaded && buscando && (
+        <p className={s.tenue} role="status">
+          {visibles.length} {visibles.length === 1 ? "resultado" : "resultados"} en {enTodos ? "todos los pacientes" : etiquetaFiltro}
+          {enTodos
+            ? <> · <button type="button" className={s.linkBtn} onClick={() => setEnTodos(false)}>Volver a {FILTROS.find(([id]) => id === filtro)[1]}</button></>
+            : <> · <button type="button" className={s.linkBtn} onClick={() => setEnTodos(true)}>Buscar en todos los pacientes{enOtras ? ` (${enOtras})` : ""}</button></>}
+        </p>
+      )}
+      {loaded && !visibles.length && <p className={s.vacio}>{buscando ? (enTodos ? "No hay pacientes PAMI con esos datos." : `No hay nada con esos datos en ${etiquetaFiltro}.`) : filtro === "pendientes" ? "No hay OP solicitadas sin autorizar." : filtro === "preactivadas" ? "No hay OP preactivadas." : filtro === "activadas" ? "No hay OP activadas con el circuito abierto." : filtro === "material" ? "No hay pedidos de material en curso." : filtro === "cerrados" ? "Todavía no hay pacientes en el Banco de datos." : "No hay pacientes en esta lista."}</p>}
+      <ul className={s.filas}>{visibles.map((p) => <Fila key={p.dni} p={p} href={ir(`pacientes/${p.dni}`)} modo={modo} onActivar={setActivar} onVer={setVerDni} onMaterial={setMaterial} onCerrar={setCerrar} />)}</ul>
 
       {material && <MaterialDialogos dialogo={material} dni={material.dni} p={data?.[material.dni]} usuario={nombreUsuario} onCerrar={() => setMaterial(null)} />}
       {activar?.tipo === "activar" && <ActivarDialogo dni={activar.dni} op={activar.op} usuario={nombreUsuario} onCerrar={() => setActivar(null)} />}
       {activar?.tipo === "preactivar" && <PreactivarDialogo dni={activar.dni} op={activar.op} usuario={nombreUsuario} onCerrar={() => setActivar(null)} />}
-      {cerrar && <CerrarDialogo dni={cerrar.dni} pendientes={opsPendientes(cerrar).length + opsPreactivadas(cerrar).length} materiales={materialesEnEspera(cerrar).length} internado={lista(cerrar.internaciones).some((i) => i.estado === "activa")} usuario={nombreUsuario} onCerrar={() => setCerrar(null)} />}
+      {cerrar && <CerrarDialogo dni={cerrar.dni} pendientes={opsPendientes(cerrar).length + opsPreactivadas(cerrar).length} materiales={materialesEnEspera(cerrar).length} internado={lista(cerrar.internaciones).some((i) => i.estado === "activa")} usuario={nombreUsuario} motivoInicial="alta" onCerrar={() => setCerrar(null)} />}
       {verDni && <PacienteLinea dni={verDni} href={ir(`pacientes/${verDni}`)} usuario={nombreUsuario} onCerrar={() => setVerDni(null)} />}
       {reclamo && <ReclamoOp pacientes={pacientes} usuario={nombreUsuario} onCerrar={() => setReclamo(false)} />}
       {alta && (

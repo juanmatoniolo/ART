@@ -234,3 +234,39 @@ span.btnWaSin { cursor: default; }
 .atajosLista button[aria-pressed="true"] { border-color: var(--verde); background: rgba(79, 158, 116, .18); }
 .atajosGuardar summary { cursor: pointer; font-size: .85rem; color: var(--muted); }
 .atajosGuardar[open] summary { margin-bottom: .45rem; }
+
+/* ───── Seguimiento de OP y material en la lista (2026-12-24) ───── */
+.seguiLista { display: grid; gap: .6rem; }
+.segui { container-type: inline-size; display: grid; gap: .65rem; padding: .8rem .9rem; border: 1px solid var(--border); border-left: 4px solid var(--muted); border-radius: var(--cu-radius-sm); background: var(--surface-2); min-width: 0; }
+.segui_pendiente { border-left-color: var(--ambar); }
+.segui_preactivada { border-left-color: var(--azul); }
+.segui_activada { border-left-color: var(--verde); }
+.seguiMat { border-left-color: #b69cf5; }
+.seguiCabeza { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; min-width: 0; }
+.seguiQue { display: grid; gap: .2rem; min-width: 0; }
+.seguiQue p { margin: 0; font-size: .98rem; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+.seguiQueTitulo { color: var(--muted); font-size: .72rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.seguiCodigos { display: flex; flex-wrap: wrap; gap: .3rem .9rem; margin: 0; padding: 0; list-style: none; color: var(--muted); font-size: .84rem; }
+.seguiCodigos b { color: var(--text); font-variant-numeric: tabular-nums; }
+.seguiAcciones { display: flex; flex-wrap: wrap; gap: .5rem; }
+
+/* Pasos: en fila con una línea que los une; en angosto, uno debajo del otro */
+.pasos { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: .5rem; margin: 0; padding: 0; list-style: none; }
+.paso { position: relative; display: flex; align-items: flex-start; gap: .5rem; min-width: 0; color: var(--muted); }
+.paso + .paso::before { content: ""; position: absolute; top: 13px; right: calc(100% + .1rem); width: .3rem; height: 2px; background: var(--border); }
+.pasoPunto { flex: none; display: inline-grid; place-items: center; width: 26px; height: 26px; border: 2px solid var(--border); border-radius: 50%; background: var(--surface); font-size: .78rem; font-weight: 800; }
+.pasoTexto { display: grid; gap: .1rem; min-width: 0; font-size: .84rem; line-height: 1.3; }
+.pasoTexto small { font-size: .78rem; overflow-wrap: anywhere; }
+.pasoHecho { color: #a5dcbd; }
+.pasoHecho .pasoPunto { border-color: var(--verde); background: #2f7a53; color: #fff; }
+.pasoHecho + .paso::before { background: var(--verde); }
+.pasoActual { color: var(--text); }
+.pasoActual .pasoPunto { border-color: var(--ambar); color: var(--ambar); }
+.pasoActual .pasoTexto small { color: var(--ambar); }
+.pasoAlerta .pasoTexto small, .pasoAlerta { color: var(--rojo); }
+@container (max-width: 520px) {
+  .pasos { grid-template-columns: 1fr; gap: .35rem; }
+  .paso + .paso::before { display: none; }
+  .seguiAcciones .btn { flex: 1 1 100%; }
+}
+.linkBtn { padding: 0; border: 0; background: none; color: var(--azul); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
