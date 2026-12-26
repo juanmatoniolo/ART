@@ -134,7 +134,7 @@ function Modal({ open, title, message, onClose, onConfirm, confirmText = 'Acepta
 // ─── Modal "Guardar borrador" con switch de PACIENTE ──────────────────────
 // comoNuevo: "Guardar como nuevo" crea un borrador aparte (CX, prácticas ambulatorias,
 // rehabilitación...) y también permite cerrar al paciente.
-function GuardarBorradorModal({ open, onClose, nombreInicial, pacienteCerradoActualmente, onConfirm, saving, comoNuevo = false }) {
+function GuardarBorradorModal({ open, onClose, nombreInicial, pacienteCerradoActualmente, onConfirm, saving, comoNuevo = false, verDespues = false }) {
   const [nombre, setNombre] = useState(nombreInicial || '');
   const [cerrarPaciente, setCerrarPaciente] = useState(false);
 
@@ -164,7 +164,7 @@ function GuardarBorradorModal({ open, onClose, nombreInicial, pacienteCerradoAct
     <div className={styles.modalOverlay} onClick={saving ? undefined : onClose}>
       <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
         <div className={styles.modalHeader}>
-          <h3 className={styles.modalTitle}>{comoNuevo ? 'Guardar como nuevo borrador' : 'Guardar borrador'}</h3>
+          <h3 className={styles.modalTitle}>{comoNuevo ? 'Guardar como nuevo borrador' : verDespues ? 'Guardar y ver para imprimir' : 'Guardar borrador'}</h3>
           <button
             type="button"
             className={styles.modalClose}
@@ -252,7 +252,7 @@ function GuardarBorradorModal({ open, onClose, nombreInicial, pacienteCerradoAct
             onClick={handleConfirm}
             disabled={saving || !nombre?.trim()}
           >
-            {saving ? '⏳ Guardando…' : comoNuevo ? '💾 Guardar como nuevo' : '💾 Guardar'}
+            {saving ? '⏳ Guardando…' : comoNuevo ? '💾 Guardar como nuevo' : verDespues ? '💾 Guardar y ver' : '💾 Guardar'}
           </button>
         </div>
       </div>
@@ -274,7 +274,15 @@ export default function FacturaContainer() {
 
   useEffect(() => setIsClient(true), []);
 
-  const [activeTab, setActiveTab] = useState('datos');
+  const [activeTab, setActiveTabEstado] = useState('datos');
+  const [verDespues, setVerDespues] = useState(false);
+  const contenidoRef = useRef(null);
+  // Al cambiar de pestaña con la página bajada, vuelve al principio del contenido (debajo de la barra fija)
+  const setActiveTab = useCallback((tab) => {
+    setActiveTabEstado(tab);
+    const el = contenidoRef.current;
+    if (el && el.getBoundingClientRect().top < 0) el.scrollIntoView({ block: 'start' });
+  }, []);
   const [paciente, setPaciente] = useState({
     pacienteId: '',
     nombreCompleto: '',
@@ -365,7 +373,7 @@ export default function FacturaContainer() {
       setLaboratorios([]);
       setMedicamentos([]);
       setDescartables([]);
-      setActiveTab('datos');
+      setActiveTabEstado('datos');
       setDraftId('');
       setCierre(EMPTY_CIERRE);
       setPacienteCerrado(false);
@@ -376,7 +384,7 @@ export default function FacturaContainer() {
       setLaboratorios(getStorageItem(STORAGE_KEYS.LABORATORIOS, []));
       setMedicamentos(getStorageItem(STORAGE_KEYS.MEDICAMENTOS, []));
       setDescartables(getStorageItem(STORAGE_KEYS.DESCARTABLES, []));
-      setActiveTab(getStorageItem(STORAGE_KEYS.TAB_ACTIVA, 'datos'));
+      setActiveTabEstado(getStorageItem(STORAGE_KEYS.TAB_ACTIVA, 'datos'));
       setDraftId(getStorageItem('FACTURACION_DRAFT_ID', ''));
     }
 
@@ -499,7 +507,7 @@ export default function FacturaContainer() {
         }
 
         setDraftId(draftFromUrl);
-        setActiveTab('datos');
+        setActiveTabEstado('datos');
       } catch (e) {
         console.error('Error al cargar draft:', e);
         setLockMsg('Error al cargar el borrador desde Firebase.');
@@ -943,6 +951,14 @@ export default function FacturaContainer() {
   const abrirGuardar = useCallback(() => {
     if (!isClient) return;
     setGuardarComoNuevo(false);
+    setVerDespues(false);
+    setShowGuardarModal(true);
+  }, [isClient]);
+  // "Ver e imprimir": guarda lo cargado y abre la factura (allí se imprime), así nunca se imprime una versión vieja
+  const guardarYVer = useCallback(() => {
+    if (!isClient) return;
+    setGuardarComoNuevo(false);
+    setVerDespues(true);
     setShowGuardarModal(true);
   }, [isClient]);
 
@@ -967,6 +983,10 @@ export default function FacturaContainer() {
         });
 
         setShowGuardarModal(false);
+        if (verDespues) {
+          router.push(`/admin/Facturacion/Facturados/${saved.id}`);
+          return;
+        }
         const queBorrador = guardarComoNuevo ? 'El nuevo borrador' : 'El borrador';
         setModalConfirm({
           title: marcarPacienteCerrado
@@ -990,7 +1010,7 @@ export default function FacturaContainer() {
         setSavingGuardar(false);
       }
     },
-    [guardarEnRTDB, lockMsg, guardarComoNuevo, router]
+    [guardarEnRTDB, lockMsg, guardarComoNuevo, verDespues, router]
   );
 
   // ─── Guardar como copia nueva ────────────────────────────────────────
@@ -998,6 +1018,7 @@ export default function FacturaContainer() {
   const guardarSiniestroNuevo = useCallback(() => {
     if (!isClient) return;
     setGuardarComoNuevo(true);
+    setVerDespues(false);
     setShowGuardarModal(true);
   }, [isClient]);
 
@@ -1021,7 +1042,7 @@ export default function FacturaContainer() {
           nroSiniestro: '',
           fechaAtencion: todayISO(),
         });
-        setActiveTab('datos');
+        setActiveTabEstado('datos');
         setDraftId('');
         setCierre(EMPTY_CIERRE);
         setPacienteCerrado(false);
@@ -1036,12 +1057,12 @@ export default function FacturaContainer() {
   const estaCerrado = !!(cierre.fkt && cierre.cx && cierre.siniestro);
 
   const tabs = [
-    { key: 'datos', label: '👤 Datos Paciente' },
-    { key: 'practicas', label: '🏥 Prácticas' },
-    { key: 'cirugias', label: '🩺 Cirugías' },
-    { key: 'laboratorios', label: '🧪 Laboratorios' },
-    { key: 'medicamentos', label: '💊 Medicamentos' },
-    { key: 'resumen', label: '📋 Resumen' },
+    { key: 'datos', icono: '👤', label: 'Datos Paciente', corto: 'Paciente' },
+    { key: 'practicas', icono: '🏥', label: 'Prácticas', corto: 'Prácticas', cuenta: practicas.length },
+    { key: 'cirugias', icono: '🩺', label: 'Cirugías', corto: 'Cirugías', cuenta: cirugias.length },
+    { key: 'laboratorios', icono: '🧪', label: 'Laboratorios', corto: 'Lab.', cuenta: laboratorios.length },
+    { key: 'medicamentos', icono: '💊', label: 'Medicamentos', corto: 'Med.', cuenta: medicamentos.length + descartables.length },
+    { key: 'resumen', icono: '📋', label: 'Resumen', corto: 'Resumen' },
   ];
 
   if (!isClient || loadingStorage || loadingDraft) {
@@ -1073,6 +1094,7 @@ export default function FacturaContainer() {
         onConfirm={confirmarGuardar}
         saving={savingGuardar}
         comoNuevo={guardarComoNuevo}
+        verDespues={verDespues}
       />
 
       <header className={styles.header}>
@@ -1234,20 +1256,57 @@ export default function FacturaContainer() {
         </div>
       )}
 
-      <div className={styles.tabs}>
-        {tabs.map((tab) => (
-          <button
-            key={tab.key}
-            className={`${styles.tab} ${activeTab === tab.key ? styles.activeTab : ''}`}
-            onClick={() => setActiveTab(tab.key)}
-            disabled={tab.key !== 'datos' && !puedeNavegar}
-          >
-            {tab.label}
-          </button>
-        ))}
+      {/* Barra fija: paciente, total, guardar, ver e imprimir y pestañas siempre a mano (2026-12-26) */}
+      <div className={styles.barraTrabajo}>
+        <div className={styles.barraInterior}>
+          <div className={styles.barraFila}>
+            <div className={styles.barraPaciente}>
+              <b>{paciente.nombreCompleto || 'Paciente sin cargar'}</b>
+              <span>
+                {paciente.dni ? `DNI ${paciente.dni}` : 'Completá nombre y DNI para seguir'}
+                {' · '}{totalItems} {totalItems === 1 ? 'ítem' : 'ítems'}
+                {draftId ? ' · Borrador guardado' : ' · Sin guardar'}
+              </span>
+            </div>
+            <div className={styles.barraTotal} aria-label="Total de la factura">
+              <small>Total</small>
+              <b>{moneyFmt(totalesFactura.total)}</b>
+            </div>
+            <div className={styles.barraAcciones} role="toolbar" aria-label="Acciones de la factura">
+              <button type="button" className={styles.btnPrimario} onClick={abrirGuardar} disabled={!puedeNavegar || savingGuardar}>
+                💾 <span className={styles.largo}>{draftId ? 'Actualizar borrador' : 'Guardar borrador'}</span><span className={styles.corto}>Guardar</span>
+              </button>
+              <button type="button" className={styles.btnSecundario} onClick={guardarYVer} disabled={!puedeNavegar || savingGuardar} title="Guarda lo cargado y abre la factura para verla e imprimirla">
+                🖨️ <span className={styles.largo}>Guardar, ver e imprimir</span><span className={styles.corto}>Ver e imprimir</span>
+              </button>
+              {(draftId || existentes.length > 0) && (
+                <button type="button" className={styles.btnSecundario} onClick={guardarSiniestroNuevo} disabled={!puedeNavegar || savingGuardar} title="Crea un borrador aparte con lo cargado; el abierto no cambia">
+                  ➕ <span className={styles.largo}>Guardar como nuevo</span><span className={styles.corto}>Nuevo</span>
+                </button>
+              )}
+            </div>
+          </div>
+          <nav className={styles.tabs} aria-label="Secciones de la factura">
+            {tabs.map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                className={`${styles.tab} ${activeTab === tab.key ? styles.activeTab : ''}`}
+                aria-current={activeTab === tab.key ? 'step' : undefined}
+                onClick={() => setActiveTab(tab.key)}
+                disabled={tab.key !== 'datos' && !puedeNavegar}
+              >
+                <span aria-hidden="true">{tab.icono}</span>
+                <span className={styles.largo}>{tab.label}</span>
+                <span className={styles.corto}>{tab.corto}</span>
+                {tab.cuenta > 0 && <span className={styles.tabCuenta}>{tab.cuenta}</span>}
+              </button>
+            ))}
+          </nav>
+        </div>
       </div>
 
-      <div className={styles.content}>
+      <div className={styles.content} ref={contenidoRef}>
         <AnimatePresence mode="wait">
           {activeTab === 'datos' && (
             <motion.div
@@ -1362,38 +1421,6 @@ export default function FacturaContainer() {
         </AnimatePresence>
       </div>
 
-      {/* Barra inferior */}
-      <div className={styles.footerBar}>
-        <div className={styles.footerActions}>
-          {draftId ? (
-            <button
-              className={styles.btnSecundario}
-              onClick={guardarSiniestroNuevo}
-              disabled={!puedeNavegar || savingGuardar}
-            >
-              Guardar copia nueva
-            </button>
-          ) : null}
-
-          {existentes.length > 0 && !draftId && (
-            <button
-              className={styles.btnPrimario}
-              onClick={guardarSiniestroNuevo}
-              disabled={!puedeNavegar || savingGuardar}
-            >
-              Guardar como nuevo
-            </button>
-          )}
-
-          <button
-            className={styles.btnSecundario}
-            onClick={abrirGuardar}
-            disabled={!puedeNavegar || savingGuardar}
-          >
-            {draftId ? 'Actualizar borrador' : 'Guardar borrador'}
-          </button>
-        </div>
-      </div>
     </div>
   );
 }
