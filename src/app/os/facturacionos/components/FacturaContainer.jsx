@@ -1,7 +1,7 @@
 'use client';
 import { getShared } from "@/lib/dbCache";
 
-import { useEffect, useMemo, useState, useCallback } from 'react';
+import { useEffect, useMemo, useState, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ref, push, set, update, get } from 'firebase/database';
 import { useSearchParams, useRouter } from 'next/navigation';
@@ -149,6 +149,33 @@ function Modal({ open, title, message, inputValue, onClose, onConfirm, confirmTe
   );
 }
 
+// Después de guardar (o con "Ver e imprimir" si no hay cambios): ver la factura o imprimirla (2026-12-26)
+function OpcionesGuardadoModal({ datos, onClose, onIr }) {
+  if (!datos) return null;
+  return (
+    <div className={styles.modalOverlay} onClick={onClose}>
+      <div className={styles.modal} role="dialog" aria-modal="true" aria-labelledby="opcGuardadoTitulo" onClick={(e) => e.stopPropagation()}>
+        <div className={styles.modalHeader}>
+          <h3 className={styles.modalTitle} id="opcGuardadoTitulo">{datos.titulo}</h3>
+          <button type="button" className={styles.modalClose} onClick={onClose} aria-label="Cerrar">✕</button>
+        </div>
+        <div className={styles.modalBody}>
+          {datos.mensaje ? <p className={styles.modalText} style={{ whiteSpace: 'pre-line' }}>{datos.mensaje}</p> : null}
+          <p className={styles.modalText}><b>¿Qué querés hacer ahora?</b></p>
+          <div className={styles.opcionesGuardado}>
+            <button type="button" className={styles.btnPrimario} onClick={() => onIr('todo')} autoFocus>🖨️ Imprimir todo</button>
+            {datos.mdl && (
+              <button type="button" className={styles.btnPrimario} onClick={() => onIr('mdl')}>📋 Med+Desc+Lab</button>
+            )}
+            <button type="button" className={styles.btnSecundario} onClick={() => onIr('')}>👁 Ver la factura</button>
+            <button type="button" className={styles.btnSecundario} onClick={onClose}>✏️ Seguir cargando</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function FacturaContainer() {
   const {
     convenios,
@@ -173,7 +200,23 @@ export default function FacturaContainer() {
 
   useEffect(() => setIsClient(true), []);
 
-  const [activeTab, setActiveTab] = useState('datos');
+  const [activeTab, setActiveTabEstado] = useState('datos');
+  const contenidoRef = useRef(null);
+  // Al cambiar de pestaña con la página bajada, vuelve a la barra de pestañas
+  const setActiveTab = useCallback((tab) => {
+    setActiveTabEstado(tab);
+    const el = contenidoRef.current;
+    if (el && el.getBoundingClientRect().top < 0) el.scrollIntoView({ block: 'start' });
+  }, []);
+  const [opcionesGuardado, setOpcionesGuardado] = useState(null);
+  // Valores del convenio plegados por defecto (se recuerda la elección)
+  const [verValores, setVerValores] = useState(() => typeof window !== 'undefined' && localStorage.getItem('facturacionos_ver_valores') === '1');
+  const alternarValores = useCallback(() => {
+    setVerValores((v) => {
+      localStorage.setItem('facturacionos_ver_valores', v ? '0' : '1');
+      return !v;
+    });
+  }, []);
   const [paciente, setPaciente] = useState({
     pacienteId: '',
     nombreCompleto: '',
@@ -193,6 +236,18 @@ export default function FacturaContainer() {
   const [lockMsg, setLockMsg] = useState('');
 
   const [modalConfirm, setModalConfirm] = useState(null);
+
+  // ─── ¿Hay cambios sin guardar? (firma de lo cargado vs. lo último guardado) ──
+  const firma = useMemo(
+    () => JSON.stringify([paciente, practicas, cirugias, laboratorios, medicamentos, descartables]),
+    [paciente, practicas, cirugias, laboratorios, medicamentos, descartables]
+  );
+  const [firmaGuardada, setFirmaGuardada] = useState(null);
+  const [marcarFirma, setMarcarFirma] = useState(false);
+  if (marcarFirma && !loadingDraft) {
+    setMarcarFirma(false);
+    setFirmaGuardada(firma);
+  }
   const [modalPrompt, setModalPrompt] = useState(null);
 
   // FIX: unificamos valoresConvenio con el del contexto (que ya incluye
@@ -266,7 +321,7 @@ export default function FacturaContainer() {
       setLaboratorios([]);
       setMedicamentos([]);
       setDescartables([]);
-      setActiveTab('datos');
+      setActiveTabEstado('datos');
       setDraftId('');
     } else if (!draftFromUrl) {
       setPaciente(getStorageItem(STORAGE_KEYS.PACIENTE, paciente));
@@ -275,7 +330,7 @@ export default function FacturaContainer() {
       setLaboratorios(getStorageItem(STORAGE_KEYS.LABORATORIOS, []));
       setMedicamentos(getStorageItem(STORAGE_KEYS.MEDICAMENTOS, []));
       setDescartables(getStorageItem(STORAGE_KEYS.DESCARTABLES, []));
-      setActiveTab(getStorageItem(STORAGE_KEYS.TAB_ACTIVA, 'datos'));
+      setActiveTabEstado(getStorageItem(STORAGE_KEYS.TAB_ACTIVA, 'datos'));
       setDraftId(getStorageItem('FACTURACION_DRAFT_ID', ''));
     }
 
@@ -356,7 +411,8 @@ export default function FacturaContainer() {
         }
 
         setDraftId(draftFromUrl);
-        setActiveTab('datos');
+        setMarcarFirma(true);
+        setActiveTabEstado('datos');
       } catch (e) {
         console.error('Error al cargar draft:', e);
         setLockMsg('Error al cargar el borrador desde Firebase.');
@@ -681,7 +737,7 @@ export default function FacturaContainer() {
           nroSiniestro: '',
           fechaAtencion: todayISO(),
         });
-        setActiveTab('datos');
+        setActiveTabEstado('datos');
         setDraftId('');
         localStorage.removeItem('FACTURACION_DRAFT_ID');
         Object.values(STORAGE_KEYS).forEach((key) => localStorage.removeItem(key));
@@ -689,6 +745,16 @@ export default function FacturaContainer() {
       },
     });
   }, [isClient]);
+
+  const tieneMdl = medicamentos.length + descartables.length + laboratorios.length > 0;
+  const sinCambios = Boolean(draftId) && firmaGuardada !== null && firma === firmaGuardada;
+
+  const irAFactura = useCallback((modo) => {
+    const id = opcionesGuardado?.id;
+    setOpcionesGuardado(null);
+    if (!id) return;
+    router.push(`/os/facturacionos/facturadosos/${id}${modo ? `?imprimir=${modo}` : ''}`);
+  }, [opcionesGuardado, router]);
 
   const guardarSiniestro = useCallback(() => {
     if (!isClient) return;
@@ -708,10 +774,12 @@ export default function FacturaContainer() {
         try {
           const saved = await guardarEnRTDB({ estado: 'borrador', nombre });
           setModalPrompt(null);
-          setModalConfirm({
-            title: 'Borrador guardado',
-            message: `OS: ${paciente.artSeguro || 'SIN OS'}\nSiniestro: ${paciente.nroSiniestro || '-'}\nID: ${saved.id}`,
-            onConfirm: () => setModalConfirm(null),
+          setMarcarFirma(true);
+          setOpcionesGuardado({
+            id: saved.id,
+            titulo: '✅ Borrador guardado',
+            mensaje: `"${nombre}" · OS: ${paciente.artSeguro || 'SIN OS'}`,
+            mdl: tieneMdl,
           });
         } catch (e) {
           console.error(e);
@@ -724,7 +792,7 @@ export default function FacturaContainer() {
         }
       },
     });
-  }, [isClient, paciente, guardarEnRTDB, lockMsg]);
+  }, [isClient, paciente, guardarEnRTDB, lockMsg, tieneMdl]);
 
   const guardarSiniestroNuevo = useCallback(() => {
     if (!isClient) return;
@@ -744,14 +812,14 @@ export default function FacturaContainer() {
         try {
           const saved = await guardarEnRTDB({ estado: 'borrador', nombre, forceNew: true });
           setModalPrompt(null);
-          setModalConfirm({
-            title: 'Borrador nuevo guardado',
-            message: `OS: ${paciente.artSeguro || 'SIN OS'}\nSiniestro: ${paciente.nroSiniestro || '-'}\nID: ${saved.id}`,
-            onConfirm: () => {
-              setModalConfirm(null);
-              router.replace(`/os/facturacionos/nuevo?draft=${saved.id}`);
-            },
+          setMarcarFirma(true);
+          setOpcionesGuardado({
+            id: saved.id,
+            titulo: '✅ Borrador nuevo guardado',
+            mensaje: `"${nombre}" · OS: ${paciente.artSeguro || 'SIN OS'}`,
+            mdl: tieneMdl,
           });
+          router.replace(`/os/facturacionos/nuevo?draft=${saved.id}`);
         } catch (e) {
           console.error(e);
           setModalPrompt(null);
@@ -763,7 +831,7 @@ export default function FacturaContainer() {
         }
       },
     });
-  }, [isClient, paciente, guardarEnRTDB, lockMsg, router]);
+  }, [isClient, paciente, guardarEnRTDB, lockMsg, router, tieneMdl]);
 
   const cerrarSiniestro = useCallback(() => {
     if (!isClient) return;
@@ -814,16 +882,27 @@ export default function FacturaContainer() {
         }
       },
     });
-  }, [isClient, paciente, guardarEnRTDB, lockMsg, limpiarFactura, router]);
+  }, [isClient, paciente, guardarEnRTDB, lockMsg, limpiarFactura, router, setActiveTab]);
 
   const puedeNavegar = Boolean(paciente.nombreCompleto && paciente.dni);
+  const hayChips = Boolean(aranceles) && Object.values(chips).some((v) => safeNum(v) > 0);
+
+  // "Ver e imprimir": si lo guardado está al día ofrece imprimir; si hay cambios, primero guarda
+  // (después del guardado aparece el mismo cuadro), así nunca se imprime una versión vieja.
+  const verEImprimir = () => {
+    if (sinCambios) {
+      setOpcionesGuardado({ id: draftId, titulo: '🖨️ Ver e imprimir', mensaje: 'El borrador está guardado y al día.', mdl: tieneMdl });
+      return;
+    }
+    guardarSiniestro();
+  };
 
   const tabs = [
-    { key: 'datos', label: '👤 Datos Paciente' },
-    { key: 'practicas', label: '🏥 Prácticas' },
-    { key: 'laboratorios', label: '🧪 Laboratorios' },
-    { key: 'medicamentos', label: '💊 Medicamentos' },
-    { key: 'resumen', label: '📋 Resumen' },
+    { key: 'datos', icono: '👤', label: 'Datos Paciente', corto: 'Paciente' },
+    { key: 'practicas', icono: '🏥', label: 'Prácticas', corto: 'Prácticas', cuenta: practicas.length + cirugias.length },
+    { key: 'laboratorios', icono: '🧪', label: 'Laboratorios', corto: 'Lab.', cuenta: laboratorios.length },
+    { key: 'medicamentos', icono: '💊', label: 'Medicamentos', corto: 'Med.', cuenta: medicamentos.length + descartables.length },
+    { key: 'resumen', icono: '📋', label: 'Resumen', corto: 'Resumen' },
   ];
 
   if (!isClient || loadingStorage || loadingDraft) {
@@ -855,63 +934,23 @@ export default function FacturaContainer() {
         confirmText="Guardar"
       />
 
-      <header className={styles.header}>
-        <div className={styles.topNav}>
-          <div className={styles.viewToggle}>
-            <Link className={styles.toggleBtn} href="/os/facturacionos/facturadosos?estado=borrador">
-              📝 Borradores
-            </Link>
-            <Link className={styles.toggleBtn} href="/os/facturacionos/facturadosos?estado=cerrado">
-              ✅ Cerrados
-            </Link>
-            <Link className={styles.toggleBtnAlt} href="/os/facturacionos/facturadosos">
-              📦 Todos
-            </Link>
-          </div>
+      <OpcionesGuardadoModal datos={opcionesGuardado} onClose={() => setOpcionesGuardado(null)} onIr={irAFactura} />
 
-          <div className={styles.quickActions}>
-            <Link className={styles.toggleBtnAlt} href="/os/facturacionos/nuevo?new=1">
-              ➕ Nuevo
-            </Link>
+      {/* Encabezado compacto: accesos, convenio y valores plegables (2026-12-26) */}
+      <header className={styles.headerCompacto}>
+        <h1 className={styles.srOnly}>Facturación Obras Sociales</h1>
+        <div className={styles.hcFila}>
+          <nav className={styles.hcLinks} aria-label="Facturas">
+            <Link className={styles.toggleBtn} href="/os/facturacionos/facturadosos?estado=borrador">📝 Borradores</Link>
+            <Link className={styles.toggleBtn} href="/os/facturacionos/facturadosos?estado=cerrado">✅ Cerrados</Link>
+            <Link className={styles.toggleBtn} href="/os/facturacionos/facturadosos">📦 Todos</Link>
+            <Link className={styles.toggleBtnAlt} href="/os/facturacionos/nuevo?new=1">➕ Nuevo</Link>
+          </nav>
 
-            {draftId ? (
-              <Link className={styles.toggleBtnAlt} href={`/os/facturacionos/facturadosos/${draftId}`}>
-                👁 Ver actual
-              </Link>
-            ) : null}
-          </div>
-        </div>
-
-        <div className={styles.headerTop}>
-          <div className={styles.titleBlock}>
-            <h1 className={styles.title}>Sistema de Facturación Obras Sociales</h1>
-            <p className={styles.subtitle}>
-              Carga rápida, desglose por Dr/Clínica y exportación.
-              {draftId ? <span className={styles.draftPill}>📝 Borrador: {draftId}</span> : null}
-            </p>
-            {lockMsg ? <div className={styles.alert}>{lockMsg}</div> : null}
-          </div>
-
-          <div className={styles.headerActions}>
-            <button className={styles.btnSecundario} onClick={limpiarFactura}>
-              🗑️ Limpiar
-            </button>
-
-            <button
-              className={styles.btnPrimario}
-              onClick={cerrarSiniestro}
-              disabled={!puedeNavegar}
-              title={!puedeNavegar ? 'Complete nombre y DNI para cerrar el siniestro' : ''}
-            >
-              ✅ Cerrar Siniestro
-            </button>
-          </div>
-        </div>
-
-        <div className={styles.titleRow}>
-          <div className={styles.convenioSelector}>
-            <label>Convenio:</label>
+          <div className={styles.hcConvenio}>
+            <label htmlFor="facturaConvenioOS">Convenio</label>
             <select
+              id="facturaConvenioOS"
               value={convenioSel || ''}
               onChange={(e) => cambiarConvenio(e.target.value)}
               disabled={loading}
@@ -929,53 +968,77 @@ export default function FacturaContainer() {
                 ))
               )}
             </select>
+            {hayChips && (
+              <button
+                type="button"
+                className={styles.hcValoresBtn}
+                onClick={alternarValores}
+                aria-expanded={verValores}
+                aria-controls="facturaValoresOS"
+              >
+                {verValores ? 'Ocultar valores ▴' : 'Ver valores ▾'}
+              </button>
+            )}
           </div>
 
-          <div className={styles.counterBadge}>
-            {totalItems} {totalItems === 1 ? 'ítem' : 'ítems'} en factura
+          <div className={styles.hcDerecha}>
+            <button type="button" className={styles.btnSecundario} onClick={limpiarFactura}>
+              🗑️ Limpiar
+            </button>
+            <button
+              type="button"
+              className={styles.btnCerrarFactura}
+              onClick={cerrarSiniestro}
+              disabled={!puedeNavegar}
+              title={!puedeNavegar ? 'Completá nombre y DNI para cerrar el siniestro' : 'Cierra el siniestro y genera la factura'}
+            >
+              ✅ Cerrar siniestro
+            </button>
           </div>
         </div>
 
-        {/* FIX: mostramos chips de aranceles si HAY algún valor > 0
-            (no dependemos de que aranceles sea un objeto truthy vacío) */}
-        {aranceles && Object.values(chips).some((v) => safeNum(v) > 0) && (
-          <div className={styles.chipsContainer}>
-            <span className={styles.chipsTitle}>Gastos del convenio:</span>
+        {lockMsg ? <div className={styles.alert}>{lockMsg}</div> : null}
 
-            <span className={`${styles.chip} ${styles.chipGastoRx}`}>
-              <b>Gasto Rx</b>{' '}
-              <span className={styles.chipValue}>{moneyFmt(chips.gastoRx)}</span>
-            </span>
+        {hayChips && verValores && (
+          <div id="facturaValoresOS">
+            <div className={styles.chipsContainer}>
+              <span className={styles.chipsTitle}>Gastos del convenio:</span>
 
-            <span className={`${styles.chip} ${styles.chipGtoOperatorio}`}>
-              <b>G. Quirúrgico</b>{' '}
-              <span className={styles.chipValue}>{moneyFmt(chips.gastoOperatorio)}</span>
-            </span>
+              <span className={`${styles.chip} ${styles.chipGastoRx}`}>
+                <b>Gasto Rx</b>{' '}
+                <span className={styles.chipValue}>{moneyFmt(chips.gastoRx)}</span>
+              </span>
 
-            <span className={`${styles.chip} ${styles.chipPension}`}>
-              <b>Pensión</b>{' '}
-              <span className={styles.chipValue}>{moneyFmt(chips.diaPension)}</span>
-            </span>
+              <span className={`${styles.chip} ${styles.chipGtoOperatorio}`}>
+                <b>G. Quirúrgico</b>{' '}
+                <span className={styles.chipValue}>{moneyFmt(chips.gastoOperatorio)}</span>
+              </span>
 
-            <span className={`${styles.chip} ${styles.chipUb}`}>
-              <b>U.B.</b>{' '}
-              <span className={styles.chipValue}>{moneyFmt(chips.valorUB)}</span>
-            </span>
+              <span className={`${styles.chip} ${styles.chipPension}`}>
+                <b>Pensión</b>{' '}
+                <span className={styles.chipValue}>{moneyFmt(chips.diaPension)}</span>
+              </span>
 
-            <span className={`${styles.chip} ${styles.chipOtros}`}>
-              <b>Bioq.</b>{' '}
-              <span className={styles.chipValue}>{moneyFmt(chips.gastosBioquimicos)}</span>
-            </span>
+              <span className={`${styles.chip} ${styles.chipUb}`}>
+                <b>U.B.</b>{' '}
+                <span className={styles.chipValue}>{moneyFmt(chips.valorUB)}</span>
+              </span>
 
-            <span className={`${styles.chip} ${styles.chipOtros}`}>
-              <b>TAC</b>{' '}
-              <span className={styles.chipValue}>{moneyFmt(chips.gastosTomografia)}</span>
-            </span>
+              <span className={`${styles.chip} ${styles.chipOtros}`}>
+                <b>Bioq.</b>{' '}
+                <span className={styles.chipValue}>{moneyFmt(chips.gastosBioquimicos)}</span>
+              </span>
 
-            <span className={`${styles.chip} ${styles.chipOtros}`}>
-              <b>Otros</b>{' '}
-              <span className={styles.chipValue}>{moneyFmt(chips.otrosGastos)}</span>
-            </span>
+              <span className={`${styles.chip} ${styles.chipOtros}`}>
+                <b>TAC</b>{' '}
+                <span className={styles.chipValue}>{moneyFmt(chips.gastosTomografia)}</span>
+              </span>
+
+              <span className={`${styles.chip} ${styles.chipOtros}`}>
+                <b>Otros</b>{' '}
+                <span className={styles.chipValue}>{moneyFmt(chips.otrosGastos)}</span>
+              </span>
+            </div>
           </div>
         )}
       </header>
@@ -1009,17 +1072,57 @@ export default function FacturaContainer() {
         </div>
       )}
 
-      <div className={styles.tabs}>
-        {tabs.map((tab) => (
-          <button
-            key={tab.key}
-            className={`${styles.tab} ${activeTab === tab.key ? styles.activeTab : ''}`}
-            onClick={() => setActiveTab(tab.key)}
-            disabled={tab.key !== 'datos' && !puedeNavegar}
-          >
-            {tab.label}
-          </button>
-        ))}
+      {/* Barra de trabajo: paciente, total, guardar, ver e imprimir y pestañas (2026-12-26) */}
+      <div className={styles.barraTrabajo} ref={contenidoRef}>
+        <div className={styles.barraInterior}>
+          <div className={styles.barraFila}>
+            <div className={styles.barraPaciente}>
+              <b>{paciente.nombreCompleto || 'Paciente sin cargar'}</b>
+              <span>
+                {paciente.dni ? `DNI ${paciente.dni}` : 'Completá nombre y DNI para seguir'}
+                {' · '}{totalItems} {totalItems === 1 ? 'ítem' : 'ítems'}
+                {' · '}
+                <span className={sinCambios ? styles.estadoOk : styles.estadoPend}>
+                  {!draftId ? 'Sin guardar' : sinCambios ? 'Guardado' : firmaGuardada !== null ? 'Cambios sin guardar' : 'Borrador abierto'}
+                </span>
+              </span>
+            </div>
+            <div className={styles.barraTotal} aria-label="Total de la factura">
+              <small>Total</small>
+              <b>{moneyFmt(totalesFactura.total)}</b>
+            </div>
+            <div className={styles.barraAcciones} role="toolbar" aria-label="Acciones de la factura">
+              <button type="button" className={styles.btnPrimario} onClick={guardarSiniestro} disabled={!puedeNavegar}>
+                💾 Guardar
+              </button>
+              <button type="button" className={styles.btnSecundario} onClick={verEImprimir} disabled={!puedeNavegar} title={sinCambios ? 'Ver la factura o imprimirla' : 'Primero guarda lo cargado y después ofrece ver o imprimir'}>
+                🖨️ <span className={styles.largo}>Ver e imprimir</span><span className={styles.corto}>Imprimir</span>
+              </button>
+              {(draftId || existentes.length > 0) && (
+                <button type="button" className={styles.btnSecundario} onClick={guardarSiniestroNuevo} disabled={!puedeNavegar} title="Crea un borrador aparte con lo cargado; el abierto no cambia">
+                  ➕ <span className={styles.largo}>Guardar como nuevo</span><span className={styles.corto}>Nuevo</span>
+                </button>
+              )}
+            </div>
+          </div>
+          <nav className={styles.tabs} aria-label="Secciones de la factura">
+            {tabs.map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                className={`${styles.tab} ${activeTab === tab.key ? styles.activeTab : ''}`}
+                aria-current={activeTab === tab.key ? 'step' : undefined}
+                onClick={() => setActiveTab(tab.key)}
+                disabled={tab.key !== 'datos' && !puedeNavegar}
+              >
+                <span aria-hidden="true">{tab.icono}</span>
+                <span className={styles.largo}>{tab.label}</span>
+                <span className={styles.corto}>{tab.corto}</span>
+                {tab.cuenta > 0 && <span className={styles.tabCuenta}>{tab.cuenta}</span>}
+              </button>
+            ))}
+          </nav>
+        </div>
       </div>
 
       <div className={styles.content}>
@@ -1041,7 +1144,7 @@ export default function FacturaContainer() {
                 practicasAgregadas={practicas}
                 agregarPractica={agregarPractica}
                 onAtras={() => setActiveTab('datos')}
-                onSiguiente={() => setActiveTab('cirugias')}
+                onSiguiente={() => setActiveTab('laboratorios')}
               />
             </motion.div>
           )}
@@ -1051,7 +1154,7 @@ export default function FacturaContainer() {
               <LaboratoriosModule
                 laboratoriosAgregados={laboratorios}
                 agregarLaboratorio={agregarLaboratorio}
-                onAtras={() => setActiveTab('cirugias')}
+                onAtras={() => setActiveTab('practicas')}
                 onSiguiente={() => setActiveTab('medicamentos')}
               />
             </motion.div>
@@ -1091,25 +1194,6 @@ export default function FacturaContainer() {
         </AnimatePresence>
       </div>
 
-      <div className={styles.footerBar}>
-        <div className={styles.footerActions}>
-          {draftId ? (
-            <button className={styles.btnSecundario} onClick={guardarSiniestroNuevo} disabled={!puedeNavegar}>
-              Guardar copia nueva
-            </button>
-          ) : null}
-
-          {existentes.length > 0 && !draftId && (
-            <button className={styles.btnPrimario} onClick={guardarSiniestroNuevo} disabled={!puedeNavegar}>
-              Guardar como nuevo
-            </button>
-          )}
-
-          <button className={styles.btnSecundario} onClick={guardarSiniestro} disabled={!puedeNavegar}>
-            {draftId ? 'Actualizar borrador' : 'Guardar borrador'}
-          </button>
-        </div>
-      </div>
     </div>
   );
 }

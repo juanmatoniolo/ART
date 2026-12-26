@@ -11,6 +11,8 @@
   --c-border-soft: rgba(255,255,255,.10);
 
   --c-text:        #ffffff;
+  /* globals.css pinta h1-h6 con --text (casi negro); en Facturación el fondo es oscuro (2026-12-26) */
+  --text:          var(--c-text);
   --c-text-2:      #e0e0e0;
   --c-text-3:      #b0b0b0;
 
@@ -401,22 +403,17 @@
 .tabs {
   display: flex;
   flex-direction: row;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: none;
-  scroll-snap-type: x proximity;
+  flex-wrap: wrap;
   gap: 3px;
   padding: 4px;
   background: var(--c-panel);
   border-radius: var(--r-lg);
   border: 1px solid var(--c-border);
-  margin-bottom: var(--sp-5);
 }
-.tabs::-webkit-scrollbar { display: none; }
 
 .tab {
-  flex: 0 0 auto;
-  scroll-snap-align: start;
+  flex: 1 1 120px;
+  min-width: 0;
   padding: 10px var(--sp-3);
   background: transparent;
   border: none;
@@ -431,7 +428,9 @@
   gap: var(--sp-1);
   min-height: 44px;
   border-radius: var(--r-md);
-  white-space: nowrap;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.2;
 }
 @media (min-width: 720px) {
   .tab {
@@ -640,3 +639,151 @@
   color: var(--cu-slate-600);
   margin-right: 4px;
 }
+
+/* ── Barra de trabajo (2026-12-26): paciente, total, guardar, ver e imprimir y pestañas ──
+   Ya no queda fija al bajar: el usuario la prefirió en su lugar (2026-12-26). */
+.barraTrabajo {
+  margin: 0 0 var(--sp-4);
+}
+.barraInterior {
+  display: grid;
+  gap: var(--sp-2);
+  padding: var(--sp-2);
+  background: var(--c-bg);
+  border: 1px solid var(--c-border);
+  border-radius: var(--r-lg);
+  transition: box-shadow var(--trans), border-color var(--trans);
+}
+
+.barraFila {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-4);
+  padding: 0 var(--sp-1);
+}
+.barraPaciente { display: grid; flex: 1 1 220px; min-width: 0; line-height: 1.25; }
+.barraPaciente b { font-size: 1rem; overflow-wrap: anywhere; }
+.barraPaciente span { color: var(--c-text-3); font-size: .8rem; }
+.barraTotal { display: grid; justify-items: end; line-height: 1.15; }
+.barraTotal small { color: var(--c-text-3); font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+.barraTotal b { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.barraAcciones { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.barraAcciones button { min-height: 40px; }
+.barraTrabajo .tabs { background: var(--c-panel); }
+.barraTrabajo .tab { min-height: 40px; padding: 8px var(--sp-2); }
+.tabCuenta {
+  min-width: 1.4em;
+  padding: 0 .35em;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .16);
+  font-size: .72rem;
+  font-variant-numeric: tabular-nums;
+}
+.corto { display: none; }
+
+/* Angosto: todo en una fila corta para que la barra fija no ocupe media pantalla */
+@media (max-width: 720px) {
+  .barraTrabajo { margin-bottom: var(--sp-3); }
+  .largo { display: none; }
+  .corto { display: inline; }
+  .barraPaciente span { display: none; }
+  .barraPaciente { flex: 1 1 0; }
+  .barraPaciente b { font-size: .92rem; }
+  .barraTotal b { font-size: 1rem; }
+  .barraAcciones { flex: 1 1 100%; }
+  .barraAcciones button { flex: 1 1 0; padding: 8px 6px; font-size: .8rem; }
+  .barraTrabajo .tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; padding: 3px; }
+  .barraTrabajo .tab { flex-direction: column; gap: 1px; min-height: 46px; padding: 4px 2px; font-size: .68rem; }
+  .tabCuenta { font-size: .62rem; }
+}
+
+/* ============================================================ */
+/*  ENCABEZADO COMPACTO Y CUADRO DESPUÉS DE GUARDAR (2026-12-26)  */
+/* ============================================================ */
+.srOnly {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+.headerCompacto {
+  background: var(--c-panel-alt);
+  border: 1px solid var(--c-border);
+  border-radius: var(--r-lg);
+  padding: 10px 12px;
+  margin-bottom: var(--sp-3);
+}
+.hcFila {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+.hcLinks { display: flex; flex-wrap: wrap; gap: 6px; }
+.hcLinks .toggleBtn, .hcLinks .toggleBtnAlt { padding: 6px 10px; font-size: .85rem; }
+.hcConvenio {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  flex: 1 1 320px;
+  min-width: 0;
+}
+.hcConvenio label { font-size: .85rem; font-weight: 600; color: var(--c-text-2); }
+.hcConvenio .select { flex: 1 1 220px; min-width: 0; padding-top: 6px; padding-bottom: 6px; }
+.hcValoresBtn {
+  padding: 6px 10px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--c-border);
+  background: transparent;
+  color: var(--c-text-2);
+  font: inherit;
+  font-size: .85rem;
+  cursor: pointer;
+}
+.hcValoresBtn:hover { border-color: var(--c-primary); color: var(--c-text); }
+.hcValoresBtn[aria-expanded="true"] { border-color: var(--c-primary); color: var(--c-text); }
+.hcDerecha { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.hcDerecha .btnSecundario { padding: 6px 10px; font-size: .85rem; }
+.hcEstado {
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: .8rem;
+  font-weight: 600;
+  color: #7dd3fc;
+  border: 1px solid rgba(56,189,248,.45);
+  background: rgba(56,189,248,.10);
+  white-space: nowrap;
+}
+.hcEstadoCerrado { color: #86efac; border-color: rgba(34,197,94,.45); background: rgba(34,197,94,.10); }
+.headerCompacto .chipsContainer { margin-top: 10px; }
+
+.estadoOk, .barraPaciente .estadoOk { color: #86efac; font-weight: 600; }
+.estadoPend, .barraPaciente .estadoPend { color: #fcd34d; font-weight: 600; }
+
+.opcionesGuardado {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 8px;
+  margin-top: 6px;
+}
+.opcionesGuardado button { justify-content: center; }
+
+@media (max-width: 720px) {
+  .hcDerecha { margin-left: 0; }
+}
+
+
+/* Cerrar siniestro (genera la factura): verde, separado de las acciones de la barra */
+.btnCerrarFactura {
+  padding: 6px 12px;
+  border-radius: var(--r-md);
+  border: 1px solid rgba(34,197,94,.5);
+  background: rgba(34,197,94,.14);
+  color: #86efac;
+  font: inherit;
+  font-size: .85rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.btnCerrarFactura:hover:not(:disabled) { background: rgba(34,197,94,.24); color: #bbf7d0; }
+.btnCerrarFactura:disabled { opacity: .5; cursor: not-allowed; }

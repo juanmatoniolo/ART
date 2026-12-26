@@ -55,7 +55,7 @@
     display: grid;
     grid-template-columns: 1fr;
     gap: var(--spacing-lg);
-    margin-bottom: var(--spacing-xl);
+    margin: var(--spacing-xl) 0;
 }
 
 @media (min-width: 900px) {

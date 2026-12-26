@@ -575,24 +575,6 @@ export default function ResumenFactura({
       <h2>📋 Resumen</h2>
 
       <div className={styles.screenView}>
-        {/* ── Info paciente / totales ──────────────────────────────────────────── */}
-        <div className={styles.infoResumen}>
-          <div className={styles.infoPaciente}>
-            <h3>👤 Paciente</h3>
-            <p><b>Nombre:</b> {paciente?.nombreCompleto || '—'}</p>
-            <p><b>DNI:</b> {paciente?.dni || '—'}</p>
-            <p><b>Fecha:</b> {paciente?.fechaAtencion || '—'}</p>
-            <p><b>ART/Seguro:</b> {paciente?.artSeguro || '—'}</p>
-            <p><b>Siniestro:</b> {paciente?.nroSiniestro || '—'}</p>
-          </div>
-          <div className={styles.infoConvenio}>
-            <h3>🧮 Totales</h3>
-            <p><b>Honorarios:</b> $ {money(totales.honor)}</p>
-            <p><b>Gastos:</b> $ {money(totales.gasto)}</p>
-            <p><b>Total:</b> $ {money(totales.total)}</p>
-          </div>
-        </div>
-
         {/* ── Prácticas ──────────────────────────────────────────────────────────── */}
         <Acordeon k="practicas" title="🏥 Prácticas" count={practicas.length} amount={totalSeccion(practicas)} open={open} setOpen={setOpen}>
           {practicas.length === 0 ? (
@@ -793,6 +775,24 @@ export default function ResumenFactura({
             </div>
           )}
         </Acordeon>
+
+        {/* ── Info paciente / totales ──────────────────────────────────────────── */}
+        <div className={styles.infoResumen}>
+          <div className={styles.infoPaciente}>
+            <h3>👤 Paciente</h3>
+            <p><b>Nombre:</b> {paciente?.nombreCompleto || '—'}</p>
+            <p><b>DNI:</b> {paciente?.dni || '—'}</p>
+            <p><b>Fecha:</b> {paciente?.fechaAtencion || '—'}</p>
+            <p><b>ART/Seguro:</b> {paciente?.artSeguro || '—'}</p>
+            <p><b>Siniestro:</b> {paciente?.nroSiniestro || '—'}</p>
+          </div>
+          <div className={styles.infoConvenio}>
+            <h3>🧮 Totales</h3>
+            <p><b>Honorarios:</b> $ {money(totales.honor)}</p>
+            <p><b>Gastos:</b> $ {money(totales.gasto)}</p>
+            <p><b>Total:</b> $ {money(totales.total)}</p>
+          </div>
+        </div>
 
         {/* ── Botones ───────────────────────────────────────────────────────────── */}
         <div className={styles.botonesResumen}>

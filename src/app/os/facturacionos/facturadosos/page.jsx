@@ -9,6 +9,13 @@ import { money, parseNumber } from '../utils/calculos';
 import { cerrarPacientePorFactura } from '../utils/siniestroPacienteSync';
 import useFacturados from './Hook/useFacturados';
 import styles from './facturados.module.css';
+import getArtImage from './lib/artImages';
+
+// Logo de la cobertura para la tarjeta; null si no hay uno cargado (default.webp no existe)
+const logoDeArt = (nombre) => {
+  const src = getArtImage(nombre);
+  return src && !src.endsWith('default.webp') ? src : null;
+};
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  Utilidades para el script ARCA
@@ -641,12 +648,19 @@ const generateArcaScript = useCallback((fullItem) => {
                     <span className={styles.total}>$ {money(it.total || 0)}</span>
                   </div>
 
-                  <div className={styles.name}>{it.pacienteNombre || 'Sin nombre'}</div>
+                  {/* Solo nombre, logo (o nombre) de la cobertura y DNI (2026-12-26) */}
+                  <div className={styles.nameRow}>
+                    <div className={styles.name}>{it.pacienteNombre || 'Sin nombre'}</div>
+                    {logoDeArt(it.artNombre) ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={logoDeArt(it.artNombre)} alt={it.artNombre} title={it.artNombre} className={styles.artLogo} />
+                    ) : (
+                      <span className={styles.artTexto}>{it.artNombre || 'SIN OS'}</span>
+                    )}
+                  </div>
 
                   <div className={styles.pills}>
                     <span className={styles.pill}>DNI: {it.dni || '—'}</span>
-                    <span className={styles.pill}>Stro: {it.nroSiniestro || '—'}</span>
-                    <span className={styles.pill}>{it.artNombre || 'SIN ART'}</span>
                     {esCerrado && it.facturaNro && (
                       <span className={`${styles.pill} ${styles.pillFactura}`}>🧾 {it.facturaNro}</span>
                     )}

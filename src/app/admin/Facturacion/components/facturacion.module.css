@@ -630,16 +630,10 @@
     width: 100%;
   }
 }
-/* ── Barra fija de trabajo (2026-12-26): paciente, total, guardar, ver e imprimir y pestañas ──
-   Queda pegada debajo de la barra del panel (AppShell, 60px). Con scroll-state queries gana sombra
-   al quedar pegada; sin soporte se ve igual pero sin sombra. */
+/* ── Barra de trabajo (2026-12-26): paciente, total, guardar, ver e imprimir y pestañas ──
+   Ya no queda fija al bajar: el usuario la prefirió en su lugar (2026-12-26). */
 .barraTrabajo {
-  position: sticky;
-  top: 60px;
-  z-index: 30;
   margin: 0 0 var(--sp-4);
-  container-type: scroll-state;
-  container-name: barra-factura;
 }
 .barraInterior {
   display: grid;
@@ -650,15 +644,6 @@
   border-radius: var(--r-lg);
   transition: box-shadow var(--trans), border-color var(--trans);
 }
-@container barra-factura scroll-state(stuck: top) {
-  .barraInterior {
-    border-color: var(--c-primary);
-    box-shadow: 0 8px 18px rgba(0, 0, 0, .55);
-  }
-}
-/* Los campos que reciben foco no quedan tapados por las barras fijas */
-:global(html):has(.barraTrabajo) { scroll-padding-top: 190px; }
-.content { scroll-margin-top: 190px; }
 
 .barraFila {
   display: flex;
@@ -690,8 +675,6 @@
 /* Angosto: todo en una fila corta para que la barra fija no ocupe media pantalla */
 @media (max-width: 720px) {
   .barraTrabajo { margin-bottom: var(--sp-3); }
-  :global(html):has(.barraTrabajo) { scroll-padding-top: 220px; }
-  .content { scroll-margin-top: 220px; }
   .largo { display: none; }
   .corto { display: inline; }
   .barraPaciente span { display: none; }

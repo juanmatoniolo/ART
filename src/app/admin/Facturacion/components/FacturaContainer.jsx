@@ -312,7 +312,7 @@ export default function FacturaContainer() {
     });
   }, []);
   const contenidoRef = useRef(null);
-  // Al cambiar de pestaña con la página bajada, vuelve al principio del contenido (debajo de la barra fija)
+  // Al cambiar de pestaña con la página bajada, vuelve a la barra de pestañas
   const setActiveTab = useCallback((tab) => {
     setActiveTabEstado(tab);
     const el = contenidoRef.current;
@@ -1274,8 +1274,8 @@ export default function FacturaContainer() {
         </div>
       )}
 
-      {/* Barra fija: paciente, total, guardar, ver e imprimir y pestañas siempre a mano (2026-12-26) */}
-      <div className={styles.barraTrabajo}>
+      {/* Barra de trabajo: paciente, total, guardar, ver e imprimir y pestañas (2026-12-26) */}
+      <div className={styles.barraTrabajo} ref={contenidoRef}>
         <div className={styles.barraInterior}>
           <div className={styles.barraFila}>
             <div className={styles.barraPaciente}>
@@ -1327,7 +1327,7 @@ export default function FacturaContainer() {
         </div>
       </div>
 
-      <div className={styles.content} ref={contenidoRef}>
+      <div className={styles.content}>
         <AnimatePresence mode="wait">
           {activeTab === 'datos' && (
             <motion.div

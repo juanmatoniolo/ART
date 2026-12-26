@@ -617,3 +617,35 @@
   .btnSec { flex: 1 1 auto; justify-content: center; }
   .btnSecDanger { margin-left: 0; }
 }
+
+/* ---------- Tarjeta: nombre con el logo de la ART (2026-12-26) ---------- */
+.nameRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.nameRow .name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+/* Los logos tienen letras oscuras: van sobre blanco para que se lean en el tema oscuro */
+.artLogo {
+  flex: 0 0 auto;
+  height: 30px;
+  width: auto;
+  max-width: 120px;
+  object-fit: contain;
+  padding: 3px 6px;
+  border-radius: 6px;
+  background: #fff;
+}
+.artTexto {
+  flex: 0 0 auto;
+  max-width: 45%;
+  padding: 4px 9px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--muted);
+  font-size: 0.74rem;
+  font-weight: 800;
+  text-align: center;
+}
