@@ -1,0 +1,191 @@
+/* Tarjetas de presupuestos guardados con el mismo diseño que los borradores de Facturación ART
+   (admin/Facturacion/Facturados/facturados.module.css). 2026-12-26 */
+.grid {
+    --bc-panel: var(--cu-slate-800);
+    --bc-border: rgba(255, 255, 255, 0.12);
+    --bc-text: var(--cu-slate-50);
+    --bc-muted: var(--cu-slate-300);
+    --bc-dim: var(--cu-slate-400);
+    --bc-primary: var(--cu-info);
+    --bc-primary-hover: var(--cu-info-strong);
+    --bc-danger: var(--cu-danger);
+    --bc-warning: var(--cu-warning);
+
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr));
+    gap: 16px;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.grid > li { display: flex; min-width: 0; }
+
+.card {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    width: 100%;
+    padding: 16px;
+    border: 1px solid var(--bc-border);
+    border-left: 4px solid var(--bc-warning);
+    border-radius: 10px;
+    background: var(--bc-panel);
+    box-shadow: 0 8px 18px rgba(0, 0, 0, 0.2);
+    color: var(--bc-text);
+}
+
+.card:has(> .cardTop .check:checked) {
+    border-color: rgba(59, 130, 246, 0.6);
+    border-left-color: var(--bc-primary);
+    background: color-mix(in srgb, var(--bc-panel) 88%, #3b82f6);
+}
+
+.cardTop {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.check {
+    width: 17px;
+    height: 17px;
+    accent-color: var(--bc-primary);
+    cursor: pointer;
+}
+
+.badge {
+    padding: 4px 8px;
+    border-radius: 999px;
+    font-size: 0.68rem;
+    font-weight: 900;
+    letter-spacing: 0.04em;
+    background: rgba(245, 158, 11, 0.18);
+    color: #fde68a;
+    border: 1px solid rgba(245, 158, 11, 0.28);
+}
+
+.date {
+    color: var(--bc-dim);
+    font-size: 0.8rem;
+    font-weight: 700;
+}
+
+.total {
+    margin-left: auto;
+    color: #fff;
+    font-size: 1.05rem;
+    font-weight: 900;
+}
+
+.nameRow {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+.name {
+    flex: 1 1 auto;
+    min-width: 0;
+    color: var(--bc-text);
+    font-size: 1.02rem;
+    font-weight: 900;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+    cursor: inherit;
+}
+
+label.name { cursor: pointer; }
+
+/* El logo tiene letras azul oscuro: va sobre blanco para que se lea en el tema oscuro */
+.logo {
+    flex: 0 0 auto;
+    height: 26px;
+    width: auto;
+    padding: 3px 6px;
+    border-radius: 6px;
+    background: #fff;
+}
+
+.pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.pill {
+    padding: 4px 9px;
+    border: 1px solid var(--bc-border);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--bc-muted);
+    font-size: 0.74rem;
+    font-weight: 800;
+}
+
+.pillContexto {
+    border-color: rgba(37, 99, 235, 0.45);
+    background: rgba(37, 99, 235, 0.15);
+    color: #93c5fd;
+}
+
+.cardMain {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr));
+    gap: 10px;
+    margin-top: auto;
+    padding-top: 4px;
+}
+
+.btnPrimary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 40px;
+    padding: 8px 12px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: var(--bc-primary);
+    color: #fff;
+    font: inherit;
+    font-size: 0.86rem;
+    font-weight: 900;
+    cursor: pointer;
+    transition: background 160ms ease, transform 160ms ease;
+}
+
+.btnPrimary:hover { background: var(--bc-primary-hover); transform: translateY(-1px); }
+.btnPrimary:focus-visible { outline: 2px solid #93c5fd; outline-offset: 2px; }
+
+.cardSec {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding-top: 12px;
+    border-top: 1px solid var(--bc-border);
+}
+
+.btnSec {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 34px;
+    padding: 6px 12px;
+    border: 1px solid var(--bc-border);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--bc-muted);
+    font: inherit;
+    font-size: 0.8rem;
+    font-weight: 800;
+    cursor: pointer;
+    transition: background 160ms ease, border-color 160ms ease, color 160ms ease;
+}
+
+.btnSec:focus-visible { outline: 2px solid var(--bc-primary); outline-offset: 1px; }
+.btnSecDanger { margin-left: auto; color: #fca5a5; border-color: rgba(239, 68, 68, 0.35); }
+.btnSecDanger:hover { border-color: var(--bc-danger); background: rgba(239, 68, 68, 0.14); color: #fecaca; }

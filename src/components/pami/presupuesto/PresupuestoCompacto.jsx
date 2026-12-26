@@ -49,6 +49,8 @@ export function PresupuestoCompacto({ presupuesto }) {
                     <span>Presupuesto PAMI</span>
                 </div>
                 <div className={s.cabeceraDerecha}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src="/img-art/PAMI.png" alt="PAMI" className={s.logoPami} />
                     {oncoplan && <span className={s.onco}>ONCOPLAN</span>}
                     <span>Fecha: {fechaTexto(fechaMs)}</span>
                 </div>

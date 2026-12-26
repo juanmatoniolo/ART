@@ -376,7 +376,7 @@ export default function PresupuestoTab({ items, pacientesDb = [], initialPacient
                         <h4 className={styles.sub}>Presupuestos guardados de este paciente ({borradores.length})</h4>
                         <button type="button" className={`${styles.btn} ${styles.btnSm}`} onClick={iniciarNuevoBorrador}>+ Empezar uno nuevo</button>
                     </div>
-                    <BorradoresList borradores={borradores.map((b) => ({ ...b, pacienteDni: paciente.dni, raw: b }))} onAbrir={cargarBorrador} onEliminar={() => { }} showPaciente={false} />
+                    <BorradoresList borradores={borradores.map((b) => ({ ...b, pacienteDni: paciente.dni, raw: b }))} onAbrir={cargarBorrador} showPaciente={false} />
                 </div>
             )}
             {navegar({ adelante: 2, textoAdelante: "Seguir con prestaciones", onAdelante: () => { if (!paciente.dni || paciente.dni.length < 7) return notify("Ingresá un DNI válido."); setPaso(2); } })}

@@ -9,6 +9,10 @@ const normalize = (value = '') =>
 
 // Mapa: clave normalizada -> ruta del archivo (relativa desde public)
 const imageMap = {
+  // PAMI (presupuestos y facturas PAMI)
+  'pami': '/img-art/PAMI.png',
+  'pamiinssjp': '/img-art/PAMI.png',
+
   // ASOCIART
   'asociart': '/img-art/ASOCIART.png',
 

@@ -2,6 +2,9 @@
 import { formatCurrency } from "@/app/farmacia/utils/farmacia";
 import OncoplanBadge from "./OncoplanBadge";
 import styles from "./presupuesto.module.css";
+import c from "./BorradoresList.module.css";
+
+const LOGO_PAMI = "/img-art/PAMI.png";
 
 const miles = (v) => {
     const d = String(v || "").replace(/\D/g, "");
@@ -14,28 +17,13 @@ const fmtFechaHora = (ms) => {
     return `${d.toLocaleDateString("es-AR")} ${d.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" })}`;
 };
 
-function ContextoBadge({ b }) {
+// OP / Internación / Cirugía a la que está atado el presupuesto
+function contextoDe(b) {
     const parts = [];
     if (b.opId) parts.push("OP");
     if (b.internacionId) parts.push("Internación");
     if (b.cirugiaId) parts.push("Cirugía");
-    if (!parts.length) return null;
-    return (
-        <span style={{
-            display: "inline-block",
-            padding: "1px 6px",
-            marginLeft: ".4rem",
-            borderRadius: 999,
-            background: "rgba(37, 99, 235, .15)",
-            border: "1px solid rgba(37, 99, 235, .45)",
-            color: "#60a5fa",
-            fontWeight: 700,
-            fontSize: 10,
-            letterSpacing: 0.3,
-        }}>
-            {parts.join(" · ")}
-        </span>
-    );
+    return parts.join(" · ");
 }
 
 export default function BorradoresList({
@@ -50,65 +38,73 @@ export default function BorradoresList({
     if (!borradores.length) {
         return <div className={styles.empty}>{emptyText}</div>;
     }
+    // Mismo diseño que las tarjetas de borradores de Facturación ART (2026-12-26)
     return (
-        <ul className={styles.list}>
+        <ul className={c.grid}>
             {borradores.map((b) => {
                 const clave = `${b.pacienteDni || "paciente"}-${b.id}`;
                 const idCheck = `presu-sel-${clave}`;
-                const Info = seleccion ? "label" : "div";
+                const Nombre = seleccion ? "label" : "div";
+                const nombre = showPaciente ? (b.pacienteNombre || `DNI ${b.pacienteDni}`) : `Borrador ${b.id.slice(-6)}`;
+                const contexto = contextoDe(b);
                 return (
                     <li key={clave}>
-                        <article className={styles.draftItem}>
-                            {seleccion && (
-                                <input
-                                    id={idCheck}
-                                    type="checkbox"
-                                    className={styles.draftCheck}
-                                    checked={seleccion.has(`${b.pacienteDni}-${b.id}`)}
-                                    onChange={() => onToggle?.(b)}
-                                />
-                            )}
-                            <Info className={styles.draftInfo} {...(seleccion ? { htmlFor: idCheck } : {})}>
-                                <span className={styles.draftTitle}>
-                                    {showPaciente ? (b.pacienteNombre || `DNI ${b.pacienteDni}`) : `Borrador ${b.id.slice(-6)}`}
-                                    {b.oncoplan && <> <OncoplanBadge small /></>}
-                                    <ContextoBadge b={b} />
-                                </span>
-                                <span className={styles.draftMeta}>
-                                    {showPaciente && (
-                                        <>
-                                            DNI {miles(b.pacienteDni)}
-                                            {b.pacienteAfiliado ? ` · Afiliado ${b.pacienteAfiliado}` : ""}
-                                            {" · "}
-                                        </>
-                                    )}
-                                    {fmtFechaHora(b.fechaMs)}
-                                </span>
-                                <span className={styles.draftMeta}>
-                                    {b.itemsCount} {b.itemsCount === 1 ? "ítem" : "ítems"}
-                                    {b.codigosCount > 0 ? ` · ${b.codigosCount} ${b.codigosCount === 1 ? "código" : "códigos"}` : ""}
-                                </span>
-                            </Info>
-                            <div className={styles.draftLado}>
-                                <strong className={styles.draftTotal}>{formatCurrency(b.total || 0)}</strong>
-                                <div className={styles.draftActions}>
-                                    <button
-                                        type="button"
-                                        className={`${styles.btn} ${styles.btnSm}`}
-                                        onClick={(e) => { e.preventDefault(); e.stopPropagation(); onAbrir(b); }}
-                                    >
-                                        Abrir
-                                    </button>
-                                    <button
-                                        type="button"
-                                        className={`${styles.btn} ${styles.btnSm} ${styles.btnDangerSm}`}
-                                        onClick={(e) => { e.preventDefault(); e.stopPropagation(); onEliminar(b); }}
-                                        aria-label={`Eliminar el presupuesto de ${b.pacienteNombre || b.pacienteDni}`}
-                                    >
-                                        ✕
-                                    </button>
-                                </div>
+                        <article className={c.card}>
+                            <div className={c.cardTop}>
+                                {seleccion && (
+                                    <input
+                                        id={idCheck}
+                                        type="checkbox"
+                                        className={c.check}
+                                        checked={seleccion.has(`${b.pacienteDni}-${b.id}`)}
+                                        onChange={() => onToggle?.(b)}
+                                        aria-label={`Seleccionar el presupuesto de ${nombre}`}
+                                    />
+                                )}
+                                <span className={c.badge}>📝 BORRADOR</span>
+                                <span className={c.date}>📅 {fmtFechaHora(b.fechaMs)}</span>
+                                <span className={c.total}>{formatCurrency(b.total || 0)}</span>
                             </div>
+
+                            <div className={c.nameRow}>
+                                <Nombre className={c.name} {...(seleccion ? { htmlFor: idCheck } : {})}>{nombre}</Nombre>
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img src={LOGO_PAMI} alt="PAMI" className={c.logo} />
+                            </div>
+
+                            <div className={c.pills}>
+                                {showPaciente && <span className={c.pill}>DNI: {miles(b.pacienteDni) || "—"}</span>}
+                                {showPaciente && <span className={c.pill}>Afiliado: {b.pacienteAfiliado || "—"}</span>}
+                                <span className={c.pill}>{b.itemsCount || 0} {b.itemsCount === 1 ? "ítem" : "ítems"}</span>
+                                {b.codigosCount > 0 && (
+                                    <span className={c.pill}>{b.codigosCount} {b.codigosCount === 1 ? "código" : "códigos"}</span>
+                                )}
+                                {contexto && <span className={`${c.pill} ${c.pillContexto}`}>{contexto}</span>}
+                                {b.oncoplan && <OncoplanBadge small />}
+                            </div>
+
+                            <div className={c.cardMain}>
+                                <button
+                                    type="button"
+                                    className={c.btnPrimary}
+                                    onClick={(e) => { e.preventDefault(); e.stopPropagation(); onAbrir(b); }}
+                                >
+                                    ▶ Abrir
+                                </button>
+                            </div>
+
+                            {onEliminar && (
+                            <div className={c.cardSec}>
+                                <button
+                                    type="button"
+                                    className={`${c.btnSec} ${c.btnSecDanger}`}
+                                    onClick={(e) => { e.preventDefault(); e.stopPropagation(); onEliminar(b); }}
+                                    aria-label={`Eliminar el presupuesto de ${b.pacienteNombre || b.pacienteDni}`}
+                                >
+                                    🗑️ Eliminar
+                                </button>
+                            </div>
+                            )}
                         </article>
                     </li>
                 );

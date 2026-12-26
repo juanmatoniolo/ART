@@ -43,6 +43,9 @@ export default function PresupuestoImprimible({
                 </div>
 
                 <div className={styles.documentoInfo}>
+                    {/* Logo de PAMI arriba a la derecha, como el logo de la ART en la factura ART (2026-12-26) */}
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src="/img-art/PAMI.png" alt="PAMI" style={{ height: "38px", width: "auto", display: "block", marginLeft: "auto", marginBottom: 6 }} />
                     {oncoplan && (
                         <span style={{ display: "inline-block", padding: "4px 10px", borderRadius: 4, background: "#e11d48", color: "#fff", fontWeight: 800, fontSize: 12, letterSpacing: 1.5, marginBottom: 6 }}>
                             ONCOPLAN · PAMI ONCOLÓGICO

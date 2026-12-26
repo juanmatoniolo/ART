@@ -158,3 +158,11 @@
     border-top: 1px solid #999;
     font-weight: 600;
 }
+
+/* Logo de PAMI en la cabecera, en grises para ahorrar tóner (2026-12-26) */
+.logoPami {
+    height: 7mm;
+    width: auto;
+    align-self: center;
+    filter: grayscale(1);
+}
