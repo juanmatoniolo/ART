@@ -132,6 +132,15 @@ body {
   max-width: 100%;
 }
 
+/* "hidden" convierte a body en contenedor de scroll y anula todo position: sticky
+   (barra del panel, barra de Facturación...). "clip" recorta igual sin ese efecto. (2026-12-26) */
+@supports (overflow-x: clip) {
+  html,
+  body {
+    overflow-x: clip;
+  }
+}
+
 input,
 select,
 textarea,

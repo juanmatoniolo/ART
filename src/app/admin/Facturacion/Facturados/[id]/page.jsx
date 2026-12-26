@@ -3,14 +3,14 @@ import { notify } from "@/lib/notify";
 
 import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { ref, get } from 'firebase/database';
 import { db } from '@/lib/firebase';
 import { money, parseNumber } from '../../utils/calculos';
 import styles from './facturadoss.module.css';
 import { useReactToPrint } from 'react-to-print';
 import getArtImage from '../lib/artImages';
-import { useFirma } from '@/lib/firmas';
+import { useFirma, loadFirma } from '@/lib/firmas';
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  Ruta de la firma institucional (Clínica de la Unión)
@@ -846,6 +846,25 @@ export default function FacturadoDetallePage() {
     contentRef: printMedDescRef,
     documentTitle: `Med_Desc_Lab_${id}_${item?.paciente?.dni || 'sin_dni'}`,
   });
+
+  // Al llegar desde "Guardar" con ?imprimir=todo|mdl, abre la impresión sola (2026-12-26)
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const imprimirPedido = searchParams?.get('imprimir');
+  const yaImpreso = useRef(false);
+  useEffect(() => {
+    if (loading || !item || !imprimirPedido || yaImpreso.current) return;
+    yaImpreso.current = true;
+    (async () => {
+      if (imprimirPedido === 'mdl') {
+        try { await loadFirma(FIRMA_CLINICA); } catch { /* sin firma igual imprime */ }
+      }
+      await new Promise((r) => setTimeout(r, 400));
+      if (imprimirPedido === 'mdl') onPrintMedDescLab();
+      else onPrint();
+      router.replace(`/admin/Facturacion/Facturados/${id}`, { scroll: false });
+    })();
+  }, [loading, item, imprimirPedido, onPrint, onPrintMedDescLab, router, id]);
 
   const onDownloadCsv = () => {
     notify('Función CSV no implementada aún.');

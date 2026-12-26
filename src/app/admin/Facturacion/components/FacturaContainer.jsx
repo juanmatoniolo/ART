@@ -134,7 +134,7 @@ function Modal({ open, title, message, onClose, onConfirm, confirmText = 'Acepta
 // ─── Modal "Guardar borrador" con switch de PACIENTE ──────────────────────
 // comoNuevo: "Guardar como nuevo" crea un borrador aparte (CX, prácticas ambulatorias,
 // rehabilitación...) y también permite cerrar al paciente.
-function GuardarBorradorModal({ open, onClose, nombreInicial, pacienteCerradoActualmente, onConfirm, saving, comoNuevo = false, verDespues = false }) {
+function GuardarBorradorModal({ open, onClose, nombreInicial, pacienteCerradoActualmente, onConfirm, saving, comoNuevo = false }) {
   const [nombre, setNombre] = useState(nombreInicial || '');
   const [cerrarPaciente, setCerrarPaciente] = useState(false);
 
@@ -164,7 +164,7 @@ function GuardarBorradorModal({ open, onClose, nombreInicial, pacienteCerradoAct
     <div className={styles.modalOverlay} onClick={saving ? undefined : onClose}>
       <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
         <div className={styles.modalHeader}>
-          <h3 className={styles.modalTitle}>{comoNuevo ? 'Guardar como nuevo borrador' : verDespues ? 'Guardar y ver para imprimir' : 'Guardar borrador'}</h3>
+          <h3 className={styles.modalTitle}>{comoNuevo ? 'Guardar como nuevo borrador' : 'Guardar borrador'}</h3>
           <button
             type="button"
             className={styles.modalClose}
@@ -228,11 +228,11 @@ function GuardarBorradorModal({ open, onClose, nombreInicial, pacienteCerradoAct
           </label>
 
           {cerrarPaciente ? (
-            <div style={{ marginTop: 8, fontSize: '0.85em', color: '#92400e', paddingLeft: 4 }}>
+            <div style={{ marginTop: 8, fontSize: '0.85em', color: '#fcd34d', paddingLeft: 4 }}>
               El <b>paciente</b> quedará cerrado. La <b>factura se guarda igual como borrador</b>.
             </div>
           ) : (
-            <div style={{ marginTop: 8, fontSize: '0.85em', color: '#475569', paddingLeft: 4 }}>
+            <div style={{ marginTop: 8, fontSize: '0.85em', color: 'var(--c-text-3)', paddingLeft: 4 }}>
               El <b>paciente</b> queda activo. La factura se guarda como <b>borrador</b>.
             </div>
           )}
@@ -252,8 +252,35 @@ function GuardarBorradorModal({ open, onClose, nombreInicial, pacienteCerradoAct
             onClick={handleConfirm}
             disabled={saving || !nombre?.trim()}
           >
-            {saving ? '⏳ Guardando…' : comoNuevo ? '💾 Guardar como nuevo' : verDespues ? '💾 Guardar y ver' : '💾 Guardar'}
+            {saving ? '⏳ Guardando…' : comoNuevo ? '💾 Guardar como nuevo' : '💾 Guardar'}
           </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Después de guardar (o con "Ver e imprimir" si no hay cambios): ver la factura o imprimirla (2026-12-26)
+function OpcionesGuardadoModal({ datos, onClose, onIr }) {
+  if (!datos) return null;
+  return (
+    <div className={styles.modalOverlay} onClick={onClose}>
+      <div className={styles.modal} role="dialog" aria-modal="true" aria-labelledby="opcGuardadoTitulo" onClick={(e) => e.stopPropagation()}>
+        <div className={styles.modalHeader}>
+          <h3 className={styles.modalTitle} id="opcGuardadoTitulo">{datos.titulo}</h3>
+          <button type="button" className={styles.modalClose} onClick={onClose} aria-label="Cerrar">✕</button>
+        </div>
+        <div className={styles.modalBody}>
+          {datos.mensaje ? <p className={styles.modalText} style={{ whiteSpace: 'pre-line' }}>{datos.mensaje}</p> : null}
+          <p className={styles.modalText}><b>¿Qué querés hacer ahora?</b></p>
+          <div className={styles.opcionesGuardado}>
+            <button type="button" className={styles.btnPrimario} onClick={() => onIr('todo')} autoFocus>🖨️ Imprimir todo</button>
+            {datos.mdl && (
+              <button type="button" className={styles.btnPrimario} onClick={() => onIr('mdl')}>📋 Med+Desc+Lab</button>
+            )}
+            <button type="button" className={styles.btnSecundario} onClick={() => onIr('')}>👁 Ver la factura</button>
+            <button type="button" className={styles.btnSecundario} onClick={onClose}>✏️ Seguir cargando</button>
+          </div>
         </div>
       </div>
     </div>
@@ -275,7 +302,15 @@ export default function FacturaContainer() {
   useEffect(() => setIsClient(true), []);
 
   const [activeTab, setActiveTabEstado] = useState('datos');
-  const [verDespues, setVerDespues] = useState(false);
+  const [opcionesGuardado, setOpcionesGuardado] = useState(null);
+  // Valores del convenio plegados por defecto (se recuerda la elección)
+  const [verValores, setVerValores] = useState(() => typeof window !== 'undefined' && localStorage.getItem('facturacion_ver_valores') === '1');
+  const alternarValores = useCallback(() => {
+    setVerValores((v) => {
+      localStorage.setItem('facturacion_ver_valores', v ? '0' : '1');
+      return !v;
+    });
+  }, []);
   const contenidoRef = useRef(null);
   // Al cambiar de pestaña con la página bajada, vuelve al principio del contenido (debajo de la barra fija)
   const setActiveTab = useCallback((tab) => {
@@ -316,6 +351,18 @@ export default function FacturaContainer() {
 
   // ─── Estado del paciente (para el switch del modal) ───────────────────
   const [pacienteCerrado, setPacienteCerrado] = useState(false);
+
+  // ─── ¿Hay cambios sin guardar? (firma de lo cargado vs. lo último guardado) ──
+  const firma = useMemo(
+    () => JSON.stringify([paciente, practicas, cirugias, laboratorios, medicamentos, descartables]),
+    [paciente, practicas, cirugias, laboratorios, medicamentos, descartables]
+  );
+  const [firmaGuardada, setFirmaGuardada] = useState(null);
+  const [marcarFirma, setMarcarFirma] = useState(false);
+  if (marcarFirma && !loadingDraft) {
+    setMarcarFirma(false);
+    setFirmaGuardada(firma);
+  }
 
   // Modales de alerta
   const [modalConfirm, setModalConfirm] = useState(null);
@@ -507,6 +554,7 @@ export default function FacturaContainer() {
         }
 
         setDraftId(draftFromUrl);
+        setMarcarFirma(true);
         setActiveTabEstado('datos');
       } catch (e) {
         console.error('Error al cargar draft:', e);
@@ -951,16 +999,30 @@ export default function FacturaContainer() {
   const abrirGuardar = useCallback(() => {
     if (!isClient) return;
     setGuardarComoNuevo(false);
-    setVerDespues(false);
     setShowGuardarModal(true);
   }, [isClient]);
-  // "Ver e imprimir": guarda lo cargado y abre la factura (allí se imprime), así nunca se imprime una versión vieja
-  const guardarYVer = useCallback(() => {
+
+  const tieneMdl = medicamentos.length + descartables.length + laboratorios.length > 0;
+  const sinCambios = Boolean(draftId) && firmaGuardada !== null && firma === firmaGuardada;
+
+  // "Ver e imprimir": si lo guardado está al día ofrece imprimir; si hay cambios, primero guarda
+  // (después del guardado aparece el mismo cuadro), así nunca se imprime una versión vieja.
+  const verEImprimir = useCallback(() => {
     if (!isClient) return;
+    if (sinCambios) {
+      setOpcionesGuardado({ id: draftId, titulo: '🖨️ Ver e imprimir', mensaje: 'El borrador está guardado y al día.', mdl: tieneMdl });
+      return;
+    }
     setGuardarComoNuevo(false);
-    setVerDespues(true);
     setShowGuardarModal(true);
-  }, [isClient]);
+  }, [isClient, sinCambios, draftId, tieneMdl]);
+
+  const irAFactura = useCallback((modo) => {
+    const id = opcionesGuardado?.id;
+    setOpcionesGuardado(null);
+    if (!id) return;
+    router.push(`/admin/Facturacion/Facturados/${id}${modo ? `?imprimir=${modo}` : ''}`);
+  }, [opcionesGuardado, router]);
 
   // ─── Confirmar guardado (switch controla SOLO al paciente) ───────────
   const confirmarGuardar = useCallback(
@@ -983,19 +1045,17 @@ export default function FacturaContainer() {
         });
 
         setShowGuardarModal(false);
-        if (verDespues) {
-          router.push(`/admin/Facturacion/Facturados/${saved.id}`);
-          return;
-        }
+        setMarcarFirma(true);
         const queBorrador = guardarComoNuevo ? 'El nuevo borrador' : 'El borrador';
-        setModalConfirm({
-          title: marcarPacienteCerrado
+        setOpcionesGuardado({
+          id: saved.id,
+          titulo: marcarPacienteCerrado
             ? '✅ Guardado y paciente cerrado'
             : guardarComoNuevo ? '✅ Nuevo borrador guardado' : '✅ Borrador guardado',
-          message: marcarPacienteCerrado
-            ? `${queBorrador} fue guardado y el PACIENTE quedó marcado como cerrado.\nNombre: ${nombre}`
-            : `${queBorrador} fue guardado. El paciente sigue activo.\nNombre: ${nombre}`,
-          onConfirm: () => setModalConfirm(null),
+          mensaje: marcarPacienteCerrado
+            ? `${queBorrador} "${nombre}" fue guardado y el PACIENTE quedó marcado como cerrado.`
+            : `${queBorrador} "${nombre}" fue guardado. El paciente sigue activo.`,
+          mdl: tieneMdl,
         });
         if (guardarComoNuevo) router.replace(`/admin/Facturacion/Nuevo?draft=${saved.id}`);
       } catch (e) {
@@ -1010,7 +1070,7 @@ export default function FacturaContainer() {
         setSavingGuardar(false);
       }
     },
-    [guardarEnRTDB, lockMsg, guardarComoNuevo, verDespues, router]
+    [guardarEnRTDB, lockMsg, guardarComoNuevo, tieneMdl, router]
   );
 
   // ─── Guardar como copia nueva ────────────────────────────────────────
@@ -1018,7 +1078,6 @@ export default function FacturaContainer() {
   const guardarSiniestroNuevo = useCallback(() => {
     if (!isClient) return;
     setGuardarComoNuevo(true);
-    setVerDespues(false);
     setShowGuardarModal(true);
   }, [isClient]);
 
@@ -1094,89 +1153,25 @@ export default function FacturaContainer() {
         onConfirm={confirmarGuardar}
         saving={savingGuardar}
         comoNuevo={guardarComoNuevo}
-        verDespues={verDespues}
       />
 
-      <header className={styles.header}>
-        <div className={styles.topNav}>
-          <div className={styles.viewToggle}>
-            <Link className={styles.toggleBtn} href="/admin/Facturacion/Facturados?estado=borrador">
-              📝 Borradores
-            </Link>
-            <Link className={styles.toggleBtn} href="/admin/Facturacion/Facturados?estado=cerrado">
-              ✅ Cerrados
-            </Link>
-            <Link className={styles.toggleBtnAlt} href="/admin/Facturacion/Facturados">
-              📦 Todos
-            </Link>
-          </div>
+      <OpcionesGuardadoModal datos={opcionesGuardado} onClose={() => setOpcionesGuardado(null)} onIr={irAFactura} />
 
-          <div className={styles.quickActions}>
-            <Link className={styles.toggleBtnAlt} href="/admin/Facturacion/Nuevo?new=1">
-              ➕ Nuevo
-            </Link>
+      {/* Encabezado compacto: accesos, convenio y valores plegables (2026-12-26) */}
+      <header className={styles.headerCompacto}>
+        <h1 className={styles.srOnly}>Facturación ART</h1>
+        <div className={styles.hcFila}>
+          <nav className={styles.hcLinks} aria-label="Facturas">
+            <Link className={styles.toggleBtn} href="/admin/Facturacion/Facturados?estado=borrador">📝 Borradores</Link>
+            <Link className={styles.toggleBtn} href="/admin/Facturacion/Facturados?estado=cerrado">✅ Cerrados</Link>
+            <Link className={styles.toggleBtn} href="/admin/Facturacion/Facturados">📦 Todos</Link>
+            <Link className={styles.toggleBtnAlt} href="/admin/Facturacion/Nuevo?new=1">➕ Nuevo</Link>
+          </nav>
 
-            {draftId ? (
-              <Link className={styles.toggleBtnAlt} href={`/admin/Facturacion/Facturados/${draftId}`}>
-                👁 Ver actual
-              </Link>
-            ) : null}
-          </div>
-        </div>
-
-        <div className={styles.headerTop}>
-          <div className={styles.titleBlock}>
-            <h1 className={styles.title}>Sistema de Facturación Clínica</h1>
-            <p className={styles.subtitle}>
-              Carga rápida, desglose por Dr/Clínica y exportación.
-              {draftId ? <span className={styles.draftPill}>📝 Borrador: {draftId}</span> : null}
-            </p>
-            {lockMsg ? <div className={styles.alert}>{lockMsg}</div> : null}
-          </div>
-
-          <div className={styles.headerActions}>
-            <button className={styles.btnSecundario} onClick={limpiarFactura}>
-              🗑️ Limpiar
-            </button>
-
-            {/* Estado del siniestro (SIEMPRE borrador desde este flujo) */}
-            <span
-              style={{
-                padding: '8px 14px',
-                borderRadius: 8,
-                fontSize: '0.9em',
-                fontWeight: 600,
-                background: '#fef3c7',
-                color: '#92400e',
-                border: '1px solid #f59e0b',
-              }}
-              title="Este flujo guarda siempre la factura como borrador"
-            >
-              📝 Borrador
-            </span>
-
-            {/* Estado del PACIENTE (esto sí lo controla el switch) */}
-            <span
-              style={{
-                padding: '8px 14px',
-                borderRadius: 8,
-                fontSize: '0.9em',
-                fontWeight: 600,
-                background: pacienteCerrado ? '#dcfce7' : '#e0f2fe',
-                color: pacienteCerrado ? '#15803d' : '#075985',
-                border: `1px solid ${pacienteCerrado ? '#22c55e' : '#38bdf8'}`,
-              }}
-              title={pacienteCerrado ? 'El paciente está cerrado' : 'El paciente está activo'}
-            >
-              {pacienteCerrado ? '👤 Cerrado' : '👤 Activo'}
-            </span>
-          </div>
-        </div>
-
-        <div className={styles.titleRow}>
-          <div className={styles.convenioSelector}>
-            <label>Convenio:</label>
+          <div className={styles.hcConvenio}>
+            <label htmlFor="facturaConvenio">Convenio</label>
             <select
+              id="facturaConvenio"
               value={convenioSel}
               onChange={(e) => cambiarConvenio(e.target.value)}
               disabled={loading}
@@ -1192,36 +1187,59 @@ export default function FacturaContainer() {
                 ))
               )}
             </select>
+            {valoresConvenio && (
+              <button
+                type="button"
+                className={styles.hcValoresBtn}
+                onClick={alternarValores}
+                aria-expanded={verValores}
+                aria-controls="facturaValores"
+              >
+                {verValores ? 'Ocultar valores ▴' : 'Ver valores ▾'}
+              </button>
+            )}
           </div>
 
-          <div className={styles.counterBadge}>
-            {totalItems} {totalItems === 1 ? 'ítem' : 'ítems'} en factura
+          <div className={styles.hcDerecha}>
+            <span
+              className={`${styles.hcEstado} ${pacienteCerrado ? styles.hcEstadoCerrado : ''}`}
+              title={pacienteCerrado ? 'El paciente está cerrado' : 'El paciente está activo'}
+            >
+              👤 Paciente {pacienteCerrado ? 'cerrado' : 'activo'}
+            </span>
+            <button type="button" className={styles.btnSecundario} onClick={limpiarFactura}>
+              🗑️ Limpiar
+            </button>
           </div>
         </div>
 
-        {valoresConvenio && (
-          <div className={styles.chipsContainer}>
-            <span className={`${styles.chip} ${styles.chipGastoRx}`}>
-              <b>Gasto Rx</b> <span className={styles.chipValue}>{moneyFmt(chips.gastoRx)}</span>
-            </span>
-            <span className={`${styles.chip} ${styles.chipGalenoRx}`}>
-              <b>Galeno Rx</b> <span className={styles.chipValue}>{moneyFmt(chips.galenoRx)}</span>
-            </span>
-            <span className={`${styles.chip} ${styles.chipGtoOperatorio}`}>
-              <b>G. Oper.</b> <span className={styles.chipValue}>{moneyFmt(chips.gastoOperatorio)}</span>
-            </span>
-            <span className={`${styles.chip} ${styles.chipGalenoQuir}`}>
-              <b>Gal. Quir.</b> <span className={styles.chipValue}>{moneyFmt(chips.galenoQuir)}</span>
-            </span>
-            <span className={`${styles.chip} ${styles.chipPension}`}>
-              <b>Pensión</b> <span className={styles.chipValue}>{moneyFmt(chips.diaPension)}</span>
-            </span>
-            <span className={`${styles.chip} ${styles.chipUb}`}>
-              <b>U.B.</b> <span className={styles.chipValue}>{moneyFmt(chips.valorUB)}</span>
-            </span>
-            <span className={`${styles.chip} ${styles.chipOtros}`}>
-              <b>Otros</b> <span className={styles.chipValue}>{moneyFmt(chips.otrosGastos)}</span>
-            </span>
+        {lockMsg ? <div className={styles.alert}>{lockMsg}</div> : null}
+
+        {valoresConvenio && verValores && (
+          <div id="facturaValores">
+            <div className={styles.chipsContainer}>
+              <span className={`${styles.chip} ${styles.chipGastoRx}`}>
+                <b>Gasto Rx</b> <span className={styles.chipValue}>{moneyFmt(chips.gastoRx)}</span>
+              </span>
+              <span className={`${styles.chip} ${styles.chipGalenoRx}`}>
+                <b>Galeno Rx</b> <span className={styles.chipValue}>{moneyFmt(chips.galenoRx)}</span>
+              </span>
+              <span className={`${styles.chip} ${styles.chipGtoOperatorio}`}>
+                <b>G. Oper.</b> <span className={styles.chipValue}>{moneyFmt(chips.gastoOperatorio)}</span>
+              </span>
+              <span className={`${styles.chip} ${styles.chipGalenoQuir}`}>
+                <b>Gal. Quir.</b> <span className={styles.chipValue}>{moneyFmt(chips.galenoQuir)}</span>
+              </span>
+              <span className={`${styles.chip} ${styles.chipPension}`}>
+                <b>Pensión</b> <span className={styles.chipValue}>{moneyFmt(chips.diaPension)}</span>
+              </span>
+              <span className={`${styles.chip} ${styles.chipUb}`}>
+                <b>U.B.</b> <span className={styles.chipValue}>{moneyFmt(chips.valorUB)}</span>
+              </span>
+              <span className={`${styles.chip} ${styles.chipOtros}`}>
+                <b>Otros</b> <span className={styles.chipValue}>{moneyFmt(chips.otrosGastos)}</span>
+              </span>
+            </div>
           </div>
         )}
       </header>
@@ -1265,7 +1283,10 @@ export default function FacturaContainer() {
               <span>
                 {paciente.dni ? `DNI ${paciente.dni}` : 'Completá nombre y DNI para seguir'}
                 {' · '}{totalItems} {totalItems === 1 ? 'ítem' : 'ítems'}
-                {draftId ? ' · Borrador guardado' : ' · Sin guardar'}
+                {' · '}
+                <span className={sinCambios ? styles.estadoOk : styles.estadoPend}>
+                  {!draftId ? 'Sin guardar' : sinCambios ? 'Guardado' : firmaGuardada !== null ? 'Cambios sin guardar' : 'Borrador abierto'}
+                </span>
               </span>
             </div>
             <div className={styles.barraTotal} aria-label="Total de la factura">
@@ -1274,10 +1295,10 @@ export default function FacturaContainer() {
             </div>
             <div className={styles.barraAcciones} role="toolbar" aria-label="Acciones de la factura">
               <button type="button" className={styles.btnPrimario} onClick={abrirGuardar} disabled={!puedeNavegar || savingGuardar}>
-                💾 <span className={styles.largo}>{draftId ? 'Actualizar borrador' : 'Guardar borrador'}</span><span className={styles.corto}>Guardar</span>
+                💾 Guardar
               </button>
-              <button type="button" className={styles.btnSecundario} onClick={guardarYVer} disabled={!puedeNavegar || savingGuardar} title="Guarda lo cargado y abre la factura para verla e imprimirla">
-                🖨️ <span className={styles.largo}>Guardar, ver e imprimir</span><span className={styles.corto}>Ver e imprimir</span>
+              <button type="button" className={styles.btnSecundario} onClick={verEImprimir} disabled={!puedeNavegar || savingGuardar} title={sinCambios ? 'Ver la factura o imprimirla' : 'Primero guarda lo cargado y después ofrece ver o imprimir'}>
+                🖨️ <span className={styles.largo}>Ver e imprimir</span><span className={styles.corto}>Imprimir</span>
               </button>
               {(draftId || existentes.length > 0) && (
                 <button type="button" className={styles.btnSecundario} onClick={guardarSiniestroNuevo} disabled={!puedeNavegar || savingGuardar} title="Crea un borrador aparte con lo cargado; el abierto no cambia">

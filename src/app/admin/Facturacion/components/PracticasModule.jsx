@@ -696,7 +696,7 @@ export default function PracticasModule({ practicasAgregadas, agregarPractica, o
           <span className={styles.addSplitHint}>
             👨‍⚕️ Honorario (Dr) + 🏥 Gasto (Clínica de la Unión) <small>(según corresponda)</small>
             <br />
-            <span style={{ color: '#2e7d32', fontWeight: 'bold' }}>
+            <span style={{ color: '#86efac', fontWeight: 'bold' }}>
               📌 Ecografías: todo al Médico (una sola línea) - Honorario + Gasto separados en la tabla
             </span>
           </span>
